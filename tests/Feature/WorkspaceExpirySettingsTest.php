@@ -76,4 +76,23 @@ class WorkspaceExpirySettingsTest extends TestCase
         $this->assertSame(1, ExpiryMonitoring::notify());
         $this->assertDatabaseMissing('notifications', ['recipientId' => $second->id]);
     }
+
+    public function test_existing_expiry_alerts_are_checked_in_bulk(): void
+    {
+        $manager = $this->manager('Bulk alerts');
+        DB::table('products')->insert(['id'=>901,'workspace_id'=>$manager->workspace_id,'name'=>'Bulk product','stock'=>40,'status'=>'Active','price'=>10]);
+        for ($i=0; $i<40; $i++) {
+            DB::table('inventory_batches')->insert(['productId'=>901,'workspace_id'=>$manager->workspace_id,
+                'quantityReceived'=>1,'quantityRemaining'=>1,'unitCost'=>5,'receivedDate'=>now()->toDateString(),
+                'expiryDate'=>now()->addDay()->toDateString(),'source'=>'receiving','created_at'=>now()]);
+        }
+        $this->assertSame(40, ExpiryMonitoring::notify($manager));
+        DB::enableQueryLog();
+        try {
+            $this->assertSame(0, ExpiryMonitoring::notify($manager));
+            $checks = collect(DB::getQueryLog())->filter(fn($q)=>str_contains($q['query'],'deduplicationKey'));
+            $this->assertCount(1, $checks);
+            $this->assertDatabaseCount('notifications',40);
+        } finally { DB::disableQueryLog(); DB::flushQueryLog(); }
+    }
 }

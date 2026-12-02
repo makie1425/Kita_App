@@ -6,6 +6,18 @@ use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
 class WorkspaceBusinessReadTest extends TestCase {
  use RefreshDatabase;
+ public function test_catalog_verifies_scope_once_and_clears_snapshot():void{
+  config(['workspaces.enabled'=>true]);$manager=$this->actor('Query budget');
+  $this->actingAs($manager);DB::enableQueryLog();
+  try{
+   $this->getJson('/api/kita-data')->assertOk();
+   $membershipChecks=collect(DB::getQueryLog())->filter(fn($q)=>str_contains($q['query'],'workspace_memberships')&&str_contains(strtolower($q['query']),'exists'))->count();
+   // One middleware check plus one snapshot verification for all catalog reads.
+   $this->assertSame(2,$membershipChecks);
+   $this->assertFalse(request()->attributes->has('workspace_scope_snapshot'));
+   $this->assertFalse(request()->attributes->has('workspace_verified_scopes'));
+  }finally{DB::disableQueryLog();DB::flushQueryLog();}
+ }
  private function actor($label,$role='manager'){
   $org=DB::table('organizations')->insertGetId(['name'=>$label]);
   $scope=DB::table('workspaces')->insertGetId(['organization_id'=>$org,'name'=>$label]);

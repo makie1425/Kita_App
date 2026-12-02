@@ -23,6 +23,8 @@ class PurchasingController extends Controller
     public function index(Request $request)
     {
         InventoryRules::authorize($request);
+        $request->attributes->set('workspace_scope_snapshot', true);
+        try {
         $requestLines = \App\Services\WorkspaceRead::table('item_request_lines')->orderBy('id')->get()->groupBy('requestId');
         $requests = \App\Services\WorkspaceRead::table('item_requests')->orderByDesc('dateRequested')->orderByDesc('id')->get()->map(function ($record) use ($requestLines) {
             $record->lines = $requestLines->get($record->id, collect());
@@ -42,6 +44,8 @@ class PurchasingController extends Controller
             unset($receipt->payloadHash, $receipt->idempotencyKey);
         }
         $budgetRequests = \App\Services\WorkspaceRead::table('purchase_budget_requests')->orderByDesc('id')->get()->groupBy('poId');
+        $requestsById = $requests->keyBy('id');
+        $receiptsByOrder = $receipts->groupBy('poId');
         $carryovers = \App\Services\WorkspaceRead::table('receiving_carryovers')->get();
         $incoming = $carryovers->groupBy('targetLine')->map(fn ($rows) => (int) $rows->sum(fn ($row) => $row->quantity - $row->receivedQty - $row->releasedQty));
         foreach ($orders as $order) {
@@ -54,13 +58,17 @@ class PurchasingController extends Controller
                 $damage = min($remaining, (int) ($line->damageOutstanding ?? 0));
                 $line->obligation = ['missing'=>$remaining-$damage, 'damaged'=>$damage, 'unclassified'=>$line->damageOutstanding===null && (int)$line->deliveredQty>0, 'total'=>$remaining];
             }
-            $order->request = $requests->firstWhere('id', $order->itemRequestId);
-            $order->receipts = $receipts->where('poId', $order->id)->values();
+            $order->request = $requestsById->get($order->itemRequestId);
+            $order->receipts = $receiptsByOrder->get($order->id, collect())->values();
             $order->fulfillmentStatus = $order->status === 'Cancelled' ? 'Cancelled' : ($order->receipts->isEmpty() ? 'Awaiting delivery' : ($order->lines->contains(fn ($l) => ReceivingCarryover::remaining($l) > 0) ? 'Partially Received' : 'Fully Received'));
             $order->remarks = $order->receipts->isEmpty() ? 'Awaiting delivery' : $order->receipts->pluck('remarks')->implode(' | ');
         }
 
         return response()->json(['stockReceipts'=>\App\Services\StockReceiptWorkflow::listing(), 'requests' => $requests, 'orders' => $orders, 'carryovers'=>$carryovers, 'resolutions'=>\App\Services\WorkspaceRead::table('receiving_carryover_resolutions')->get(), 'inspections'=>\App\Services\WorkspaceRead::table('receiving_inspections')->orderBy('id')->get()])->header('Cache-Control', 'no-store');
+        } finally {
+            $request->attributes->remove('workspace_scope_snapshot');
+            $request->attributes->remove('workspace_verified_scopes');
+        }
     }
 
     public function carryover(Request $request, string $id) { return ReceivingCarryover::allocate($request, $id); }

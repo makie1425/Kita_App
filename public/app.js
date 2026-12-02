@@ -442,21 +442,25 @@ class Component extends DCLogic {
   };
   reloadCatalog=()=>{
     const generation=this.sessionGeneration||0;
+    const requestId=this.catalogRequestId=(this.catalogRequestId||0)+1;
+    this.catalogController?.abort();
     const controller=new AbortController();
+    this.catalogController=controller;
     const timer=setTimeout(()=>controller.abort(),45000);
     return this.trackLoad(()=>this.sessionFetch(window.KITA_DATA_URL||'/api/kita-data',{headers:{Accept:"application/json"},credentials:"same-origin",signal:controller.signal}).then(async r=>{
     const m=await r.json(); this.handleSessionResponse(r,m); if(!r.ok||m.error) throw new Error(m.message||"Could not load data."); return m;
-  }).then(m=>new Promise(resolve=>this.setState({
+  }).then(m=>{if(requestId!==this.catalogRequestId||generation!==(this.sessionGeneration||0))return m;return new Promise(resolve=>this.setState({
     data:m,dataError:"",productsLocal:m.PRODUCTS.map(p=>({...p})),categoriesLocal:m.CATEGORIES,
     itemRequestsLocal:m.ITEM_REQUESTS,purchaseOrdersLocal:m.PURCHASE_ORDERS,receivingLocal:m.RECEIVING_RECORDS,
     adjustmentsLocal:m.ADJUSTMENTS,notificationsLocal:m.NOTIFICATIONS,cashiersLocal:m.USERS.cashier,
     fieldVersionHistoryLocal:m.FIELD_VERSION_HISTORY,suppliersLocal:m.SUPPLIERS,promotionsLocal:m.PROMOTIONS,checkoutPromotions:m.PROMOTIONS,
     rolesMatrix:this.state.rolesMatrix||this.defaultRolesMatrix(),mgrNotificationsLocal:this.state.mgrNotificationsLocal||[],
-  },()=>resolve(m))))).catch(error=>{
+  },()=>resolve(m)));})).catch(error=>{
+    if(requestId!==this.catalogRequestId)return;
     const message=error.name==='AbortError'?'Loading took too long. Please check your connection and try again.':error.message;
-    if(generation===(this.sessionGeneration||0))this.setState({dataError:message});
+    if(generation===(this.sessionGeneration||0)&&requestId===this.catalogRequestId)this.setState({dataError:message});
     throw new Error(message);
-  }).finally(()=>clearTimeout(timer));
+  }).finally(()=>{clearTimeout(timer);if(this.catalogController===controller)this.catalogController=null;});
   };
   loadWorkspaces=()=>this.sessionFetch('/api/workspaces',{credentials:'same-origin',headers:{Accept:'application/json'}}).then(async r=>{
     const body=await r.json();if(!r.ok)throw new Error(body.message||'Could not load workspaces.');
@@ -999,15 +1003,16 @@ this.setState({role,authStep:"in",screen:d,authenticatedUser:user,cashShift:null
   reloadNotifications=async(append=false)=>{
     if(!this.state.role||this.notificationsBusy)return;
     const actor=this.state.authenticatedUser;
+    const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),20000);
     this.notificationsBusy=true;this.setState({notificationLoading:true,notificationError:''});
     try{
-      const response=await this.sessionFetch('/api/notifications'+(append&&this.state.notificationNext?'?before='+this.state.notificationNext:''),{headers:{Accept:'application/json'},credentials:'same-origin'});
+      const response=await this.sessionFetch('/api/notifications'+(append&&this.state.notificationNext?'?before='+this.state.notificationNext:''),{headers:{Accept:'application/json'},credentials:'same-origin',signal:controller.signal});
       const body=await response.json();this.handleSessionResponse(response,body);
       if(!response.ok)throw new Error(body.message||'Unable to load notifications.');
       if(this.state.authenticatedUser!==actor||!this.state.role)return;
       this.setState(s=>({mgrNotificationsLocal:append?[...(s.mgrNotificationsLocal||[]),...body.notifications]:body.notifications,notificationUnread:body.unread_count,notificationNext:body.next_before}));
-    }catch(error){if(this.state.authenticatedUser===actor)this.setState({notificationError:error.message});}
-    finally{this.notificationsBusy=false;this.setState({notificationLoading:false});}
+    }catch(error){if(this.state.authenticatedUser===actor)this.setState({notificationError:error.name==='AbortError'?'Notifications took too long to load. Please retry.':error.message});}
+    finally{clearTimeout(timer);this.notificationsBusy=false;this.setState({notificationLoading:false});}
   };
   pushMgrNotification=()=>this.reloadNotifications();
   toggleMgrNotif=()=>this.setState(s=>({mgrNotifOpen:!s.mgrNotifOpen}),()=>{if(this.state.mgrNotifOpen)this.reloadNotifications();});
@@ -3690,7 +3695,7 @@ this.setState({role,authStep:"in",screen:d,authenticatedUser:user,cashShift:null
 
     return {
       sidebarClass:s.sidebarOpen?"sidebar sidebar--open":"sidebar",sidebarOpen:s.sidebarOpen,toggleSidebar:this.toggleSidebar,closeSidebar:this.closeSidebar,onShellKeyDown:this.onShellKeyDown,
-      dataLoading:(s.pendingLoads||0)>0||(!!s.purchaseLoading&&["purchaseOrders","mgrRequest","mgrRequestView","mgrPurchaseHistory","mgrPO","mgrSupplier","admSuppliers","admPurchasedOrders","admForwarded","admDisapproved","admReceivingApprovals"].includes(s.screen))||!!s.supplierAccountsLoading||!!s.workflowLoading||!!s.inventoryHistoryLoading||!!s.reportLoading||!!s.loginPending||!!s.registrationSaving||s.paymentState==="processing"||(!!s.mgrNotifOpen&&!!s.notificationLoading),
+      dataLoading:(s.pendingLoads||0)>0||(!!s.purchaseLoading&&["purchaseOrders","mgrRequest","mgrRequestView","mgrPurchaseHistory","mgrPO","mgrSupplier","admSuppliers","admPurchasedOrders","admForwarded","admDisapproved","admReceivingApprovals"].includes(s.screen))||!!s.supplierAccountsLoading||!!s.workflowLoading||!!s.inventoryHistoryLoading||!!s.reportLoading||!!s.loginPending||!!s.registrationSaving||s.paymentState==="processing",
       dataLoadingLabel:s.purchaseLoading?"Loading purchase records...":"Loading your workspace data...",dataError:s.dataError,activePortalColor:activePortal.fg,activePortalBg:activePortal.bg,activePortalIcon:activePortal.icon,activePortalLabel:activePortal.label,activePortalDesc:activePortal.desc,backToPortalSelect:this.backToPortalSelect,
       showLogin,showOtp,showApp,loginUsername:s.loginUsername,onUsernameChange:this.onUsernameChange,loginPassword:s.loginPassword,onPasswordChange:this.onPasswordChange,
       otpEmail:s.otpEmail,otpCode:s.otpCode,onOtpChange:this.onOtpChange,verifyOtp:this.verifyOtp,

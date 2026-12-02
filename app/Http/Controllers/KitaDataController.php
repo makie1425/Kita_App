@@ -13,6 +13,10 @@ class KitaDataController extends Controller
 {
     public function __invoke(): JsonResponse
     {
+        $started = hrtime(true);
+        // Verify membership once for this read request, not for every catalog query.
+        // Never reuse the snapshot across requests or inventory writes.
+        request()->attributes->set('workspace_scope_snapshot', true);
         try {
             if (request()->user()->normalizedRole() === 'super_admin') {
                 $admins = DB::table('users')->where('role', 'admin');
@@ -56,7 +60,9 @@ class KitaDataController extends Controller
                 $payload['PRODUCTS'] = array_values(array_filter($payload['PRODUCTS'],
                     fn (array $product) => ! \App\Services\InventoryAvailability::requiresBarcodeRegistration($product)));
             }
-            return response()->json($payload)->header('Cache-Control','private, no-store');
+            return response()->json($payload)->header('Cache-Control','private, no-store')
+                ->header('Server-Timing', sprintf('catalog;dur=%.1f, db;dur=%.1f',
+                    (hrtime(true)-$started)/1e6, DB::connection()->totalQueryDuration()));
         } catch (Throwable $e) {
             report($e);
 
@@ -64,6 +70,9 @@ class KitaDataController extends Controller
                 'error' => 'Database connection/query failed.',
                 'message' => 'The requested data could not be loaded. Please try again.',
             ], 500);
+        } finally {
+            request()->attributes->remove('workspace_scope_snapshot');
+            request()->attributes->remove('workspace_verified_scopes');
         }
     }
 

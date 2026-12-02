@@ -65,22 +65,34 @@ class ExpiryMonitoring
                         ->whereNotNull('b.expiryDate')->where('b.expiryDate', '<=', now()->addDays($days)->toDateString())
                         ->orderBy('b.expiryDate')->orderBy('b.id')->get(['b.*', 'p.name'])
                     : self::batches($days);
+                $pending = [];
                 foreach ($batches as $batch) {
                     $expired = $batch->expiryDate <= now()->toDateString();
                     foreach ($recipients as $user) {
                         $key = implode(':', ['expiry', $workspaceId ?? 'legacy', $batch->id, $batch->expiryDate, $expired ? 'expired' : 'soon', $user->role, $user->id]);
-                        if (DB::table('notifications')->where('deduplicationKey', $key)->exists()) continue;
-                        DB::table('notifications')->insert([
-                            'id' => ++$id, 'recipientId' => $user->id, 'recipientRole' => $user->role,
+                        $pending[$key] = [
+                            'recipientId' => $user->id, 'recipientRole' => $user->role,
                             'type' => $expired ? 'Expired stock' : 'Stock expiring soon',
                             'message' => $batch->name.' / batch '.($batch->batchNumber ?: $batch->id).': '.$batch->quantityRemaining.' units, expiry '.$batch->expiryDate.'. '.($expired ? 'Blocked from sale. Arrange pull-out and disposal.' : 'Expires within '.$days.' days. Review this batch.'),
                             'priority' => $expired ? 'Critical' : 'Standard',
                             'screen' => $user->normalizedRole() === 'manager' ? 'mgrInventory' : null,
                             'recordId' => (string) $batch->id, 'created_at' => now(), 'deduplicationKey' => $key,
                             'workspace_id' => $workspaceId,
-                        ]);
-                        $count++;
+                        ];
                     }
+                }
+                // Check existing alerts in batches instead of one round trip per lot.
+                // Keep the allocator lock until all new IDs have been persisted.
+                foreach (array_chunk($pending, 300, true) as $chunk) {
+                    $existing = array_flip(DB::table('notifications')
+                        ->whereIn('deduplicationKey', array_keys($chunk))->pluck('deduplicationKey')->all());
+                    $insert = [];
+                    foreach ($chunk as $key => $notification) {
+                        if (isset($existing[$key])) continue;
+                        $insert[] = ['id' => ++$id] + $notification;
+                    }
+                    if ($insert) DB::table('notifications')->insert($insert);
+                    $count += count($insert);
                 }
             }
             DB::table('inventory_sequences')->where('name', 'notifications')->update(['lastValue' => $id]);
