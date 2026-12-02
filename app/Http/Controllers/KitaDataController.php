@@ -27,37 +27,34 @@ class KitaDataController extends Controller
                 ] + array_fill_keys(['CATEGORIES','PRODUCTS','EXPIRING_BATCHES','BRANDS','SUBCATEGORIES','PRODUCT_UNITS','SUPPLIERS','ITEM_REQUESTS','PURCHASE_ORDERS','RECEIVING_RECORDS','ADJUSTMENTS','PROMOTIONS','AUDIT_LOGS','FIELD_VERSION_HISTORY','SALES_LOG','TRANSACTIONS'], []) + ['EXPIRY_ALERT_DAYS' => 30, 'BATCH_RECALL' => ['batch' => '', 'lot' => '', 'product' => '', 'affected' => []]])->header('Cache-Control', 'private, no-store');
             }
             $pdo = DB::connection()->getPdo();
+            $cashierOnly = config('workspaces.enabled') && request()->user()->normalizedRole() === 'cashier';
 
             $payload = [
                 'BUSINESS_DATE' => now()->toDateString(),
                 'CATEGORIES' => $this->rows($pdo, ['table'=>'categories','columns'=>['name','status','classification','archivedAt','archivedBy'],'order'=>'created_at DESC, name']),
                 'PRODUCTS' => $this->products($pdo),
-                'EXPIRING_BATCHES' => \App\Services\ExpiryMonitoring::batches(),
+                'EXPIRING_BATCHES' => $cashierOnly ? [] : \App\Services\ExpiryMonitoring::batches(),
                 'EXPIRY_ALERT_DAYS' => \App\Services\ExpiryMonitoring::days(),
                 'BRANDS' => WorkspaceRead::table('brands')->orderByDesc('id')->get(),
                 'PRODUCT_UNITS' => WorkspaceRead::table('product_units')->orderBy('name')->get(['kind', 'name']),
                 'SUBCATEGORIES' => WorkspaceRead::table('subcategories')->orderByDesc('id')->get(),
-                'SUPPLIERS' => $this->suppliers($pdo),
-                'ITEM_REQUESTS' => $this->itemRequests($pdo),
-                'PURCHASE_ORDERS' => $this->purchaseOrders($pdo),
-                'RECEIVING_RECORDS' => $this->receivingRecords($pdo),
-                'ADJUSTMENTS' => $this->adjustments($pdo),
+                'SUPPLIERS' => $cashierOnly ? [] : $this->suppliers($pdo),
+                'ITEM_REQUESTS' => $cashierOnly ? [] : $this->itemRequests($pdo),
+                'PURCHASE_ORDERS' => $cashierOnly ? [] : $this->purchaseOrders($pdo),
+                'RECEIVING_RECORDS' => $cashierOnly ? [] : $this->receivingRecords($pdo),
+                'ADJUSTMENTS' => $cashierOnly ? [] : $this->adjustments($pdo),
                 'PROMOTIONS' => $this->promotions($pdo),
                 'USERS' => $this->users($pdo),
-                'AUDIT_LOGS' => $this->auditLogs($pdo),
-                'FIELD_VERSION_HISTORY' => $this->rows($pdo, ['table'=>'field_version_history','columns'=>['field','record','oldValue','newValue','user','ts','reason'],'order'=>'ts DESC, id DESC']),
+                'AUDIT_LOGS' => $cashierOnly ? [] : $this->auditLogs($pdo),
+                'FIELD_VERSION_HISTORY' => $cashierOnly ? [] : $this->rows($pdo, ['table'=>'field_version_history','columns'=>['field','record','oldValue','newValue','user','ts','reason'],'order'=>'ts DESC, id DESC']),
                 'NOTIFICATIONS' => \App\Services\NotificationAccess::owned(request()->user())->orderByDesc('id')->limit(50)->get(['id', 'type', 'priority', 'message'])->toArray(),
-                'SALES_LOG' => $this->numericRows($pdo, ['table'=>'sales_log','columns'=>['date','hour','productId','qty','amount'],'order'=>'date, hour, id'], ['hour', 'productId', 'qty', 'amount']),
+                'SALES_LOG' => $cashierOnly ? [] : $this->numericRows($pdo, ['table'=>'sales_log','columns'=>['date','hour','productId','qty','amount'],'order'=>'date, hour, id'], ['hour', 'productId', 'qty', 'amount']),
                 'TRANSACTIONS' => $this->transactions($pdo),
-                'BATCH_RECALL' => $this->batchRecall($pdo),
+                'BATCH_RECALL' => $cashierOnly ? ['batch'=>'','lot'=>'','product'=>'','affected'=>[]] : $this->batchRecall($pdo),
             ];
             if (request()->user()->normalizedRole() === 'cashier') {
                 $payload['PRODUCTS'] = array_values(array_filter($payload['PRODUCTS'],
                     fn (array $product) => ! \App\Services\InventoryAvailability::requiresBarcodeRegistration($product)));
-            }
-            if(config('workspaces.enabled') && request()->user()->normalizedRole()==='cashier'){
-                foreach(['SUPPLIERS','ITEM_REQUESTS','PURCHASE_ORDERS','RECEIVING_RECORDS','ADJUSTMENTS','AUDIT_LOGS','FIELD_VERSION_HISTORY','SALES_LOG','EXPIRING_BATCHES'] as $key)$payload[$key]=[];
-                $payload['BATCH_RECALL']=['batch'=>'','lot'=>'','product'=>'','affected'=>[]];
             }
             return response()->json($payload)->header('Cache-Control','private, no-store');
         } catch (Throwable $e) {
@@ -304,14 +301,19 @@ class KitaDataController extends Controller
 
     private function transactions(PDO $pdo): array
     {
-        $lines = WorkspaceRead::table('transaction_lines')->orderBy('id')->get()->groupBy('transaction_uuid');
+        $visibleTransactions = WorkspaceRead::table('transactions')->select('transactions.uuid');
+        $lines = WorkspaceRead::table('transaction_lines')->whereIn('transaction_uuid', $visibleTransactions)
+            ->orderBy('id')->get()->groupBy('transaction_uuid');
 
         // UUIDs are random. The first sale-line ID records checkout insertion order,
         // including payments created within the same second, without renumbering sales.
-        return WorkspaceRead::table('transactions')->orderByDesc('date')
-            ->orderByDesc(WorkspaceRead::table('transaction_lines')->selectRaw('MIN(id)')
-                ->whereColumn('transaction_uuid', 'transactions.uuid'))
-            ->orderBy('uuid')->get()->map(function ($record) use ($lines) {
+        // Reuse the already-loaded lines instead of running a correlated MIN query
+        // for every transaction just to establish checkout order.
+        return WorkspaceRead::table('transactions')->get()->sort(function ($a, $b) use ($lines) {
+            return strcmp((string) $b->date, (string) $a->date)
+                ?: (($lines->get($b->uuid)?->first()?->id ?? 0) <=> ($lines->get($a->uuid)?->first()?->id ?? 0))
+                ?: strcmp($a->uuid, $b->uuid);
+        })->values()->map(function ($record) use ($lines) {
                 $row = (array) $record;
                 $row = $this->numericRow($row, ['total', 'subtotal', 'promotionDiscount', 'customerDiscount', 'overrideDiscount', 'discountAmount', 'refundedAmount', 'tendered', 'paid', 'changeAmount']);
                 $row['change'] = $row['changeAmount'];

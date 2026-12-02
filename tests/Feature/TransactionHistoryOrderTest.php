@@ -12,6 +12,27 @@ class TransactionHistoryOrderTest extends TestCase
     use RefreshDatabase;
     use \Tests\Concerns\UsesWorkspaceFixtures;
 
+    public function test_cashier_bootstrap_skips_management_history_queries(): void
+    {
+        config(['workspaces.enabled' => true]);
+        $cashier = User::factory()->create(['role' => 'cashier']);
+        $this->assignWorkspace(User::factory()->create(['role' => 'manager']), $cashier);
+        $this->actingAs($cashier);
+        DB::enableQueryLog();
+        try {
+            $this->getJson('/api/kita-data')->assertOk()
+                ->assertJsonPath('PURCHASE_ORDERS', [])
+                ->assertJsonPath('SALES_LOG', []);
+            $queries = implode("\n", array_column(DB::getQueryLog(), 'query'));
+            foreach (['purchase_orders', 'receiving_records', 'field_version_history', 'sales_log', 'batch_recall_affected'] as $table) {
+                $this->assertDoesNotMatchRegularExpression('/from\s+["`]?'.preg_quote($table, '/').'["`]?\b/i', $queries);
+            }
+        } finally {
+            DB::disableQueryLog();
+            DB::flushQueryLog();
+        }
+    }
+
     public function test_newest_checkout_is_first_even_when_uuid_sorts_after_older_sales(): void
     {
         $cashier=User::factory()->create(['role'=>'cashier']);$this->assignWorkspace(User::factory()->create(['role'=>'manager']),$cashier);$this->actingAs($cashier);

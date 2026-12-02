@@ -440,7 +440,11 @@ class Component extends DCLogic {
     this.setState(s=>({pendingLoads:(s.pendingLoads||0)+1}));
     try{return await work();}finally{this.setState(s=>({pendingLoads:Math.max(0,(s.pendingLoads||1)-1)}));}
   };
-  reloadCatalog=()=>this.trackLoad(()=>this.sessionFetch(window.KITA_DATA_URL||'/api/kita-data',{headers:{Accept:"application/json"},credentials:"same-origin"}).then(async r=>{
+  reloadCatalog=()=>{
+    const generation=this.sessionGeneration||0;
+    const controller=new AbortController();
+    const timer=setTimeout(()=>controller.abort(),45000);
+    return this.trackLoad(()=>this.sessionFetch(window.KITA_DATA_URL||'/api/kita-data',{headers:{Accept:"application/json"},credentials:"same-origin",signal:controller.signal}).then(async r=>{
     const m=await r.json(); this.handleSessionResponse(r,m); if(!r.ok||m.error) throw new Error(m.message||"Could not load data."); return m;
   }).then(m=>new Promise(resolve=>this.setState({
     data:m,dataError:"",productsLocal:m.PRODUCTS.map(p=>({...p})),categoriesLocal:m.CATEGORIES,
@@ -448,7 +452,12 @@ class Component extends DCLogic {
     adjustmentsLocal:m.ADJUSTMENTS,notificationsLocal:m.NOTIFICATIONS,cashiersLocal:m.USERS.cashier,
     fieldVersionHistoryLocal:m.FIELD_VERSION_HISTORY,suppliersLocal:m.SUPPLIERS,promotionsLocal:m.PROMOTIONS,checkoutPromotions:m.PROMOTIONS,
     rolesMatrix:this.state.rolesMatrix||this.defaultRolesMatrix(),mgrNotificationsLocal:this.state.mgrNotificationsLocal||[],
-  },()=>resolve(m)))));
+  },()=>resolve(m))))).catch(error=>{
+    const message=error.name==='AbortError'?'Loading took too long. Please check your connection and try again.':error.message;
+    if(generation===(this.sessionGeneration||0))this.setState({dataError:message});
+    throw new Error(message);
+  }).finally(()=>clearTimeout(timer));
+  };
   loadWorkspaces=()=>this.sessionFetch('/api/workspaces',{credentials:'same-origin',headers:{Accept:'application/json'}}).then(async r=>{
     const body=await r.json();if(!r.ok)throw new Error(body.message||'Could not load workspaces.');
     this.setState({assignedWorkspaces:body.workspaces,currentWorkspace:body.current});
@@ -538,7 +547,9 @@ class Component extends DCLogic {
     role=String(role||"").toLowerCase().replace(/[ _-]/g,"");
     const d={cashier:"pos",manager:"mgrDashboard",admin:"admDashboard",superadmin:"saDashboard"}[role];
     if(!d || !user?.name){ this.setState({authStep:"login",role:null,screen:null,loginError:"Your session could not be loaded. Refresh the page and sign in again."}); return; }
-this.setState({role,authStep:"in",screen:d,authenticatedUser:user,cashShift:null,cashShiftLoaded:false,cashShiftEntries:[],cashShiftExpected:null,cashShiftHistory:[],mgrNotificationsLocal:[],notificationUnread:0,notificationNext:null,mgrNotifOpen:false},()=>{this.reloadNotifications();this.reloadCatalog().catch(error=>this.setState({dataError:error.message}));if(["cashier","manager"].includes(role))this.loadCashShift();if(role==="superadmin")this.reloadSaDashboard();if(["manager","admin"].includes(role))this.reloadPurchasing().catch(()=>{});if(role!=="cashier") this.reloadAccounts().catch(error=>this.toast(error.message,"error"));});
+// Purchasing and account management load through goScreen when opened, so
+// their requests do not compete with the initial dashboard/catalog request.
+this.setState({role,authStep:"in",screen:d,authenticatedUser:user,cashShift:null,cashShiftLoaded:false,cashShiftEntries:[],cashShiftExpected:null,cashShiftHistory:[],mgrNotificationsLocal:[],notificationUnread:0,notificationNext:null,mgrNotifOpen:false},()=>{this.reloadNotifications();this.reloadCatalog().catch(()=>{});if(["cashier","manager"].includes(role))this.loadCashShift();if(role==="superadmin")this.reloadSaDashboard();});
   };
   logout=()=>{ this.authPost((window.KITA_AUTH&&window.KITA_AUTH.logoutUrl)||"/logout",{}).then(res=>{ if(window.KITA_AUTH) window.KITA_AUTH.csrfToken=res.csrf_token; this.endClientSession('',res.csrf_token); this.newSale(); this.setState({role:null,authenticatedUser:null,mgrNotificationsLocal:[],notificationUnread:0,mgrNotifOpen:false,data:null,accountsLocal:null,purchaseData:null,purchaseReceivingId:null,purchaseRequestDetail:null,newReqCart:[],cart:[],discountManagerPin:"",approvalPin:"",approvalManagerId:"",newApprovalPin:"",confirmApprovalPin:"",currentApprovalPin:"",refundTxn:null,authStep:"login",screen:null,pendingRole:null,loginUsername:"",loginPassword:"",otpEmail:"",loginError:""}); }).catch(error=>this.toast(error.message,"error")); };
   toggleSidebar=()=>this.setState(s=>({sidebarOpen:!s.sidebarOpen}),()=>{
