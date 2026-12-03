@@ -26,9 +26,9 @@ class InventoryAvailability
             ->groupBy('a.batchId')->select('a.batchId')->selectRaw('SUM(a.quantity - a.returnedQuantity) as reserved');
     }
 
-    public static function products(array $products): array
+    public static function products(array $products, bool $alreadyScoped = false): array
     {
-        if (config('workspaces.enabled')) {
+        if (config('workspaces.enabled') && ! $alreadyScoped) {
             $visible = WorkspaceRead::table('products')->whereIn('id', array_column($products, 'id'))->pluck('id')->all();
             $products = array_values(array_filter($products, fn ($product) => in_array($product['id'], $visible)));
         }

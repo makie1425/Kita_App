@@ -14,6 +14,16 @@ class KitaDataController extends Controller
     public function __invoke(): JsonResponse
     {
         $started = hrtime(true);
+        $timings = [];
+        $measure = function (string $name, callable $read) use (&$timings) {
+            $before = hrtime(true);
+            $dbBefore = DB::connection()->totalQueryDuration();
+            $result = $read();
+            $timings[] = sprintf('%s;dur=%.1f;desc="db %.1f"', $name,
+                (hrtime(true) - $before) / 1e6,
+                DB::connection()->totalQueryDuration() - $dbBefore);
+            return $result;
+        };
         // Verify membership once for this read request, not for every catalog query.
         // Never reuse the snapshot across requests or inventory writes.
         request()->attributes->set('workspace_scope_snapshot', true);
@@ -35,34 +45,35 @@ class KitaDataController extends Controller
 
             $payload = [
                 'BUSINESS_DATE' => now()->toDateString(),
-                'CATEGORIES' => $this->rows($pdo, ['table'=>'categories','columns'=>['name','status','classification','archivedAt','archivedBy'],'order'=>'created_at DESC, name']),
-                'PRODUCTS' => $this->products($pdo),
-                'EXPIRING_BATCHES' => $cashierOnly ? [] : \App\Services\ExpiryMonitoring::batches(),
-                'EXPIRY_ALERT_DAYS' => \App\Services\ExpiryMonitoring::days(),
-                'BRANDS' => WorkspaceRead::table('brands')->orderByDesc('id')->get(),
-                'PRODUCT_UNITS' => WorkspaceRead::table('product_units')->orderBy('name')->get(['kind', 'name']),
-                'SUBCATEGORIES' => WorkspaceRead::table('subcategories')->orderByDesc('id')->get(),
-                'SUPPLIERS' => $cashierOnly ? [] : $this->suppliers($pdo),
-                'ITEM_REQUESTS' => $cashierOnly ? [] : $this->itemRequests($pdo),
-                'PURCHASE_ORDERS' => $cashierOnly ? [] : $this->purchaseOrders($pdo),
-                'RECEIVING_RECORDS' => $cashierOnly ? [] : $this->receivingRecords($pdo),
-                'ADJUSTMENTS' => $cashierOnly ? [] : $this->adjustments($pdo),
-                'PROMOTIONS' => $this->promotions($pdo),
-                'USERS' => $this->users($pdo),
-                'AUDIT_LOGS' => $cashierOnly ? [] : $this->auditLogs($pdo),
-                'FIELD_VERSION_HISTORY' => $cashierOnly ? [] : $this->rows($pdo, ['table'=>'field_version_history','columns'=>['field','record','oldValue','newValue','user','ts','reason'],'order'=>'ts DESC, id DESC']),
-                'NOTIFICATIONS' => \App\Services\NotificationAccess::owned(request()->user())->orderByDesc('id')->limit(50)->get(['id', 'type', 'priority', 'message'])->toArray(),
-                'SALES_LOG' => $cashierOnly ? [] : $this->numericRows($pdo, ['table'=>'sales_log','columns'=>['date','hour','productId','qty','amount'],'order'=>'date, hour, id'], ['hour', 'productId', 'qty', 'amount']),
-                'TRANSACTIONS' => $this->transactions($pdo),
-                'BATCH_RECALL' => $cashierOnly ? ['batch'=>'','lot'=>'','product'=>'','affected'=>[]] : $this->batchRecall($pdo),
+                'CATEGORIES' => $measure('categories', fn () => $this->rows($pdo, ['table'=>'categories','columns'=>['name','status','classification','archivedAt','archivedBy'],'order'=>'created_at DESC, name'])),
+                'PRODUCTS' => $measure('products', fn () => $this->products($pdo)),
+                'EXPIRING_BATCHES' => $cashierOnly ? [] : $measure('expiry', fn () => \App\Services\ExpiryMonitoring::batches()),
+                'EXPIRY_ALERT_DAYS' => $measure('expiry_settings', fn () => \App\Services\ExpiryMonitoring::days()),
+                'BRANDS' => $measure('brands', fn () => WorkspaceRead::table('brands')->orderByDesc('id')->get()),
+                'PRODUCT_UNITS' => $measure('units', fn () => WorkspaceRead::table('product_units')->orderBy('name')->get(['kind', 'name'])),
+                'SUBCATEGORIES' => $measure('subcategories', fn () => WorkspaceRead::table('subcategories')->orderByDesc('id')->get()),
+                'SUPPLIERS' => $cashierOnly ? [] : $measure('suppliers', fn () => $this->suppliers($pdo)),
+                'ITEM_REQUESTS' => $cashierOnly ? [] : $measure('requests', fn () => $this->itemRequests($pdo)),
+                'PURCHASE_ORDERS' => $cashierOnly ? [] : $measure('orders', fn () => $this->purchaseOrders($pdo)),
+                'RECEIVING_RECORDS' => $cashierOnly ? [] : $measure('receiving', fn () => $this->receivingRecords($pdo)),
+                'ADJUSTMENTS' => $cashierOnly ? [] : $measure('adjustments', fn () => $this->adjustments($pdo)),
+                'PROMOTIONS' => $measure('promotions', fn () => $this->promotions($pdo)),
+                'USERS' => $measure('users', fn () => $this->users($pdo)),
+                'AUDIT_LOGS' => $cashierOnly ? [] : $measure('audit', fn () => $this->auditLogs($pdo)),
+                'FIELD_VERSION_HISTORY' => $cashierOnly ? [] : $measure('versions', fn () => $this->rows($pdo, ['table'=>'field_version_history','columns'=>['field','record','oldValue','newValue','user','ts','reason'],'order'=>'ts DESC, id DESC'])),
+                'NOTIFICATIONS' => $measure('notifications', fn () => \App\Services\NotificationAccess::owned(request()->user())->orderByDesc('id')->limit(50)->get(['id', 'type', 'priority', 'message'])->toArray()),
+                'SALES_LOG' => $cashierOnly ? [] : $measure('sales', fn () => $this->numericRows($pdo, ['table'=>'sales_log','columns'=>['date','hour','productId','qty','amount'],'order'=>'date, hour, id'], ['hour', 'productId', 'qty', 'amount'])),
+                'TRANSACTIONS' => $measure('transactions', fn () => $this->transactions($pdo)),
+                'BATCH_RECALL' => $cashierOnly ? ['batch'=>'','lot'=>'','product'=>'','affected'=>[]] : $measure('recalls', fn () => $this->batchRecall($pdo)),
             ];
             if (request()->user()->normalizedRole() === 'cashier') {
                 $payload['PRODUCTS'] = array_values(array_filter($payload['PRODUCTS'],
                     fn (array $product) => ! \App\Services\InventoryAvailability::requiresBarcodeRegistration($product)));
             }
             return response()->json($payload)->header('Cache-Control','private, no-store')
-                ->header('Server-Timing', sprintf('catalog;dur=%.1f, db;dur=%.1f',
-                    (hrtime(true)-$started)/1e6, DB::connection()->totalQueryDuration()));
+                ->header('Server-Timing', implode(', ', array_merge([
+                    sprintf('catalog;dur=%.1f', (hrtime(true)-$started)/1e6),
+                ], $timings)));
         } catch (Throwable $e) {
             report($e);
 
@@ -118,7 +129,7 @@ class KitaDataController extends Controller
             $pdo,
             ['table'=>'products','columns'=>['description','manufacturer','brandId','subcategoryId','size','sizeUnit','id','name','category','vatClass','price','cost','unitPrice','registrationQuantity','stock','minStock','unit','status','batch','lot','expiry','barcode','supplierId','parentId','variantLabel','purchaseUnit','stockUnit','conversionFactor','barcodeStatus','archivedAt','archivedBy'],'order'=>'created_at DESC, id DESC'],
             ['id', 'price', 'cost', 'unitPrice', 'registrationQuantity', 'stock', 'minStock', 'supplierId', 'parentId', 'conversionFactor']
-        ));
+        ), true);
     }
 
     private function suppliers(PDO $pdo): array
