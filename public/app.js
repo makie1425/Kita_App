@@ -400,7 +400,7 @@ class Component extends DCLogic {
   };
   startSessionWatch=()=>{
     clearInterval(this.sessionTimer);
-    this.sessionTimer=setInterval(()=>{if(!document.hidden)this.checkSession();},30000);
+    this.sessionTimer=setInterval(()=>{if(!document.hidden)this.checkSession();},120000);
   };
   checkSession=async()=>{
     if(this.state.authStep!=='in'||this.sessionChecking)return;
@@ -3695,7 +3695,7 @@ this.setState({role,authStep:"in",screen:d,authenticatedUser:user,cashShift:null
 
     return {
       sidebarClass:s.sidebarOpen?"sidebar sidebar--open":"sidebar",sidebarOpen:s.sidebarOpen,toggleSidebar:this.toggleSidebar,closeSidebar:this.closeSidebar,onShellKeyDown:this.onShellKeyDown,
-      dataLoading:(s.pendingLoads||0)>0||(!!s.purchaseLoading&&["purchaseOrders","mgrRequest","mgrRequestView","mgrPurchaseHistory","mgrPO","mgrSupplier","admSuppliers","admPurchasedOrders","admForwarded","admDisapproved","admReceivingApprovals"].includes(s.screen))||!!s.supplierAccountsLoading||!!s.workflowLoading||!!s.inventoryHistoryLoading||!!s.reportLoading||!!s.loginPending||!!s.registrationSaving||s.paymentState==="processing",
+      dataLoading:((s.pendingLoads||0)>0&&!s.data)||(!!s.purchaseLoading&&["purchaseOrders","mgrRequest","mgrRequestView","mgrPurchaseHistory","mgrPO","mgrSupplier","admSuppliers","admPurchasedOrders","admForwarded","admDisapproved","admReceivingApprovals"].includes(s.screen))||!!s.supplierAccountsLoading||!!s.workflowLoading||!!s.inventoryHistoryLoading||!!s.loginPending||!!s.registrationSaving||s.paymentState==="processing",
       dataLoadingLabel:s.purchaseLoading?"Loading purchase records...":"Loading your workspace data...",dataError:s.dataError,activePortalColor:activePortal.fg,activePortalBg:activePortal.bg,activePortalIcon:activePortal.icon,activePortalLabel:activePortal.label,activePortalDesc:activePortal.desc,backToPortalSelect:this.backToPortalSelect,
       showLogin,showOtp,showApp,loginUsername:s.loginUsername,onUsernameChange:this.onUsernameChange,loginPassword:s.loginPassword,onPasswordChange:this.onPasswordChange,
       otpEmail:s.otpEmail,otpCode:s.otpCode,onOtpChange:this.onOtpChange,verifyOtp:this.verifyOtp,
