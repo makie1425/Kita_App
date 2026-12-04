@@ -293,11 +293,11 @@ function dashboardSales(data, period, selectedDate){
   const buckets=new Map(series.map(point=>[point.key,point]));
   rows.forEach(row=>{
     const key=period==="daily"?String(Number(row.hour)):period==="yearly"?row.date.slice(0,7):row.date;
-    if(buckets.has(key)) buckets.get(key).value+=row.qty*row.amount;
+    if(buckets.has(key)) buckets.get(key).value+=Number(row.amount);
   });
   end.setUTCDate(end.getUTCDate()-1);
   const to=end.toISOString().slice(0,10);
-  return {rows,series,total:rows.reduce((sum,row)=>sum+row.qty*row.amount,0),units:rows.reduce((sum,row)=>sum+Number(row.qty),0),range:from===to?from:from+" to "+to};
+  return {rows,series,total:rows.reduce((sum,row)=>sum+Number(row.amount),0),units:rows.reduce((sum,row)=>sum+Number(row.qty),0),range:from===to?from:from+" to "+to};
 }
 function dashboardRangeLabel(range){
   const day=value=>new Date(value+"T00:00:00Z").toLocaleDateString("en-US",{month:"short",day:"numeric",year:"numeric",timeZone:"UTC"});
@@ -1789,7 +1789,7 @@ this.setState({role,authStep:"in",screen:d,authenticatedUser:user,cashShift:null
         ])),
         h('figcaption',null,'Least selling includes only products with recorded sales.')
       ]):h('p',{className:'record-empty'},'No sales recorded for this period.'),
-      h('div',{className:'comparison-footer'},[h('span',null,'Units sold in selected period'),h('span',null,least.length+' pairs compared')])
+      h('div',{className:'comparison-footer'},[h('span',null,'Units sold in selected period'),h('span',null,countLabel(least.length,'pair')+' compared')])
     ]);
   }
   buildMgrDashboard(){ return this.buildOperationsDashboard(true); }
@@ -3273,7 +3273,7 @@ this.setState({role,authStep:"in",screen:d,authenticatedUser:user,cashShift:null
     const endingThisWeek=promotionsLocal.filter(p=>{ const d=Math.round((new Date(p.endDate)-new Date(today))/86400000); return this.promoStatus(p)==="Active" && d>=0 && d<=7; }).length;
     const durationDays = (promoStartDate&&promoEndDate) ? Math.round((new Date(promoEndDate)-new Date(promoStartDate))/86400000)+1 : null;
     const nearExpiry=this.nearExpiryPromotionProducts();
-    const byProduct={}; data.SALES_LOG.forEach(t=>{ byProduct[t.productId]=(byProduct[t.productId]||0)+t.qty*t.amount; });
+    const byProduct={}; data.SALES_LOG.forEach(t=>{ byProduct[t.productId]=(byProduct[t.productId]||0)+Number(t.amount); });
     const leastSales=Object.entries(byProduct).map(([id,rev])=>({p:data.PRODUCTS.find(p=>p.id===Number(id)),rev})).filter(x=>x.p).sort((a,b)=>a.rev-b.rev).slice(0,5);
     const stepHeader=(n,label)=>React.createElement("div",{style:{display:"flex",alignItems:"center",gap:12,marginBottom:14}},[
       React.createElement("div",{key:"n",style:{width:32,height:32,borderRadius:"50%",background:COLORS.brand,color:"#fff",display:"flex",alignItems:"center",justifyContent:"center",fontWeight:800,fontSize:15,flexShrink:0}},n),

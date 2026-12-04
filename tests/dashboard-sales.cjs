@@ -8,7 +8,7 @@ const data = {BUSINESS_DATE:'2026-10-22', SALES_LOG:dates.map((date,i)=>({date, 
 for(const [period, expected] of [['daily',[4]],['weekly',[3,4,5]],['monthly',[2,3,4,5,6,7]],['yearly',[1,2,3,4,5,6,7,8]]]) {
   const result = dashboardSales(data, period, '');
   assert.deepEqual(result.rows.map(row=>row.date), expected.map(i=>dates[i]));
-  assert.equal(result.total, expected.reduce((sum,i)=>sum+2*(i+1),0));
+  assert.equal(result.total, expected.reduce((sum,i)=>sum+(i+1),0));
   assert.equal(result.units, expected.length*2);
   assert.equal(result.series.reduce((sum,point)=>sum+point.value,0), result.total);
   assert.equal(result.series.length, {daily:24,weekly:7,monthly:31,yearly:12}[period]);
@@ -21,7 +21,7 @@ assert.equal(dashboardSales(data,'weekly','2026-01-01').range,'2025-12-29 to 202
 assert.equal(dashboardSales(data,'weekly','2026-10-25').range,'2026-10-19 to 2026-10-25');
 assert.equal(dashboardSales(data,'monthly','2024-02-29').range,'2024-02-01 to 2024-02-29');
 assert.equal(dashboardSales(data,'daily','2024-02-29').total,0);
-assert.equal(dashboardSales(data,'yearly','2025-12-31').total,2);
+assert.equal(dashboardSales(data,'yearly','2025-12-31').total,1);
 assert.equal(dashboardSales({},'daily','').total,0);
 const app = new Component();
 Object.assign(app.state,{data,itemRequestsLocal:[]});
