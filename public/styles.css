@@ -720,6 +720,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 .content-area label { line-height: 1.7; }
 .table-scroll { background: #fff; box-shadow: var(--shadow); max-width: 100%; overscroll-behavior-x: contain; }
 .table-scroll table { min-width: var(--table-min-width, 540px); }
+table thead th { font-weight: 800 !important; }
 .table-scroll th { padding: 13px 16px !important; color: #637089 !important; background: #f8faff !important; letter-spacing: .5px; font-size: 10px !important; text-transform: uppercase; white-space: nowrap; }
 .table-scroll td { padding: 14px 16px !important; vertical-align: middle; font-variant-numeric: tabular-nums; }
 .table-scroll tbody tr:last-child td { border-bottom: 0 !important; }
