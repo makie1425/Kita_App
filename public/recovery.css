@@ -2,3 +2,5 @@
 /* Match the login page's contained card treatment across all recovery steps. */
 body main{max-width:460px;padding:32px;background:#fff;border:1px solid #dce5f1;border-radius:18px;box-shadow:0 12px 36px rgba(23,43,85,.08)}
 @media(max-width:420px){body main{padding:24px 20px;border-radius:14px}}
+
+input:user-invalid{border:2px solid #dc2626}

@@ -33,11 +33,11 @@
       <form class="form-stack" onSubmit="{{ doLogin }}">
         <div>
           <label class="form-label" for="login-email">{{ loginIdentifierLabel }}</label>
-          <input id="login-email" class="form-input" type="email" autocomplete="email" value="{{ loginUsername }}" onChange="{{ onUsernameChange }}" onKeyDown="{{ onLoginKeyDown }}" placeholder="{{ loginIdentifierPlaceholder }}"/>
+          <input id="login-email" data-field="login-email" class="form-input" type="email" autocomplete="email" value="{{ loginUsername }}" onChange="{{ onUsernameChange }}" onKeyDown="{{ onLoginKeyDown }}" placeholder="{{ loginIdentifierPlaceholder }}"/>
         </div>
         <div>
           <label class="form-label" for="login-password">Password</label>
-          <input id="login-password" class="form-input" type="password" autocomplete="current-password" value="{{ loginPassword }}" onChange="{{ onPasswordChange }}" onKeyDown="{{ onLoginKeyDown }}" placeholder="Password"/>
+          <input id="login-password" data-field="login-password" class="form-input" type="password" autocomplete="current-password" value="{{ loginPassword }}" onChange="{{ onPasswordChange }}" onKeyDown="{{ onLoginKeyDown }}" placeholder="Password"/>
         </div>
         <sc-if value="{{ loginError }}"><div class="alert" role="alert">{{ loginError }}</div></sc-if>
         <sc-if value="{{ dataError }}"><div class="alert">Database error: {{ dataError }}</div></sc-if>
@@ -61,7 +61,7 @@
         <div class="auth-subtitle">Enter the 6-digit code sent to {{ otpEmail }}.</div>
       </div>
       <form class="form-stack" onSubmit="{{ verifyOtp }}">
-        <input aria-label="Six-digit verification code" class="form-input otp-input" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" value="{{ otpCode }}" onChange="{{ onOtpChange }}" placeholder="000000"/>
+        <input aria-label="Six-digit verification code" data-field="login-otp" class="form-input otp-input" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" value="{{ otpCode }}" onChange="{{ onOtpChange }}" placeholder="000000"/>
         <sc-if value="{{ loginError }}"><div class="alert" role="alert">{{ loginError }}</div></sc-if>
         <button type="submit" class="primary-button" disabled="{{ loginPending }}" aria-busy="{{ loginPending }}">{{ otpButtonLabel }}</button>
       </form>

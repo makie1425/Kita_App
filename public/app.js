@@ -569,6 +569,7 @@ class Component extends DCLogic {
     const passwordInput=document.querySelector('.auth-card--login input[type="password"]');
     const email=String(this.state.loginUsername||emailInput?.value||"").trim();
     const password=String(this.state.loginPassword||passwordInput?.value||"");
+    markFields([['login-email',/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)?'':email?'Enter a valid email address.':'Email is required.'],['login-password',password?'':'Password is required.']]);
     if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)||!password){ this.setState({loginError:"Enter a valid email address and password."}); return; }
     this.loginBusy=true;
     this.setState({loginPending:true,loginError:""});
@@ -582,6 +583,7 @@ class Component extends DCLogic {
   verifyOtp=e=>{
     e?.preventDefault();
     if(this.loginBusy) return;
+    markFields([['login-otp',/^\d{6}$/.test(this.state.otpCode)?'':'Enter all 6 digits.']]);
     if(!/^\d{6}$/.test(this.state.otpCode)){ this.setState({loginError:"Enter the 6-digit OTP sent to your email."}); return; }
     this.loginBusy=true;
     this.setState({loginPending:true,loginError:""});
@@ -1033,6 +1035,9 @@ this.setState({role,authStep:"in",screen:d,authenticatedUser:user,cashShift:null
   };
   setExchangeReplacement=e=>this.setState({exchangeReplacement:e.target.value,exchangeTendered:"",returnRequestKey:null});
   saveManagerPin=()=>{
+    const pin=this.state.newApprovalPin||'',again=this.state.confirmApprovalPin||'';
+    const checks=[['newApprovalPin',/^\d{4}$/.test(pin)?'':'Enter exactly 4 digits.'],['confirmApprovalPin',!again?'Confirm the new PIN.':again!==pin?'PINs do not match.':'']];
+    markFields(checks);if(checks.some(c=>c[1]))return;
     this.authPost("/manager/approval-pin",{pin:this.state.newApprovalPin||"",pin_confirmation:this.state.confirmApprovalPin||"",current_pin:this.state.currentApprovalPin||null})
       .then(res=>{this.setState({newApprovalPin:"",confirmApprovalPin:"",currentApprovalPin:""});this.toast(res.message);})
       .catch(error=>this.toast(error.message,"error"));
@@ -1041,7 +1046,7 @@ this.setState({role,authStep:"in",screen:d,authenticatedUser:user,cashShift:null
     return card([
       React.createElement("h3",{key:"title"},"Manager approval PIN"),
       React.createElement("p",{key:"help"},"Set your 4-digit PIN for approving discounts, refunds, voids, and exchanges. Enter your current PIN when changing it."),
-      React.createElement("div",{className:"control-grid"},[["currentApprovalPin","Current PIN (leave blank for first setup)"],["newApprovalPin","New 4-digit PIN"],["confirmApprovalPin","Confirm new PIN"]].map(([field,label])=>React.createElement("label",{key:field,className:"field-group"},[React.createElement("span",{className:"form-label"},label),React.createElement("input",{type:"password",inputMode:"numeric",maxLength:4,"aria-label":label,value:this.state[field]||"",onChange:e=>this.setState({[field]:e.target.value.replace(/\D/g,"")}),style:{padding:10,width:"100%"}})]))),
+      React.createElement("div",{className:"control-grid"},[["currentApprovalPin","Current PIN (leave blank for first setup)"],["newApprovalPin","New 4-digit PIN *"],["confirmApprovalPin","Confirm new PIN *"]].map(([field,label])=>React.createElement("label",{key:field,className:"field-group"},[React.createElement("span",{className:"form-label"},label),React.createElement("input",{type:"password",inputMode:"numeric",maxLength:4,"aria-label":label,"data-field":field,value:this.state[field]||"",onChange:e=>this.setState({[field]:e.target.value.replace(/\D/g,"")}),style:{padding:10,width:"100%"}})]))),
       btn("Save Approval PIN",this.saveManagerPin,"primary"),
     ],{marginBottom:16});
   }
@@ -1253,6 +1258,7 @@ this.setState({role,authStep:"in",screen:d,authenticatedUser:user,cashShift:null
   saveAccount=async()=>{
     if(this.accountBusy) return;
     const f=this.state.acctForm,creating=this.state.acctModalMode==="create";
+    markFields([['acct-first_name',(f.first_name||'').trim()?'':'First name is required.'],['acct-last_name',(f.last_name||'').trim()?'':'Last name is required.'],['acct-email',/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(f.email||'')?'':f.email?'Enter a valid email.':'Email is required.']]);
     if(!(f.first_name||"").trim()||!(f.last_name||"").trim()||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(f.email||"")){
       this.setState({acctError:"Enter first name, last name, and a valid email."});return;
     }
@@ -1264,7 +1270,7 @@ this.setState({role,authStep:"in",screen:d,authenticatedUser:user,cashShift:null
 
     this.authPost(creating?"/api/accounts":`/api/accounts/${encodeURIComponent(f.role)}/${f.id}`,payload,creating?"POST":"PATCH")
       .then(res=>{this.setState({acctModalOpen:false,acctError:""});this.toast(res.message);if(this.state.role==="superadmin")this.reloadSaDashboard();return Promise.all([this.reloadAccounts(),this.reloadCatalog()]);})
-      .catch(error=>this.setState({acctError:error.message})).finally(()=>{this.accountBusy=false;});
+      .catch(error=>{this.setState({acctError:error.message});if(/email/i.test(error.message))markFields([['acct-email',error.message]]);}).finally(()=>{this.accountBusy=false;});
   };
   // Registration + Promotions v7
   setRegProductMode=e=>{ const v=e.target.value; if(v==="__other__") this.setState({regProductMode:"other",regProductName:""}); else this.setState({regUnitDialog:null,regUnitDraft:"",minimumStockProduct:null,regProductMode:"select",regProductName:v}); };
@@ -3591,7 +3597,7 @@ this.setState({role,authStep:"in",screen:d,authenticatedUser:user,cashShift:null
     const h=React.createElement,{accountsLocal,acctModalOpen,acctModalMode,acctForm:f}=this.state;
     const roles=this.state.role==="manager"?["cashier"]:this.state.role==="superadmin"?["admin"]:["cashier","manager"];
     const title=this.state.role==="superadmin"?"User Management":this.state.role==="manager"?"Cashier Accounts":"Account Management";
-    const input=(key,label,type="text")=>h("label",{key,style:{display:"block",fontSize:12,fontWeight:700,marginBottom:10}},[label,h("input",{type,value:f[key]||"",onChange:this.setAcctField(key),autoComplete:type==="password"?"new-password":"off",style:{width:"100%",boxSizing:"border-box",padding:10,marginTop:4,border:"1px solid "+COLORS.border,borderRadius:8}})]);
+    const input=(key,label,type="text")=>h("label",{key,style:{display:"block",fontSize:12,fontWeight:700,marginBottom:10}},[label,h("input",{type,"data-field":"acct-"+key,value:f[key]||"",onChange:this.setAcctField(key),autoComplete:type==="password"?"new-password":"off",style:{width:"100%",boxSizing:"border-box",padding:10,marginTop:4,border:"1px solid "+COLORS.border,borderRadius:8}})]);
     return h("div",null,[moduleTitle(title),btn("Create Account",this.openAcctModal("create"),"primary"),
       h("div",{className:"sa-filters"},[
         this.state.role!=="manager"?h("label",null,["Role ",h("select",{value:this.state.acctRoleFilter,onChange:e=>{this.setState({acctRoleFilter:e.target.value});this.setTableView("accounts",{page:1});}},[h("option",{value:""},"All Roles"),...roles.map(r=>h("option",{value:r,key:r},r.replace(/^./,c=>c.toUpperCase())))])]):null,
