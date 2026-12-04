@@ -2915,7 +2915,7 @@ this.setState({role,authStep:"in",screen:d,authenticatedUser:user,cashShift:null
   buildSubcategorySelect(category,value,onChange,{registration=false,includeInactive=false}={}){
     const h=React.createElement,options=this.subcategoriesFor(category,includeInactive);
     const placeholder=!category?'Select category first':!options.length?'No subcategories':registration?'No subcategory (optional)':'All subcategories';
-    return h('label',{key:'subcategory',className:'field-group'},[registration?'Subcategory (optional)':'Subcategory',h('select',{'aria-label':'Subcategory',value:value||'',onChange,disabled:!category||!options.length,required:false},[
+    return h(registration?'div':'label',{key:'subcategory',className:'field-group'},[registration?h('label',{htmlFor:'registration-subcategory'},'Subcategory (optional)'):'Subcategory',h('select',{id:registration?'registration-subcategory':undefined,'aria-label':'Subcategory',value:value||'',onChange,disabled:!category||!options.length,required:false},[
       h('option',{key:'empty',value:''},placeholder),...options.map(c=>h('option',{key:c.id,value:c.id},c.name))
     ])]);
   }
@@ -2974,27 +2974,26 @@ this.setState({role,authStep:"in",screen:d,authenticatedUser:user,cashShift:null
       ]),
       h("datalist",{key:"names",id:"reg-product-options"},[...new Set(products.map(p=>p.name))].filter(name=>searchMatches(name,s.regProductName)).map(name=>h("option",{key:name,value:name}))),
       (s.registrationError||(!s.regSaved&&this.registrationDuplicate()))?h('p',{role:'alert',className:'alert'},s.registrationError||'This product already exists in inventory (Item Code '+this.registrationDuplicate().id+'). Use the existing product or choose a different brand or size.'):null,
-      group("01","Product details","Identify the item and choose its category and supplier.",[
-        field("regProductName","Product name",{required:true,placeholder:"e.g. Organic Almond Milk 1L"}),field("regManufacturer","Manufacturer (optional)",{required:false,placeholder:"e.g. Pure Harvest Ltd.",help:"Company that makes the product; separate from brand and supplier."}),s.regEditing?field("regStockId","Item Code",{type:"number",step:1,readOnly:true}):null,
-
-        s.regParentId?field('regVariantLabel','Variant label',{required:true,help:'For example: Red, Vanilla or Family pack. Each variant has its own barcode and stock.'}):null,
-        field("regDescription","Description",{required:false,placeholder:"Describe the product"}),
+      group("01","Product details","",[
+        field("regProductName","Product name",{required:true,placeholder:"e.g. Organic Almond Milk 1L"}),
+        h('div',{key:'brand',className:'field-group'},[h('label',{htmlFor:'registration-regBrandId'},['Brand',h('span',{className:'required-marker','aria-hidden':true},' *')]),h("select",{id:'registration-regBrandId',required:true,"aria-required":true,value:s.regBrandId||"",onChange:this.setRegField("regBrandId")},[h("option",{value:""},"Select brand"),...(data.BRANDS||[]).filter(b=>b.status==="Active").map(b=>h("option",{value:b.id,key:b.id},b.name))])]),
         select("regCategory","Category",data.CATEGORIES.filter(c=>c.status==="Active").map(c=>c.name),true),
-        h("label",{className:"field-group"},["Brand *",h("select",{required:true,"aria-required":true,value:s.regBrandId||"",onChange:this.setRegField("regBrandId")},[h("option",{value:""},"Select brand"),...(data.BRANDS||[]).filter(b=>b.status==="Active").map(b=>h("option",{value:b.id,key:b.id},b.name))])]),
         this.buildSubcategorySelect(s.regCategory,s.regSubcategoryId,this.setRegField("regSubcategoryId"),{registration:true}),
-        h('div',{className:'registration-size'},h('div',{className:'registration-size-fields'},[field("regSize","Size",{type:"number",step:"0.001",placeholder:'e.g. 500'}),measurement])),
+        field("regSize","Size",{type:"number",step:"0.001",placeholder:'e.g. 500'}),
+        measurement,
+        field("regManufacturer","Manufacturer (optional)",{required:false,placeholder:"e.g. Pure Harvest Ltd.",help:"Company that makes the product; separate from brand and supplier."}),
+        field("regDescription","Description (optional)",{required:false,placeholder:"Describe the product"}),
+        s.regParentId?field('regVariantLabel','Variant label',{required:true,help:'For example: Red, Vanilla or Family pack. Each variant has its own barcode and stock.'}):null,
+        s.regEditing?field("regStockId","Item Code",{type:"number",step:1,readOnly:true}):null,
       ]),
-      group("02","Stock settings","Stock Unit is one inventory unit, such as Bottle, Pack, or Piece. Quantities are whole units; use Size and Measurement Unit for the contents (for example, 500 mL per Bottle). New products start with zero stock.",[
-        h('div',{className:'registration-stock-unit'},[select("regStockUnit","Stock Unit",units,true),h("small",null,"The unit counted or sold, such as Bottle, Piece, or Ream.")]),
-      ]),
-      group("03","Pricing","Purchase cost and selling price are recorded separately.",[
-        field("regUnitPrice","Purchase cost per stock unit (\u20B1)",{type:"number",required:true}),
-
-        field("regRetailPrice","Selling price per stock unit (\u20B1)",{type:"number",help:"Enter the selling price for one stock unit."}),
+      group("02","Stock and pricing","",[
+        h('div',{key:'stock-unit',className:'registration-stock-unit'},[select("regStockUnit","Stock Unit",units,true),h("small",null,"The unit counted or sold, such as Bottle, Piece, or Ream.")]),
+        field("regUnitPrice","Purchase cost per stock unit (₱)",{type:"number",required:true}),
+        field("regRetailPrice","Selling price per stock unit (₱)",{type:"number",help:"Enter the selling price for one stock unit."}),
       ]),
       s.regEditing?field("regEditReason","Reason for changes"):null,
       h("div",{key:"save",className:"form-actions"},[
-        h("span",{className:"form-action-note"},"Fields marked * are required. Assign suppliers in Suppliers and set minimum stock in Inventory. Add new units in Categories."),
+        h("span",{className:"form-action-note"},"* Required. Suppliers, minimum stock, and new units are set in their own pages."),
         h("button",{type:"button",className:"primary-button",disabled:!!s.registrationSaving,"aria-busy":!!s.registrationSaving,onClick:this.saveRegistration},s.registrationSaving?"Saving product...":s.regSaved?"Product registered":"Save product registration"),
       ]),
     ]);
