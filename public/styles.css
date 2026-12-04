@@ -2160,3 +2160,11 @@ dl.receiving-transaction-details dd{margin:5px 0 0;color:#142b50;overflow-wrap:a
 .po-summary dd { margin: 4px 0 0; font-weight: 600; overflow-wrap: anywhere; }
 .po-dialog-header button[data-action-tone] { flex: 0 0 auto; }
 .po-order-dialog > footer:empty { display: none; }
+
+/* Dashboard: slim filter row, unclipped bar labels, no needless scrollbar. */
+.operations-dashboard .dashboard-header { padding: 0; border: 0; background: transparent; box-shadow: none; }
+.operations-dashboard .dashboard-header > button[data-action-tone="outline"] { border: 1px solid #1747e8 !important; border-radius: 8px; padding: 8px 14px; }
+.comparison-chart-scroll { padding-top: 24px; }
+.comparison-chart-body { min-width: 400px; }
+.sidebar-nav .nav-group { margin-bottom: 12px; }
+.sidebar-nav .nav-item { min-height: 40px; padding-top: 8px; padding-bottom: 8px; margin-bottom: 2px; }

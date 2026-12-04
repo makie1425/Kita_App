@@ -260,16 +260,28 @@ function dashboardSales(data, period, selectedDate){
   const to=end.toISOString().slice(0,10);
   return {rows,series,total:rows.reduce((sum,row)=>sum+row.qty*row.amount,0),units:rows.reduce((sum,row)=>sum+Number(row.qty),0),range:from===to?from:from+" to "+to};
 }
-function salesHistoryChart(sales,period){
+function dashboardRangeLabel(range){
+  const day=value=>new Date(value+"T00:00:00Z").toLocaleDateString("en-US",{month:"short",day:"numeric",year:"numeric",timeZone:"UTC"});
+  const parts=String(range).split(" to ");
+  if(!parts.every(part=>/^\d{4}-\d{2}-\d{2}$/.test(part)))return range;
+  return parts.map(day).join(" – ");
+}
+function salesHistoryChart(sales,period,businessDate){
   const h=React.createElement, points=sales.series;
-  const maximum=Math.max(1,...points.map(point=>point.value));
+  const peak=Math.max(1,...points.map(point=>point.value));
   const minimum=Math.min(0,...points.map(point=>point.value));
+  // Round the top of the axis so the gridlines land on readable amounts.
+  const rough=(peak-minimum)/4, power=Math.pow(10,Math.floor(Math.log10(rough)));
+  const step=[1,2,2.5,5,10].find(n=>n*power>=rough)*power;
+  const maximum=minimum+step*4;
+  const current=String(businessDate||"").slice(0,period==="yearly"?7:10);
+  const unfinished=period!=="daily"&&points.some(point=>point.key===current);
   const x=i=>110+i*650/Math.max(1,points.length-1), y=value=>335-(value-minimum)/(maximum-minimum)*300;
-  const interval=Math.max(1,Math.ceil(points.length/8));
+  const interval=period==="yearly"?1:Math.max(1,Math.ceil(points.length/8));
   const unit=period==="daily"?"Hour":period==="yearly"?"Month":"Date (MM-DD)";
   return card([
     h("div",{className:"dashboard-panel-heading"},[h("h2",{key:"title",className:"panel-title"},"Sales History"),h("span",{className:"dashboard-period-badge"},period+" breakdown")]),
-    h("p",{key:"range",className:"helper-text"},"Sales (PHP) • "+sales.range),
+    h("p",{key:"range",className:"helper-text"},"Sales (PHP) • "+dashboardRangeLabel(sales.range)+(unfinished?" • "+(period==="yearly"?"This month":"Today")+" is not yet complete":"")),
     !sales.rows.length?h("p",{key:"empty",role:"status"},"No sales recorded for this period."):null,
     points.length?h("div",{key:"chart",className:"sales-history-scroll"},h("svg",{viewBox:"0 0 800 395",className:"sales-history-chart",role:"img","aria-label":"Sales history line graph, "+sales.range},[
       h("title",{key:"title"},"Sales in PHP by "+unit.toLowerCase()),
@@ -1673,7 +1685,7 @@ this.setState({role,authStep:"in",screen:d,authenticatedUser:user,cashShift:null
       h("label",{key:"period",className:"dashboard-period-select"},["Sales period ",h("select",{value:this.state.dashboardPeriod,onChange:e=>this.setState({dashboardPeriod:e.target.value})},
         ["daily","weekly","monthly","yearly"].map(value=>h("option",{key:value,value},value[0].toUpperCase()+value.slice(1))))]),
       h("label",{key:"date"},["Date in period ",h("input",{type:"date",value:this.state.dashboardDate||this.state.data.BUSINESS_DATE||"",onChange:e=>this.setState({dashboardDate:e.target.value})})]),
-      h("span",{key:"range",role:"status"},sales.range+(this.state.dashboardPeriod==="weekly"?" (Monday–Sunday)":"")),
+      h("span",{key:"range",role:"status"},dashboardRangeLabel(sales.range)+(this.state.dashboardPeriod==="weekly"?" (Monday–Sunday)":"")),
     ]);
   }
   buildProductComparison(sales){
@@ -1694,7 +1706,7 @@ this.setState({role,authStep:"in",screen:d,authenticatedUser:user,cashShift:null
               h('div',{className:'comparison-product-name'},product?product.name:'No comparison product')
             ])))))
         ])),
-        h('figcaption',null,'Products ? Least selling includes products with recorded sales.')
+        h('figcaption',null,'Least selling includes only products with recorded sales.')
       ]):h('p',{className:'record-empty'},'No sales recorded for this period.'),
       h('div',{className:'comparison-footer'},[h('span',null,'Units sold in selected period'),h('span',null,least.length+' pairs compared')])
     ]);
@@ -1713,12 +1725,12 @@ this.setState({role,authStep:"in",screen:d,authenticatedUser:user,cashShift:null
         h('button',{type:'button',className:'kita-button',disabled:!!this.state.pendingLoads,onClick:()=>this.reloadCatalog().catch(error=>this.toast(error.message,'error'))},this.state.pendingLoads?'Refreshing...':'Refresh dashboard'),
       ]),
       h('div',{key:'metrics',className:'dashboard-metrics'},[
-        kpi('Recorded Sales',peso(sales.total),sales.range,COLORS.brand),
-        kpi('Units Sold',sales.units,'For the selected sales period'),
+        kpi('Recorded Sales',peso(sales.total),dashboardRangeLabel(sales.range),COLORS.brand),
+        kpi('Units Sold',Number(sales.units).toLocaleString('en-PH'),'For the selected sales period'),
         kpi('Low Stock Items',lowStock.length,lowStock.length?'At or below minimum stock':'Stock levels above minimum',lowStock.length?COLORS.red:COLORS.green),
       ]),
       h('div',{key:'charts',className:'dashboard-chart-grid'},[
-        salesHistoryChart(sales,this.state.dashboardPeriod),
+        salesHistoryChart(sales,this.state.dashboardPeriod,data.BUSINESS_DATE),
         this.buildProductComparison(sales),
       ]),
       h('div',{key:'operations',className:'dashboard-operations-grid'+(manager?' dashboard-operations-manager':'')},[
