@@ -22,7 +22,7 @@ class NotificationController extends Controller
         }
         $items = $query->orderByDesc('id')->limit(51)->get(['id', 'type', 'message', 'priority', 'screen', 'recordId', 'created_at', 'read_at']);
         $more = $items->count() > 50;
-        $items = $items->take(50)->values();
+        $items = \App\Services\NotificationPresenter::present($items->take(50)->values(), $request->user());
 
         return response()->json(['notifications' => $items, 'unread_count' => $this->owned($request)->whereNull('read_at')->count(),
             'next_before' => $more ? $items->last()->id : null])->header('Cache-Control', 'private, no-store');

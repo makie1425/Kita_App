@@ -255,7 +255,7 @@ function recordText(node){
   if(node==null||typeof node==="boolean")return "";
   if(typeof node==="string"||typeof node==="number")return String(node);
   if(Array.isArray(node))return node.map(recordText).join(" ");
-  if(["button","input","select","svg"].includes(node.type))return "";
+  if(["button","input","select","svg"].includes(node.type)&&node.props?.className!=="inventory-item-link")return "";
   return recordText(node.props?.children??node.children);
 }
 function rankedSales(rows, onPromo){
@@ -471,6 +471,8 @@ class Component extends DCLogic {
   };
   componentDidMount() {
     this.emptySessionState={...this.state};
+    this.onNotificationDismiss=e=>{if(!this.state.mgrNotifOpen)return;if(e.type==='keydown'?e.key==='Escape':!e.target.closest?.('.notif-wrap'))this.closeNotifications();};
+    ['mousedown','keydown'].forEach(type=>document.addEventListener?.(type,this.onNotificationDismiss));
     window.addEventListener("online",this.checkSession);
     document.addEventListener("visibilitychange",this.onSessionVisible);
     this.monitoringTimer=setInterval(()=>{if(!document.hidden&&this.state.role==='superadmin'&&this.state.screen==='saDashboard')this.reloadSaDashboard();},30000);
@@ -483,7 +485,7 @@ class Component extends DCLogic {
     if(sessionUser) this.enterApp(sessionUser.role,null,sessionUser);
 
   }
-  componentWillUnmount(){clearInterval(this.sessionTimer);window.removeEventListener("online",this.checkSession);document.removeEventListener?.("visibilitychange",this.onSessionVisible);this.sessionGeneration=(this.sessionGeneration||0)+1;this.confirmationResolve?.(false);this.confirmationResolve=null; clearInterval(this.monitoringTimer); window.removeEventListener("resize",this.syncNavigationViewport); }
+  componentWillUnmount(){['mousedown','keydown'].forEach(type=>document.removeEventListener?.(type,this.onNotificationDismiss));clearInterval(this.sessionTimer);window.removeEventListener("online",this.checkSession);document.removeEventListener?.("visibilitychange",this.onSessionVisible);this.sessionGeneration=(this.sessionGeneration||0)+1;this.confirmationResolve?.(false);this.confirmationResolve=null; clearInterval(this.monitoringTimer); window.removeEventListener("resize",this.syncNavigationViewport); }
   trackLoad=async work=>{
     this.setState(s=>({pendingLoads:(s.pendingLoads||0)+1}));
     try{return await work();}finally{this.setState(s=>({pendingLoads:Math.max(0,(s.pendingLoads||1)-1)}));}
@@ -1091,9 +1093,10 @@ this.setState({role,authStep:"in",screen:d,authenticatedUser:user,cashShift:null
       await this.authPost(`/api/notifications/${n.id}/read`,{},'PATCH');
       this.setState({mgrNotifOpen:false});
       if(n.screen){
-        this.goScreen(n.screen)();
+        await this.goScreen(n.screen)();
+        if(n.screen==='admReports'&&n.subject){this.setState({reportFilters:{type:'sales'},reportFilterOpen:null});await this.generateReport();this.setTableView('generated-report',{query:n.subject,page:1});}
         if(['mgrRequestView','admPurchasedOrders'].includes(n.screen))this.setState({purchaseRequestDetail:n.recordId});
-        if(n.screen==='mgrInventory'){const expiry=['Expired stock','Stock expiring soon'].includes(n.type);this.setState({invTab:expiry?'expiry':'adjustments'});if(expiry)await this.loadInventoryWorkflows();}
+        if(n.screen==='mgrInventory'){const expiry=['Expired stock','Stock expiring soon'].includes(n.type);const item=['Registered item','Updated item'].includes(n.type);this.setState({invTab:expiry?'expiry':item?'table':'adjustments'});if(item&&n.search)this.setTableView('inventory-balance',{query:n.search,page:1});if(expiry)await this.loadInventoryWorkflows();}
         if(['mgrInventory','admInventoryApprovals'].includes(n.screen))await this.reloadCatalog();
       }
       await this.reloadNotifications();
@@ -1957,7 +1960,7 @@ this.setState({role,authStep:"in",screen:d,authenticatedUser:user,cashShift:null
       onCancel:e=>{e.preventDefault();close();},
       onClick:e=>{if(e.target===e.currentTarget){const rect=e.currentTarget.getBoundingClientRect();if(e.clientX<rect.left||e.clientX>rect.right||e.clientY<rect.top||e.clientY>rect.bottom)close();}}
     },[h('header',{className:'po-dialog-header'},[h('h2',{id:'purchase-details-title'},r.id),badge(r.status),h('button',{type:'button',className:'kita-button','aria-label':'Close purchase request',autoFocus:true,onClick:close},'Close')]),
-      h('div',{className:'po-dialog-body'},[this.purchaseSummary([['Supplier',r.supplierName||this.purchaseSupplier(r.lines[0]?.supplierId)],['PO Date',this.purchaseDate(r.requested_at||r.dateRequested)],['Requested by',r.requestedBy]]),
+      h('div',{className:'po-dialog-body'},[this.purchaseSummary([['Supplier',r.supplierName||this.purchaseSupplier(r.lines[0]?.supplierId)],['PO Date',String(r.requested_at||r.dateRequested||'').slice(0,10)],['Requested by',r.requestedBy]]),
         this.buildPurchaseTracking(r),
         r.poId?this.purchaseSummary([['Received Batches',this.purchaseBatchSummary(r.poId)],['Reviewed by',r.approvedBy]]):null,
         h('div',{className:'purchase-details-table'},table(['Item','Category','Reviewed Quantity','Quantity in '+unitHeading],r.lines.map(l=>tr([td(l.name),td(l.category),td(l.confirmedQty??l.qty),td(this.requestUnitSummary(l,mixed))],l.id))))]),
