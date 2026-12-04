@@ -252,7 +252,7 @@ class TransactionController extends Controller
 
             $message = ucfirst($action).' approved by '.$manager->name.'.';
             if ($replacementSale) {
-                $message .= ' Replacement transaction: '.$replacementSale['uuid'].'. Cash difference: PHP '.number_format($difference / 100, 2).'. Change: PHP '.number_format(($exchangeTendered - $difference) / 100, 2).'.';
+                $message .= ' Replacement transaction: '.$replacementSale['uuid'].'. Cash difference: ₱'.number_format($difference / 100, 2).'. Change: ₱'.number_format(($exchangeTendered - $difference) / 100, 2).'.';
             }
             return response()->json(['message' => $message, 'status' => $status, 'replacementTransaction' => $replacementSale,
                 'exchangeDifference' => $difference / 100, 'exchangeChange' => ($exchangeTendered - $difference) / 100,

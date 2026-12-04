@@ -219,7 +219,11 @@ class ReportController extends Controller
             }
             foreach ($rows as $row) $row->exclusionReason = implode('; ', $row->exclusionReasons) ?: 'Eligible';
         }
+        $closedAs = $type === 'sales' ? \App\Services\WorkspaceRead::table('transaction_approvals')->whereIn('action', ['void', 'exchange'])->pluck('action', 'transaction_uuid') : collect();
         foreach ($rows as $row) {
+            if ($type === 'sales' && $row->status === 'Closed') {
+                $row->status = ['void' => 'Voided', 'exchange' => 'Exchanged'][$closedAs[$row->reference] ?? ''] ?? 'Closed';
+            }
             if (in_array($type,['expiry','receipts','batches']) && !filled($row->manufacturer ?? null)) $row->manufacturer='Not recorded';
             if (in_array($type, ['sales', 'movements'])) {
                 $row->transactionId = $row->reference;
