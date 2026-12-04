@@ -67,14 +67,14 @@ class ReportController extends Controller
             $query->where(fn ($joined) => $joined->whereNull('brand.id')->orWhere('brand.workspace_id', $workspaceId))
                 ->where(fn ($joined) => $joined->whereNull('sub.id')->orWhere('sub.workspace_id', $workspaceId));
         }
-        $columns = ['Product' => 'product', 'Category' => 'category', 'Brand' => 'brand', 'Subcategory' => 'subcategory'];
+        $columns = ['Product Name' => 'product', 'Category' => 'category', 'Brand' => 'brand', 'Subcategory' => 'subcategory'];
         $select = ['p.name as product', 'p.category', 'brand.name as brand', 'sub.name as subcategory'];
         $dateColumn = null;
         $note = 'Category, brand and supplier filters use current product records.';
         if ($type === 'inventory') {
             $title = 'Current Inventory';
             $note .= ' This is current stock, not a historical balance. Date filters do not apply.';
-            $columns += ['Product Code' => 'id', 'Barcode' => 'barcode', 'Stock Unit' => 'unit', 'Qty on Hand' => 'stockOnHand', 'Available Qty' => 'sellableStock', 'Expired Qty' => 'expiredStock', 'Recalled Qty' => 'recalledStock', 'Reserved Qty' => 'reservedStock', 'Availability Remarks' => 'exclusionReason', 'Minimum Stock' => 'minimum', 'Stock Condition'=>'stockCondition', 'Inventory Value (₱)'=>'inventoryValue', 'Valuation Basis'=>'valuationBasis', 'Selling Price (₱)' => 'price', 'Item Status' => 'status'];
+            $columns += ['Product ID' => 'id', 'Barcode' => 'barcode', 'Stock Unit' => 'unit', 'Qty on Hand' => 'stockOnHand', 'Available Qty' => 'sellableStock', 'Expired Qty' => 'expiredStock', 'Recalled Qty' => 'recalledStock', 'Reserved Qty' => 'reservedStock', 'Availability Remarks' => 'exclusionReason', 'Minimum Stock' => 'minimum', 'Stock Condition'=>'stockCondition', 'Inventory Value (₱)'=>'inventoryValue', 'Valuation Basis'=>'valuationBasis', 'Selling Price (₱)' => 'price', 'Item Status' => 'status'];
             $select = array_merge($select, ['p.id', 'p.barcode', 'p.stockUnit as unit', 'p.stock', 'p.expiry', 'p.minStock', 'p.minStock as minimum', 'p.unitPrice', 'p.price', 'p.status', 'p.archivedAt']);
             $note .= ' On-hand stock includes expired units awaiting disposal; sellable quantities exclude expired and recalled batches.';
         } elseif ($type === 'sales') {
@@ -90,7 +90,7 @@ class ReportController extends Controller
             $title = 'Stock Receiving Audit';
             $query->join('receiving_record_lines as rl', 'rl.productId', '=', 'p.id')->join('receiving_records as rr', 'rr.id', '=', 'rl.receivingId')->join('purchase_orders as po', 'po.id', '=', 'rr.poId')->leftJoin('suppliers as supplier', 'supplier.id', '=', 'po.supplierId');
             $dateColumn = 'rr.date';
-            $columns = ['PO No.' => 'reportPo', 'Receiving No.' => 'reference', 'Supplier' => 'supplier', 'Product Code'=>'productId','Category'=>'category','Batch Number'=>'batch','Expiration Date'=>'expiryDate','Product' => 'product', 'Remarks' => 'remarks', 'Discrepancy' => 'discrepancyType', 'Condition' => 'condition', 'Received' => 'quantity'];
+            $columns = ['PO No.' => 'reportPo', 'Receiving No.' => 'reference', 'Supplier' => 'supplier', 'Product ID'=>'productId','Category'=>'category','Batch Number'=>'batch','Expiration Date'=>'expiryDate','Product Name' => 'product', 'Remarks' => 'remarks', 'Discrepancy' => 'discrepancyType', 'Condition' => 'condition', 'Received' => 'quantity'];
             $select = ['p.id as productId','p.category','rl.batchNumber as batch','rl.expiryDate','p.name as product', 'rr.poId as reportPo', 'rr.id as reference', 'supplier.name as supplier', 'rr.inspection', 'rr.outcome', 'rr.discrepancyType', 'rl.conditionText as condition', 'rl.deliveredQty as quantity', 'rr.discrepancy'];
             $note = 'Recorded receipt lines and inspection findings. Open a PO number to view or print the complete receiving report.';
             if ($request->filled('supplierId')) $query->where('po.supplierId', $filters['supplierId']);
@@ -105,7 +105,7 @@ class ReportController extends Controller
             $title = 'Printable Expiration & Shelf-Life Audit';
             $query->join('inventory_batches as b', 'b.productId', '=', 'p.id')->where('b.quantityRemaining', '>', 0);
             $dateColumn = 'b.expiryDate';
-            $columns = ['Product Code' => 'code', 'Batch' => 'batch', 'Product Name' => 'product', 'Category' => 'category', 'Manufacturer'=>'manufacturer', 'Expiration Date' => 'expiryDate', 'Stock Remaining' => 'remaining', 'Unit' => 'unit', 'Expiration Status' => 'status'];
+            $columns = ['Product ID' => 'code', 'Batch' => 'batch', 'Product Name' => 'product', 'Category' => 'category', 'Manufacturer'=>'manufacturer', 'Expiration Date' => 'expiryDate', 'Stock Remaining' => 'remaining', 'Unit' => 'unit', 'Expiration Status' => 'status'];
             $select = array_merge($select, ['p.id as code', 'b.id', 'b.manufacturer', 'b.batchNumber as batch', 'b.lotNumber as lot', 'b.expiryDate', 'b.quantityRemaining as remaining', 'p.stockUnit as unit']);
             $note = 'Current remaining batches, including recalled stock. Dates filter expiration dates. Expired: today or earlier; critical: within 7 days; Near Expiry: within the notification window of '.\App\Services\ExpiryMonitoring::days().' days. Shelf locations are not recorded in this system.';
         } elseif (in_array($type, ['receipts', 'batches'])) {
@@ -115,10 +115,10 @@ class ReportController extends Controller
             if ($request->filled('batch')) $query->where('b.batchNumber', $filters['batch']);
             $dateColumn = 'b.receivedDate';
             $note = $type === 'batches' ? 'Recorded inventory batches, including opening balances.' : 'Actual stock batches received; legacy opening balances are excluded.';
-            $columns += ['Product Code'=>'productId','Manufacturer'=>'manufacturer','PO No.'=>'poId','Received Date' => 'date', 'Receipt' => 'reference', 'Supplier' => 'supplier', 'Quantity Received' => 'quantity', 'Remaining Now' => 'remaining', 'Unit Cost (₱)' => 'cost', 'Batch' => 'batch'];
+            $columns += ['Product ID'=>'productId','Manufacturer'=>'manufacturer','PO No.'=>'poId','Received Date' => 'date', 'Receiving No.' => 'reference', 'Supplier' => 'supplier', 'Quantity Received' => 'quantity', 'Remaining Now' => 'remaining', 'Unit Cost (₱)' => 'cost', 'Batch' => 'batch'];
             $query->leftJoin('suppliers as s', 's.id', '=', 'b.supplierId')->leftJoin('receiving_records as receipt','receipt.id','=','b.receiptId');
             $select = array_merge($select, ['p.id as productId','b.manufacturer','receipt.poId','b.receivedDate as date', 'b.receiptId as reference', 's.name as supplier', 'b.quantityReceived as quantity', 'b.quantityRemaining as remaining', 'b.unitCost as cost', 'b.batchNumber as batch']);
-            $columns += ['Manufactured' => 'manufacturedDate', 'Expiry' => 'expiryDate'];
+            $columns += ['Manufactured' => 'manufacturedDate', 'Expiration Date' => 'expiryDate'];
             $select = array_merge($select, ['b.manufacturedDate', 'b.expiryDate']);
         } else {
             $title = 'Stock Movements';
@@ -132,7 +132,7 @@ class ReportController extends Controller
                 $join->on('tn.transaction_uuid', '=', 'movement_t.uuid');
             });
             $dateColumn = 'm.created_at';
-            $columns += ['Product Code'=>'productId','Batch References'=>'batchNumbers','Recorded At' => 'date', 'Type' => 'movement', 'Reference' => 'reference', 'Change' => 'change', 'Before' => 'before', 'After' => 'after'];
+            $columns += ['Product ID'=>'productId','Batch References'=>'batchNumbers','Recorded At' => 'date', 'Type' => 'movement', 'Reference' => 'reference', 'Change' => 'change', 'Before' => 'before', 'After' => 'after'];
             $select = array_merge($select, ['m.productId','m.referenceType','m.referenceId','m.created_at as date', 'm.referenceType as movement', 'm.referenceId as reference', 'tn.id as numberId', 'tn.issued_date as numberDate', 'm.quantityChange as change', 'm.quantityBefore as before', 'm.quantityAfter as after']);
         }
         foreach (['category' => 'p.category', 'brandId' => 'p.brandId', 'subcategoryId' => 'p.subcategoryId', 'productId' => 'p.id', 'supplierId' => in_array($type, ['receipts', 'batches', 'expiry']) ? 'b.supplierId' : 'p.supplierId'] as $key => $column) {
@@ -273,7 +273,7 @@ class ReportController extends Controller
                 $labels[$label] = $filters[$key];
             }
         }
-        foreach (['brandId' => ['brands', 'Brand'], 'subcategoryId' => ['subcategories', 'Subcategory'], 'productId' => ['products', 'Product'], 'supplierId' => ['suppliers', 'Supplier']] as $key => [$table, $label]) {
+        foreach (['brandId' => ['brands', 'Brand'], 'subcategoryId' => ['subcategories', 'Subcategory'], 'productId' => ['products', 'Product Name'], 'supplierId' => ['suppliers', 'Supplier']] as $key => [$table, $label]) {
             if ($request->filled($key)) {
                 $labels[$label] = \App\Services\WorkspaceRead::table($table)->where('id', $filters[$key])->value('name');
             }

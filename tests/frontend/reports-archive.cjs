@@ -15,7 +15,7 @@ const app=ctx.app;
  const nodes=n=>!n||typeof n!=='object'?[]:Array.isArray(n)?n.flatMap(nodes):[n,...nodes(n.children)];
  let tree=app.buildAdmReports();assert.ok(nodes(tree).some(n=>n.type==='option'&&n.props.value==='batches'));app.state.reportFilterOpen='more';tree=app.buildAdmReports();assert.ok(nodes(tree).some(n=>n.props?.['aria-label']==='Batch Number'));
  app.setReportFilter('type','purchase_orders');tree=app.buildAdmReports();const table=nodes(tree).find(n=>n.type==='table');assert.ok(table.children.includes('PO No.'));assert.ok(!table.children.includes('Sale Date'));
- assert.deepEqual(Array.from(table.children),['PO No.','Batch','Receiving No.','Product Code','Item','Stock Unit','Received Qty','Unit Cost (₱)','Total Cost (₱)','Supplier','Received By','Date Received','Inspection Remarks','Actions']);
+ assert.deepEqual(Array.from(table.children),['PO No.','Batch','Receiving No.','Product ID','Item','Stock Unit','Received Qty','Unit Cost (₱)','Total Cost (₱)','Supplier','Received By','Date Received','Inspection Remarks','Actions']);
  app.recordTable=(_key,headers,rows)=>({type:'table',children:rows});
  app.state.reportAppliedFilters={type:'purchase_orders'};
  app.state.reportResult={columns:{'PO No.':'reportPo'},rows:[{id:1,reportPo:'PO1',receivingId:'RCV1',name:'Coke',deliveredQty:10,unitCost:55,amount:550}],labels:{},summary:{}};

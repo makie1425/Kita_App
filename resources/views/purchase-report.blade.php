@@ -26,14 +26,14 @@
         <div><strong>Request date</strong>{{ $purchase?->requested_at ?? $purchase?->dateRequested ?? 'Not recorded' }}</div>
         <div><strong>Expected delivery</strong>{{ ($order->expectedDeliveryDate ?? null) ?: "Not scheduled" }}</div>
         <div><strong>Approval date</strong>{{ $purchase?->approved_at ?? 'Not recorded' }}</div>
-        <div><strong>Requested by</strong>{{ $purchase?->requestedBy ?? 'Not recorded' }}</div>
+        <div><strong>Requested By</strong>{{ $purchase?->requestedBy ?? 'Not recorded' }}</div>
         <div><strong>Approved by</strong>{{ $purchase?->approvedBy ?? 'Not recorded' }}</div>
         <div><strong>Receiving dates</strong>{{ $receipts->pluck('date')->filter()->unique()->implode(', ') ?: 'Not received' }}</div>
-        <div><strong>Received by</strong>{{ $receipts->pluck('receivedBy')->filter()->unique()->implode(', ') ?: 'Not recorded' }}</div>
+        <div><strong>Received By</strong>{{ $receipts->pluck('receivedBy')->filter()->unique()->implode(', ') ?: 'Not recorded' }}</div>
     </section>
     @if($order->itemRequestId && $order->itemRequestId !== $order->id)<p class="muted">Legacy request reference: {{ $order->itemRequestId }}</p>@endif
     <h2>Purchase items — cumulative receiving</h2>
-    <div class="table-wrap" tabindex="0" role="region" aria-label="Purchase items"><table><thead><tr><th>Item</th><th>Category</th><th>Ordered Qty</th><th>Received Here / Resolved Later</th><th>Difference</th><th>Unit</th><th>Unit Cost</th><th>Ordered Value</th></tr></thead><tbody>
+    <div class="table-wrap" tabindex="0" role="region" aria-label="Purchase items"><table><thead><tr><th>Product Name</th><th>Category</th><th>Ordered Qty</th><th>Received Here / Resolved Later</th><th>Difference</th><th>Unit</th><th>Unit Cost (&#8369;)</th><th>Ordered Value</th></tr></thead><tbody>
     @foreach($lines as $line)
         <tr><td>{{ $line->name }}</td><td>{{ $line->category ?? 'Not recorded' }}</td><td class="num">{{ $line->orderedQty }}</td><td class="num">{{ $line->deliveredQty ?? 0 }} / {{ $line->resolvedQty ?? 0 }}</td><td class="num">{{ ($line->deliveredQty ?? 0) + ($line->resolvedQty ?? 0) - $line->orderedQty }}</td><td>{{ $line->unit ?? 'Not recorded' }}</td><td class="num">{{ number_format($line->unitCost, 2) }}</td><td class="num">{{ number_format($line->lineTotal, 2) }}</td></tr>
     @endforeach
@@ -70,7 +70,7 @@
         <p><strong>Receiving Batch:</strong> {{ $receipt->deliveryBatch }}<br><strong>POs in this delivery:</strong> {{ $sharedReceipts->get($receipt->deliveryBatch, collect())->pluck('poId')->unique()->implode(', ') }}</p>
         @endif
         <p>Date received: {{ $receipt->date }} · Recorded At: {{ $receipt->received_at ?? 'Not recorded' }}<br>Received by: {{ $receipt->receivedBy ?? 'Not recorded' }} · Remarks: {{ \App\Services\ReceivingRemarks::forReceipt($receipt) }}</p>
-        <div class="table-wrap" tabindex="0" role="region" aria-label="Delivery items"><table><thead><tr><th>Product Code</th><th>Item / Category</th><th>Manufacturer</th><th>Ordered Qty</th><th>Received Order</th><th>Unit</th><th>Actual unit cost</th><th>Batch</th><th>Expiry</th></tr></thead><tbody>
+        <div class="table-wrap" tabindex="0" role="region" aria-label="Delivery items"><table><thead><tr><th>Product ID</th><th>Product Name / Category</th><th>Manufacturer</th><th>Ordered Qty</th><th>Received Order</th><th>Unit</th><th>Actual Unit Cost (&#8369;)</th><th>Batch</th><th>Expiration Date</th></tr></thead><tbody>
         @foreach($receiptLines->get($receipt->id, collect()) as $line)<tr><td>{{ $line->productId }}</td><td>{{ $line->name ?? 'Item #'.$line->productId }}<br>{{ $line->category ?? 'Not recorded' }}</td><td>{{ $line->manufacturer ?? 'Not recorded' }}</td><td>{{ $line->poQty }}</td><td>{{ $line->deliveredQty }}</td><td>{{ $line->unit ?? 'Not recorded' }}</td><td>{{ $line->unitCost === null ? 'Not recorded' : number_format($line->unitCost, 2) }}</td><td>{{ $line->batchNumber ?? '-' }}</td><td>{{ $line->expiryDate ?? '-' }}</td></tr>@endforeach
         </tbody></table></div>
         @foreach($receiptLines->get($receipt->id, collect()) as $line)
@@ -81,7 +81,7 @@
             <h2>{{ collect($inspection)->contains(fn ($item) => $item['missing'] > 0) ? 'MISSING ITEM / SHORTAGE REPORT' : 'RECEIVING INSPECTION REPORT' }}</h2>
             <p>Inspected by {{ $receipt->receivedBy ?? 'Not recorded' }} at {{ $receipt->received_at }}. PO {{ $order->id }}.</p>
 
-            <div class="table-wrap" tabindex="0" role="region" aria-label="Inspection items"><table><thead><tr><th>Item</th><th>Ordered</th><th>Total Received at Inspection</th><th>Missing</th><th>Damaged / Returned</th><th>Outstanding</th><th>Excess</th><th>Unit</th></tr></thead><tbody>
+            <div class="table-wrap" tabindex="0" role="region" aria-label="Inspection items"><table><thead><tr><th>Product Name</th><th>Ordered</th><th>Total Received at Inspection</th><th>Missing</th><th>Damaged / Returned</th><th>Outstanding</th><th>Excess</th><th>Unit</th></tr></thead><tbody>
             @foreach($inspection as $item)
                 <tr><td>{{ $item['name'] }}</td><td>{{ $item['ordered'] }}</td><td>{{ $item['received'] }}</td><td>{{ $item['missing'] }}</td><td>{{ $item['damaged'] ?? 'Not recorded' }}</td><td>{{ $item['outstanding'] ?? $item['missing'] }}</td><td>{{ $item['excess'] }}</td><td>{{ $item['unit'] ?? 'Not recorded' }}</td></tr>
             @endforeach
@@ -96,7 +96,7 @@
         @endforeach
         </section>
     @empty<p>No deliveries recorded.</p>@endforelse
-    <h2>Notes / remarks</h2><p class="notes">{{ $purchase?->notes ?: 'No request notes.' }}</p><p class="notes">Admin: {{ $purchase?->adminNote ?: 'No review notes.' }}</p>
+    <h2>Notes / Remarks</h2><p class="notes">{{ $purchase?->notes ?: 'No request notes.' }}</p><p class="notes">Admin: {{ $purchase?->adminNote ?: 'No review notes.' }}</p>
     <section class="signatures"><div class="signature">Prepared / Received By<br>{{ $receipts->pluck('receivedBy')->filter()->unique()->implode(', ') ?: ($purchase?->requestedBy ?: 'Not recorded') }}<br>Signature: _____________________<br>Date: _________________________</div><div class="signature">Approved / Verified By<br>{{ $purchase?->approvedBy ?: 'Not recorded' }}<br>Signature: _____________________<br>Date: _________________________</div></section>
     <footer>Generated by: {{ auth()->user()?->name ?? 'Not recorded' }}<br>Generated {{ now()->timezone('Asia/Manila')->format('Y-m-d H:i:s T') }} · KITA business records · {{ $order->id }}</footer>
 </main>

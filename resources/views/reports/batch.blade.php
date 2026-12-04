@@ -9,7 +9,7 @@ body{font:13px Arial,sans-serif;color:#172033;margin:24px}h1{font-size:22px}h2{f
 
 @foreach($tables as $title => $items)
 <h2>{{ $title }}</h2>
-<div class="scroll"><table><thead><tr><th>Item</th><th>Category</th><th>Order qty</th><th>Rcv qty</th><th>Discrepancies</th><th>Unit</th><th>Unit cost</th><th>Subtotal</th></tr></thead><tbody>
+<div class="scroll"><table><thead><tr><th>Product Name</th><th>Category</th><th>Ordered Qty</th><th>Received Qty</th><th>Discrepancies</th><th>Unit</th><th>Unit Cost (&#8369;)</th><th>Subtotal</th></tr></thead><tbody>
 @foreach($items as $item)
 <tr><td>{{ $item->name }}</td><td>{{ $item->category ?? 'Not recorded' }}</td><td class="num">{{ $item->ordered }}</td><td class="num">{{ $item->received }}</td><td>{{ $item->discrepancies }}</td><td>{{ $item->unit }}</td><td class="num">{{ number_format($item->unitCost, 2) }}</td><td class="num">{{ number_format($item->subtotalCents / 100, 2) }}</td></tr>
 @endforeach

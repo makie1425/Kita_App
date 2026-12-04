@@ -51,7 +51,7 @@ class ReportsArchiveTest extends TestCase
   $url='/reports/data?type=purchase_orders';
   $data=$this->getJson($url)->assertOk()->assertJsonCount(2,'rows')->assertJsonPath('rows.0.batch','BATCH2')->assertJsonPath('rows.0.receivingId','RCV2')->json();
   $this->assertEquals(110,$data['rows'][0]['amount']);
-  $this->assertSame(['PO No.','Batch','Receiving No.','Product Code','Product Name','Stock Unit','Received Qty','Unit Cost (₱)','Total Cost (₱)','Supplier','Received By','Date Received','Inspection Remarks'],array_keys($data['columns']));
+  $this->assertSame(['PO No.','Batch','Receiving No.','Product ID','Product Name','Stock Unit','Received Qty','Unit Cost (₱)','Total Cost (₱)','Supplier','Received By','Date Received','Inspection Remarks'],array_keys($data['columns']));
   $this->getJson($url.'&batch=BATCH1&manager=Receiver&supplierId=1&productId=1&category=Drinks&from=2026-10-21&to=2026-10-21')->assertOk()->assertJsonCount(1,'rows');
   $this->getJson($url.'&manager=Nobody')->assertOk()->assertJsonCount(0,'rows');
   $this->getJson($url.'&batch=missing')->assertOk()->assertJsonCount(0,'rows');

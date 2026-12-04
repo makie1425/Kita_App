@@ -33,7 +33,7 @@ class PurchasingReports
                 $row->remarks = $row->status === 'Cancelled' ? 'Outstanding quantities cancelled' : ($row->outstandingQty > 0 ? ($row->expectedDeliveryDate && $row->expectedDeliveryDate < now()->toDateString() ? 'Delivery overdue' : 'Awaiting remaining goods') : 'No outstanding quantity');
             }
             if ($type === 'outstanding_orders') $rows = $rows->filter(fn ($r) => $r->outstandingQty > 0 && !in_array($r->status, ['Cancelled','Closed']));
-            $columns = ['PO No.'=>'reportPo','Order Date'=>'date','Supplier'=>'supplier','Requested By'=>'manager','Expected Delivery'=>'expectedDeliveryDate','Sent Date'=>'supplierSentDate','Sent Via'=>'supplierSentVia','Product Code'=>'productId','Product Name'=>'name','Stock Unit'=>'unit','Ordered Qty'=>'orderedQty','Accepted Here'=>'deliveredQty','Resolved on Linked PO'=>'resolvedQty','Outstanding Qty'=>'outstandingQty','Unit Cost (₱)'=>'unitCost','Delivery Remarks'=>'remarks'];
+            $columns = ['PO No.'=>'reportPo','Order Date'=>'date','Supplier'=>'supplier','Requested By'=>'manager','Expected Delivery'=>'expectedDeliveryDate','Sent Date'=>'supplierSentDate','Sent Via'=>'supplierSentVia','Product ID'=>'productId','Product Name'=>'name','Stock Unit'=>'unit','Ordered Qty'=>'orderedQty','Accepted Here'=>'deliveredQty','Resolved on Linked PO'=>'resolvedQty','Outstanding Qty'=>'outstandingQty','Unit Cost (₱)'=>'unitCost','Delivery Remarks'=>'remarks'];
             $note .= ' Date filters use order date. Outstanding quantities exclude incoming legacy carryover copies to avoid counting the same obligation twice.';
         } elseif (in_array($type, ['purchase_orders', 'purchases'])) {
             $query = WorkspaceRead::table('receiving_record_lines as l')->joinSub(WorkspaceRead::table('receiving_records'), 'r','r.id','=','l.receivingId')->joinSub(WorkspaceRead::table('purchase_orders'), 'po','po.id','=','r.poId')
@@ -41,9 +41,9 @@ class PurchasingReports
             self::filterLines($query, $request, 'r.date', 'r.receivedBy');
             $rows = $query->get();
             foreach ($rows as $row) { $row->batch = $row->deliveryBatch ?: ($row->internalBatch ?: $row->batchNumber); $row->amount = round($row->deliveredQty * ($row->unitCost ?? 0), 2); $row->remarks = ReceivingRemarks::forReceipt($row); if (self::generatedReference($row->supplierDocument)) $row->supplierDocument = null; }
-            $columns = ['Receipt Date'=>'date','PO No.'=>'reportPo','Receiving No.'=>'receivingId','Supplier Document'=>'supplierDocument','Supplier'=>'supplier','Received By'=>'manager','Product Code'=>'productId','Product Name'=>'name','Stock Unit'=>'unit','Accepted Qty'=>'deliveredQty','Unit Cost (₱)'=>'unitCost','Received Value (₱)'=>'amount','Batch'=>'batchNumber','Inspection Remarks'=>'remarks'];
+            $columns = ['Receipt Date'=>'date','PO No.'=>'reportPo','Receiving No.'=>'receivingId','Supplier Document'=>'supplierDocument','Supplier'=>'supplier','Received By'=>'manager','Product ID'=>'productId','Product Name'=>'name','Stock Unit'=>'unit','Accepted Qty'=>'deliveredQty','Unit Cost (₱)'=>'unitCost','Received Value (₱)'=>'amount','Batch'=>'batchNumber','Inspection Remarks'=>'remarks'];
             if ($type === 'purchase_orders') {
-                $columns = ['PO No.'=>'reportPo','Batch'=>'batch','Receiving No.'=>'receivingId','Product Code'=>'productId','Product Name'=>'name','Stock Unit'=>'unit','Received Qty'=>'deliveredQty','Unit Cost (₱)'=>'unitCost','Total Cost (₱)'=>'amount','Supplier'=>'supplier','Received By'=>'manager','Date Received'=>'date','Inspection Remarks'=>'remarks'];
+                $columns = ['PO No.'=>'reportPo','Batch'=>'batch','Receiving No.'=>'receivingId','Product ID'=>'productId','Product Name'=>'name','Stock Unit'=>'unit','Received Qty'=>'deliveredQty','Unit Cost (₱)'=>'unitCost','Total Cost (₱)'=>'amount','Supplier'=>'supplier','Received By'=>'manager','Date Received'=>'date','Inspection Remarks'=>'remarks'];
             }
             if ($request->filled('batch')) { $rows = $rows->filter(fn ($r) => stripos((string) $r->batch, $request->input('batch')) !== false); $labels['Batch']=$request->input('batch'); }
             $note .= ' Date filters use receipt date. Each delivery is listed separately, including later receipts on the same PO.';
@@ -71,7 +71,7 @@ class PurchasingReports
         foreach (['from','to'] as $key) if ($request->filled($key)) { $value=$request->input($key); $rows=$rows->filter(fn ($r)=>$key==='from' ? $r->date >= $value : substr($r->date,0,10) <= $value); $labels[$key==='from'?'From':'To']=$value; }
         if ($request->filled('supplierId')) $labels['Supplier']=WorkspaceRead::table('suppliers')->where('id',$request->input('supplierId'))->value('name');
         if ($request->filled('manager')) $labels['Recorded / Requested By']=$request->input('manager');
-        foreach (['category'=>'Category','productId'=>'Product Code','brandId'=>'Brand ID','subcategoryId'=>'Item Group ID'] as $key=>$label) if ($request->filled($key)) $labels[$label]=$request->input($key);
+        foreach (['category'=>'Category','productId'=>'Product ID','brandId'=>'Brand ID','subcategoryId'=>'Item Group ID'] as $key=>$label) if ($request->filled($key)) $labels[$label]=$request->input($key);
         $rows=$rows->sortByDesc('date')->values();
         $summary=['Records'=>number_format($rows->count())];
         if (in_array($type, ['purchase_orders','purchases'])) $summary['Accepted purchases (₱)']=number_format($rows->sum('amount'),2);
