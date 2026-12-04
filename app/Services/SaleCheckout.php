@@ -40,7 +40,7 @@ class SaleCheckout
 
         $discountType = $data['discountType'] ?? 'none';
         $promotions = WorkspaceRead::table('promotions')->where('startDate', '<=', now()->toDateString())
-            ->where('endDate', '>=', now()->toDateString())->orderBy('id')->get();
+            ->where('endDate', '>=', now()->toDateString())->whereNull('endedAt')->orderBy('id')->get();
         $promotionProducts = WorkspaceRead::table('promotion_products')->whereIn('promotionId', $promotions->pluck('id'))->get()->groupBy('promotionId');
         $lines = [];
         $subtotal = $total = 0;

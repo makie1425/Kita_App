@@ -258,7 +258,7 @@ class KitaDataController extends Controller
 
     private function promotions(PDO $pdo): array
     {
-        $promotions = $this->numericRows($pdo, ['table'=>'promotions','columns'=>['id','name','type','occasionName','discountPct','startDate','endDate','category'],'order'=>'id DESC'], ['id', 'discountPct']);
+        $promotions = $this->numericRows($pdo, ['table'=>'promotions','columns'=>['id','name','type','occasionName','discountPct','startDate','endDate','category','endedAt','endedBy'],'order'=>'id DESC'], ['id', 'discountPct']);
         $index = [];
 
         foreach ($promotions as $key => $promotion) {

@@ -20,7 +20,7 @@ class ManagerWorkflowController extends Controller
             'occasionName' => ['nullable', 'string', 'max:120'],
             'category' => ['required_if:type,Category-Wide', 'nullable', Rule::exists('categories', 'name')->where('status', 'Active')->whereNull('archivedAt')->where(fn ($query) => \App\Services\WorkspaceWrite::scopeValidation($query))],
             'discountPct' => ['required', 'numeric', 'gt:0', 'lt:100', 'decimal:0,2'],
-            'startDate' => ['required', 'date_format:Y-m-d'], 'endDate' => ['required', 'date_format:Y-m-d', 'after_or_equal:startDate'],
+            'startDate' => ['required', 'date_format:Y-m-d', 'after_or_equal:'.now()->toDateString()], 'endDate' => ['required', 'date_format:Y-m-d', 'after_or_equal:startDate'],
             'productIds' => ['required_unless:type,Category-Wide', 'array', 'max:1000'],
             'productIds.*' => ['required', 'integer', 'distinct', Rule::exists('products', 'id')->where(fn ($query) => \App\Services\WorkspaceWrite::scopeValidation($query))],
         ]);
@@ -30,12 +30,16 @@ class ManagerWorkflowController extends Controller
             $sequence = DB::table('inventory_sequences')->where('name', 'promotions')->lockForUpdate()->first();
             $products = \App\Services\WorkspaceRead::table('products')->when($d['type'] === 'Category-Wide', fn ($q) => $q->where('category', $d['category']), fn ($q) => $q->whereIn('id', $d['productIds']))->orderBy('id')->lockForUpdate()->get();
             abort_if($products->isEmpty(), 422, 'Select at least one product.');
-            $overlaps = \App\Services\WorkspaceRead::table('promotions')->where('startDate', '<=', $d['endDate'])->where('endDate', '>=', $d['startDate'])->get();
+            $overlaps = \App\Services\WorkspaceRead::table('promotions')->where('startDate', '<=', $d['endDate'])->where('endDate', '>=', $d['startDate'])->whereNull('endedAt')->get();
             $links = \App\Services\WorkspaceRead::table('promotion_products')->whereIn('promotionId', $overlaps->pluck('id'))->get()->groupBy('promotionId');
             $availability = collect(InventoryAvailability::products($products->map(fn($p)=>(array)$p)->all()))->keyBy('id');
             $promotionDate = max(now()->timezone('Asia/Manila')->toDateString(),$d['startDate']);
             foreach ($products as $product) {
-                InventoryRules::product($product->id);
+                try {
+                    InventoryRules::product($product->id);
+                } catch (\Illuminate\Validation\ValidationException $e) {
+                    throw \Illuminate\Validation\ValidationException::withMessages(['productIds' => $product->name.': '.$e->getMessage()]);
+                }
                 $reason=\App\Services\PromotionEligibility::reason($availability->get($product->id)??(array)$product,$d['type'],$promotionDate);
                 if($reason)throw \Illuminate\Validation\ValidationException::withMessages(['productIds'=>$product->name.': '.$reason]);
                 abort_if(round($product->price * (1 - $d['discountPct'] / 100), 2) < (float) $product->unitPrice, 422, 'Promotion would sell '.$product->name.' below cost.');
@@ -52,6 +56,22 @@ class ManagerWorkflowController extends Controller
             InventoryRules::audit($r->user()->name, 'Created promotion', (string) $id, null, json_encode($values));
 
             return response()->json(['message' => 'Promotion saved.', 'id' => $id], 201);
+        }, 3);
+    }
+
+    public function endPromotion(Request $r, int $id)
+    {
+        InventoryRules::authorize($r);
+
+        return DB::transaction(function () use ($r, $id) {
+            InventoryRules::lockActor($r);
+            $promotion = \App\Services\WorkspaceRead::table('promotions')->where('id', $id)->lockForUpdate()->first();
+            abort_unless($promotion, 404, 'Promotion not found.');
+            abort_if($promotion->endedAt || $promotion->endDate < now()->toDateString(), 422, 'This promotion has already ended.');
+            DB::table('promotions')->where('id', $id)->update(['endedAt' => now(), 'endedBy' => $r->user()->name]);
+            InventoryRules::audit($r->user()->name, 'Ended promotion', (string) $id, json_encode($promotion), 'Ended');
+
+            return response()->json(['message' => 'Promotion ended.']);
         }, 3);
     }
 

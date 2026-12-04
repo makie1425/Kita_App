@@ -705,9 +705,10 @@ this.setState({role,authStep:"in",screen:d,authenticatedUser:user,cashShift:null
     catch(error){if(this.stockCheckoutToken===token)this.setState({checkoutStockError:error.message});}
     finally{if(this.stockCheckoutToken===token){this.stockCheckoutChecking=false;this.setState({checkoutStockChecking:false});}}
   };
-  promoStatus=(p)=>{ const today=this.state.data?.BUSINESS_DATE||new Date().toISOString().slice(0,10); if(today<p.startDate) return "Scheduled"; if(today>p.endDate) return "Expired"; return "Active"; };
+  promoStatus=(p)=>{ if(p.endedAt) return "Ended"; const today=this.state.data?.BUSINESS_DATE||new Date().toISOString().slice(0,10); if(today<p.startDate) return "Scheduled"; if(today>p.endDate) return "Expired"; return "Active"; };
   promotionReason=(product,type=this.state.promoType,date)=>{
     if(!product||product.status!=='Active'||product.archivedAt)return 'This product is inactive or archived.';
+    if(!product.category)return 'Add a category to this product first.';
     const today=this.state.data?.BUSINESS_DATE||new Date().toISOString().slice(0,10),reference=date||today;
     const expiry=Object.prototype.hasOwnProperty.call(product,'promotionExpiry')?product.promotionExpiry:product.expiry;
     const days=expiry?Math.round((Date.parse(expiry+'T00:00:00Z')-Date.parse(reference+'T00:00:00Z'))/86400000):null;
@@ -1360,7 +1361,7 @@ this.setState({role,authStep:"in",screen:d,authenticatedUser:user,cashShift:null
   setPromoPickerSearch=e=>this.setState({promoPickerSearch:e.target.value});
   togglePromoPickerCheck=id=>()=>{const p=this.state.data.PRODUCTS.find(p=>String(p.id)===String(id));if(!this.canPickPromotionProduct(p)){this.toast(this.promotionReason(p,this.state.promoType,this.promotionReferenceDate())||'Select available stock expiring within 30 days from the Near-Expiry list.','error');return;}this.setState(s=>({promoPickerChecked:{...s.promoPickerChecked,[id]:!s.promoPickerChecked[id]}}));};
   promotionReferenceDate=()=>[this.state.data?.BUSINESS_DATE||new Date().toISOString().slice(0,10),this.state.promoStartDate||''].sort().at(-1);
-  confirmPromoPicker=()=>{ const ids=Object.keys(this.state.promoPickerChecked).filter(k=>this.state.promoPickerChecked[k]&&this.canPickPromotionProduct(this.state.data.PRODUCTS.find(p=>String(p.id)===k))).map(Number); this.setState({promoSelectedItems:ids,promoPickerOpen:false}); };
+  confirmPromoPicker=()=>{ if(typeof document!=='undefined'){const el=document.querySelector('[data-field="promoItems"]');if(el)clearFieldError(el);} const ids=Object.keys(this.state.promoPickerChecked).filter(k=>this.state.promoPickerChecked[k]&&this.canPickPromotionProduct(this.state.data.PRODUCTS.find(p=>String(p.id)===k))).map(Number); this.setState({promoSelectedItems:ids,promoPickerOpen:false}); };
   removePromoSelectedItem=id=>()=>this.setState(s=>({promoSelectedItems:s.promoSelectedItems.filter(x=>x!==id)}));
   setPromoStartDate=e=>this.setState({promoStartDate:e.target.value});
   setPromoEndDate=e=>this.setState({promoEndDate:e.target.value});
@@ -1372,20 +1373,29 @@ this.setState({role,authStep:"in",screen:d,authenticatedUser:user,cashShift:null
   quickPromoFromNearExpiry=productId=>()=>{const p=this.state.data.PRODUCTS.find(p=>String(p.id)===String(productId));if(!this.nearExpiryPromotionProduct(p,this.state.data.BUSINESS_DATE)){this.toast('No available near-expiry stock for this product.','error');return;} this.setState({screen:"mgrPromotions",promoSelectedItems:[productId],promoType:"Near-Expiry",promoStartDate:this.state.data.BUSINESS_DATE,promoEndDate:this.state.data.BUSINESS_DATE,promoDiscountPct:""}); };
   quickPromoFromLeastSales=productId=>()=>{const p=this.state.data.PRODUCTS.find(p=>String(p.id)===String(productId)),reason=this.promotionReason(p,'Slow-Moving');if(reason){this.toast(reason,'error');return;} this.setState({screen:"mgrPromotions",promoSelectedItems:[productId],promoType:"Slow-Moving",promoStartDate:this.state.data.BUSINESS_DATE,promoEndDate:this.state.data.BUSINESS_DATE,promoDiscountPct:""}); };
   copyPromotion=promo=>()=>{ this.setState({promoSelectedItems:[...promo.productIds],promoType:promo.type,promoOccasionName:promo.occasionName||"",promoCategory:promo.category||"",promoDiscountPct:String(promo.discountPct),promoStartDate:"",promoEndDate:""}); this.toast("Promotion copied — set new dates and save."); };
+  endPromotion=promo=>async()=>{
+    if(this.promotionSaving)return;
+    if(!await this.requestConfirmation('End "'+promo.name+'" now? Its discount stops at Checkout. The record stays in All Promotions.',{title:'End Promotion'}))return;
+    this.promotionSaving=true;
+    try{await this.authPost('/api/promotions/'+promo.id+'/end',{});await this.reloadCatalog();this.toast('Promotion ended.');}
+    catch(e){this.toast(e.message,'error');}finally{this.promotionSaving=false;}
+  };
   savePromotion=async()=>{
     if(this.promotionSaving)return;
     const {data,promoType,promoSelectedItems,promoCategory,promoStartDate,promoEndDate,promoDiscountPct,promoOccasionName,promotionsLocal}=this.state;
     const percent=parseFloat(promoDiscountPct);
-    markFields([['promoStart',promoStartDate?'':'Start date is required.'],['promoEnd',!promoEndDate?'End date is required.':promoStartDate>promoEndDate?'End date is before the start date.':''],['promoPct',isNaN(percent)||percent<=0||percent>=100?'Enter 1 to 99.':''],['promoCategory',promoType==='Category-Wide'&&!promoCategory?'Select a category.':'']]);
+    const today=data.BUSINESS_DATE,noItems=promoType!=='Category-Wide'&&!promoSelectedItems.length;
+    markFields([['promoItems',noItems?'Select at least one item.':''],['promoStart',!promoStartDate?'Start date is required.':promoStartDate<today?'Start date cannot be in the past.':''],['promoEnd',!promoEndDate?'End date is required.':promoStartDate>promoEndDate?'End date is before the start date.':''],['promoPct',isNaN(percent)||percent<=0||percent>=100?'Enter more than 0 and below 100.':''],['promoCategory',promoType==='Category-Wide'&&!promoCategory?'Select a category.':'']]);
+    if(promoStartDate&&promoStartDate<today){ this.toast("Start date cannot be in the past.","error"); return; }
     if(!promoStartDate||!promoEndDate||promoStartDate>promoEndDate){ this.toast("Pick a valid start/end date range.","error"); return; }
     const pct=parseFloat(promoDiscountPct); if(isNaN(pct)||pct<=0||pct>=100){ this.toast("Enter a valid discount percentage.","error"); return; }
     let productIds = promoType==="Category-Wide" ? data.PRODUCTS.filter(p=>p.category===promoCategory).map(p=>p.id) : promoSelectedItems;
     for(const id of productIds){const p=data.PRODUCTS.find(p=>String(p.id)===String(id)),reason=this.promotionReason(p,promoType,this.promotionReferenceDate());if(reason){this.toast((p?.name||'Product')+': '+reason,'error');return;}}
     if(!productIds.length){ this.toast(promoType==="Category-Wide"?"Select a category.":"Select at least one item.","error"); return; }
     for(const pid of productIds){ const p=data.PRODUCTS.find(pp=>pp.id===pid); const promoPrice=p.price*(1-pct/100);
-      if(promoPrice<Number(p.unitPrice??p.cost)){ this.toast(`"${p.name}": this discount would sell below cost — ${peso(p.unitPrice??p.cost)} minimum.`,"error"); return; } }
-    for(const pid of productIds){ const conflict=promotionsLocal.find(pr=>pr.productIds.includes(pid) && !(promoEndDate<pr.startDate||promoStartDate>pr.endDate));
-      if(conflict){ const p=data.PRODUCTS.find(pp=>pp.id===pid); this.toast(`Conflict: "${p.name}" already has an overlapping promotion "${conflict.name}".`,"error"); return; } }
+      if(promoPrice<Number(p.unitPrice??p.cost)){ markFields([['promoPct','This discount sells below cost.']]); this.toast(`"${p.name}": this discount would sell below cost — ${peso(p.unitPrice??p.cost)} minimum.`,"error"); return; } }
+    for(const pid of productIds){ const conflict=promotionsLocal.find(pr=>!pr.endedAt && pr.productIds.includes(pid) && !(promoEndDate<pr.startDate||promoStartDate>pr.endDate));
+      if(conflict){ const p=data.PRODUCTS.find(pp=>pp.id===pid); markFields([[promoType==='Category-Wide'?'promoCategory':'promoItems','Overlaps an existing promotion.']]); this.toast(`Conflict: "${p.name}" already has an overlapping promotion "${conflict.name}".`,"error"); return; } }
     const name = promoType==="Category-Wide" ? promoCategory+" Category Promo" : promoType==="Seasonal" ? (promoOccasionName||"Seasonal Promo") : promoType+" Promo";
     this.promotionSaving=true;
     try{
@@ -1457,7 +1467,7 @@ this.setState({role,authStep:"in",screen:d,authenticatedUser:user,cashShift:null
         React.createElement("button",{key:"p",onClick:this.stepQty(l.lineId,1),disabled:controlsBusy,style:{width:24,height:24,borderRadius:6,border:"1px solid "+COLORS.border,background:"#fff",cursor:"pointer"}},"+"),
       ])),
       td(l.overridden?React.createElement("div",null,[React.createElement("span",{key:"s",style:{textDecoration:"line-through",color:COLORS.textMuted,marginRight:6}},peso(l.originalPrice)),React.createElement("span",{key:"n",style:{color:COLORS.green}},peso(l.unitPrice))]):peso(l.unitPrice)),
-      td(peso(l.unitPrice*l.qty),{fontWeight:700}),
+      td((()=>{const a=this.checkoutLineAmounts(l),line=(a.base-a.promotionDiscount-a.overrideDiscount)/100,full=l.unitPrice*l.qty;return line<full?React.createElement("div",null,[React.createElement("span",{key:"s",style:{textDecoration:"line-through",color:COLORS.textMuted,marginRight:6,fontWeight:400}},peso(full)),React.createElement("span",{key:"n"},peso(line))]):peso(full);})(),{fontWeight:700}),
       td(React.createElement("div",{style:{display:"flex",gap:6}},[
         React.createElement("button",{key:"ov",onClick:this.openOverride(l.lineId),disabled:controlsBusy,style:{fontSize:11,fontWeight:700,color:COLORS.brand,background:"none",border:"none",cursor:"pointer"}},"Override"),
         React.createElement("button",{key:"rm",onClick:this.removeLine(l.lineId),disabled:controlsBusy,style:{fontSize:11,fontWeight:700,color:COLORS.red,background:"none",border:"none",cursor:"pointer"}},"Remove"),
@@ -3243,9 +3253,10 @@ this.setState({role,authStep:"in",screen:d,authenticatedUser:user,cashShift:null
     const today=this.state.data?.BUSINESS_DATE||new Date().toISOString().slice(0,10);
     const activeCount=promotionsLocal.filter(p=>this.promoStatus(p)==="Active").length;
     const itemsOnPromo=new Set(promotionsLocal.filter(p=>this.promoStatus(p)==="Active").flatMap(p=>p.productIds)).size;
-    const avgDiscount=promotionsLocal.length?Math.round(promotionsLocal.reduce((s,p)=>s+p.discountPct,0)/promotionsLocal.length):0;
+    const activePromos=promotionsLocal.filter(p=>this.promoStatus(p)==="Active");
+    const avgDiscount=activePromos.length?Math.round(activePromos.reduce((s,p)=>s+p.discountPct,0)/activePromos.length):0;
     const endingThisWeek=promotionsLocal.filter(p=>{ const d=Math.round((new Date(p.endDate)-new Date(today))/86400000); return this.promoStatus(p)==="Active" && d>=0 && d<=7; }).length;
-    const durationDays = (promoStartDate&&promoEndDate) ? Math.round((new Date(promoEndDate)-new Date(promoStartDate))/86400000) : null;
+    const durationDays = (promoStartDate&&promoEndDate) ? Math.round((new Date(promoEndDate)-new Date(promoStartDate))/86400000)+1 : null;
     const nearExpiry=this.nearExpiryPromotionProducts();
     const byProduct={}; data.SALES_LOG.forEach(t=>{ byProduct[t.productId]=(byProduct[t.productId]||0)+t.qty*t.amount; });
     const leastSales=Object.entries(byProduct).map(([id,rev])=>({p:data.PRODUCTS.find(p=>p.id===Number(id)),rev})).filter(x=>x.p).sort((a,b)=>a.rev-b.rev).slice(0,5);
@@ -3274,7 +3285,7 @@ this.setState({role,authStep:"in",screen:d,authenticatedUser:user,cashShift:null
           ]),
           stepHeader(2,"Select Item(s)"),
           promoType!=="Category-Wide"?React.createElement("div",{key:"s1",style:{marginBottom:24,paddingLeft:44}},[
-            React.createElement("button",{key:"b",onClick:this.openPromoPicker,style:{padding:"14px 22px",background:COLORS.brand,color:"#fff",border:"none",borderRadius:10,fontWeight:800,fontSize:15,cursor:"pointer"}},"+ Select Items"),
+            React.createElement("button",{key:"b","data-field":"promoItems",onClick:this.openPromoPicker,style:{padding:"14px 22px",background:COLORS.brand,color:"#fff",border:"none",borderRadius:10,fontWeight:800,fontSize:15,cursor:"pointer"}},"+ Select Items"),
             React.createElement("div",{key:"chips",style:{display:"flex",gap:10,flexWrap:"wrap",marginTop:14}},promoSelectedItems.map(id=>{ const p=data.PRODUCTS.find(pp=>pp.id===id); if(!p) return null;
               return React.createElement("div",{key:id,style:{width:150,border:"1px solid "+COLORS.border,borderRadius:10,padding:12,background:"#f8faff",position:"relative"}},[
                 React.createElement("span",{key:"x",onClick:this.removePromoSelectedItem(id),style:{position:"absolute",top:6,right:8,cursor:"pointer",color:COLORS.textMuted,fontWeight:700}},"✕"),
@@ -3287,16 +3298,16 @@ this.setState({role,authStep:"in",screen:d,authenticatedUser:user,cashShift:null
           stepHeader(3,"Select Date Range"),
           React.createElement("div",{key:"s2",style:{marginBottom:24,paddingLeft:44,display:"flex",alignItems:"center",gap:16,flexWrap:"wrap"}},[
             React.createElement("div",{key:"picker",style:{display:"flex",alignItems:"center",gap:10,border:"1px solid "+COLORS.border,borderRadius:10,padding:"10px 16px",background:"#fff"}},[
-              React.createElement("label",{key:"f"},React.createElement("input",{key:"f",type:"date",min:"2026-07-24","data-field":"promoStart","aria-label":"Promotion start date",value:promoStartDate,onChange:this.setPromoStartDate,style:{border:"none",fontSize:15,fontWeight:600,outline:"none"}})),
+              React.createElement("label",{key:"f",style:{display:"grid",gap:4,fontSize:12,fontWeight:700}},"Start Date",React.createElement("input",{key:"f",type:"date",min:today,"data-field":"promoStart","aria-label":"Promotion start date",value:promoStartDate,onChange:this.setPromoStartDate,style:{border:"none",fontSize:15,fontWeight:600,outline:"none"}})),
               React.createElement("span",{key:"dash",style:{color:COLORS.textMuted,fontWeight:700}},"—"),
-              React.createElement("label",{key:"t"},React.createElement("input",{key:"t",type:"date","data-field":"promoEnd","aria-label":"Promotion end date",value:promoEndDate,onChange:this.setPromoEndDate,style:{border:"none",fontSize:15,fontWeight:600,outline:"none"}})),
+              React.createElement("label",{key:"t",style:{display:"grid",gap:4,fontSize:12,fontWeight:700}},"End Date",React.createElement("input",{key:"t",type:"date",min:promoStartDate||today,"data-field":"promoEnd","aria-label":"Promotion end date",value:promoEndDate,onChange:this.setPromoEndDate,style:{border:"none",fontSize:15,fontWeight:600,outline:"none"}})),
             ]),
-            durationDays!=null?React.createElement("span",{key:"dur",style:{fontSize:13,fontWeight:700,color:COLORS.brandDark,background:COLORS.brandBg,padding:"6px 12px",borderRadius:20}},durationDays+" day"+(durationDays===1?"":"s")):null,
+            durationDays>0?React.createElement("span",{key:"dur",style:{fontSize:13,fontWeight:700,color:COLORS.brandDark,background:COLORS.brandBg,padding:"6px 12px",borderRadius:20}},durationDays+" day"+(durationDays===1?"":"s")):null,
           ]),
           stepHeader(4,"Discount Percentage"),
           React.createElement("div",{key:"s4",style:{paddingLeft:44}},[
             React.createElement("div",{key:"pctrow",style:{marginBottom:16}},[
-              React.createElement("label",{key:"l",style:{fontSize:13,fontWeight:700,color:COLORS.textSoft,display:"block",marginBottom:6}},"Discount Percentage"),
+              React.createElement("label",{key:"l",style:{fontSize:13,fontWeight:700,color:COLORS.textSoft,display:"block",marginBottom:6}},"Discount (%)"),
               React.createElement("input",{key:"pct",type:"number","data-field":"promoPct","aria-label":"Discount percent",value:promoDiscountPct,onChange:this.setPromoDiscountPct,placeholder:"e.g. 20",style:{width:180,padding:"14px 16px",border:"1px solid "+COLORS.border,borderRadius:10,fontSize:22,fontWeight:800}}),
             ]),
             selectedProducts.length?React.createElement("div",{key:"preview",style:{marginBottom:20,border:"1px solid "+COLORS.border,borderRadius:10,padding:14,background:"#f8faff"}},selectedProducts.map(p=>{ const promoPrice=p.price*(1-pct/100); const belowCost=pct>0 && promoPrice<Number(p.unitPrice??p.cost);
@@ -3339,9 +3350,9 @@ this.setState({role,authStep:"in",screen:d,authenticatedUser:user,cashShift:null
           return tr([td(prods.map(pp=>pp.name).join(", ")||p.category),td(p.type),td(p.discountPct+"%"),
             td(prods.length?prods.map(pp=>peso(pp.price*(1-p.discountPct/100))).join(", "):"—"),
             td(p.startDate+" → "+p.endDate),
-            td(status==="Active"?React.createElement("span",{style:{fontSize:11,fontWeight:700,color:COLORS.purple,background:COLORS.purpleBg,padding:"3px 8px",borderRadius:6}},daysLeft+"d left"):"—"),
+            td(status==="Active"?React.createElement("span",{style:{fontSize:11,fontWeight:700,color:COLORS.purple,background:COLORS.purpleBg,padding:"3px 8px",borderRadius:6}},daysLeft===0?"Ends today":daysLeft+"d left"):"—"),
             td(badge(status)),
-            td(status==="Expired"?React.createElement("button",{onClick:this.copyPromotion(p),style:{color:COLORS.brand,background:"none",border:"none",fontWeight:700,cursor:"pointer"}},"Copy"):"—")
+            td(status==="Expired"||status==="Ended"?React.createElement("button",{onClick:this.copyPromotion(p),style:{color:COLORS.brand,background:"none",border:"none",fontWeight:700,cursor:"pointer"}},"Copy"):React.createElement("button",{type:"button",onClick:this.endPromotion(p),style:{color:COLORS.red,background:"none",border:"none",fontWeight:700,cursor:"pointer"}},"End Promotion"))
           ],p.id);
         })),
       ],{padding:22}),

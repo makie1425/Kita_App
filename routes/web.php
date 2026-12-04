@@ -34,6 +34,7 @@ Route::get('/api/inventory/availability', \App\Http\Controllers\InventoryAvailab
 Route::post('/api/price-overrides/decline', [\App\Http\Controllers\ManagerWorkflowController::class, 'declineOverride'])->middleware('role:cashier,manager');
 Route::middleware('role:manager,admin')->group(function () {
     Route::post('/api/promotions', [\App\Http\Controllers\ManagerWorkflowController::class, 'promotion']);
+    Route::post('/api/promotions/{id}/end', [\App\Http\Controllers\ManagerWorkflowController::class, 'endPromotion'])->whereNumber('id');
     Route::patch('/api/inventory/expiry-settings', [\App\Http\Controllers\ManagerWorkflowController::class, 'expirySettings']);
     Route::get('/api/inventory/recall-trace', [\App\Http\Controllers\ManagerWorkflowController::class, 'trace']);
     Route::post('/api/receipts/{id}/supplier-contacts', [\App\Http\Controllers\ManagerWorkflowController::class, 'contact']);

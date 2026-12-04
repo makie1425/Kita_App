@@ -35,7 +35,7 @@ class InventoryAvailabilityController extends Controller
             }
 
             $promotions = \App\Services\WorkspaceRead::table('promotions')->where('startDate', '<=', now()->toDateString())
-                ->where('endDate', '>=', now()->toDateString())->orderBy('id')->get();
+                ->where('endDate', '>=', now()->toDateString())->whereNull('endedAt')->orderBy('id')->get();
             $links = \App\Services\WorkspaceRead::table('promotion_products')->whereIn('promotionId', $promotions->pluck('id'))->get()->groupBy('promotionId');
             foreach ($promotions as $promotion) {
                 $promotion->productIds = ($links->get($promotion->id) ?? collect())->pluck('productId')->all();

@@ -61,6 +61,16 @@ class ManagerChecklistTest extends TestCase
         $this->assertDatabaseHas('promotion_products', ['productId' => 1]);
     }
 
+    public function test_promotion_can_be_ended_and_cannot_start_in_the_past(): void
+    {
+        $this->postJson('/api/promotions', $this->promo(['startDate' => now()->subDay()->toDateString()]))->assertUnprocessable();
+        $id = $this->postJson('/api/promotions', $this->promo())->assertCreated()->json('id');
+        $this->postJson("/api/promotions/$id/end")->assertOk();
+        $this->assertNotNull(DB::table('promotions')->where('id', $id)->value('endedAt'));
+        $this->postJson("/api/promotions/$id/end")->assertUnprocessable();
+        $this->postJson('/api/promotions', $this->promo())->assertCreated();
+    }
+
     public function test_expiry_window_is_saved_and_alerts_remain_deduplicated(): void
     {
         $this->assertSame(30, ExpiryMonitoring::days());
