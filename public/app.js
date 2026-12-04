@@ -102,7 +102,9 @@ function auditChanges(before, after, products) {
 }
 function statusStyle(status) {
   const s = String(status||"").toLowerCase().replace(/[_-]+/g," ");
-  if (/\b(inactive|rejected|disapproved|failed|cancelled|canceled|blocked|quarantine|discrepancy|damaged|declined|void|voided|expired|timeout)\b|timed out/.test(s)) return {bg:COLORS.redBg,fg:"#b91c1c"};
+  if (/\b(rejected|disapproved|failed|blocked|quarantine|discrepancy|damaged|declined|void|voided|expired|timeout)\b|timed out/.test(s)) return {bg:COLORS.redBg,fg:"#b91c1c"};
+  if (/\b(cancelled|canceled|closed|inactive|ended)\b/.test(s)) return {bg:"#eef0f4",fg:COLORS.textSoft};
+  if (/\b(partial|partially)\b/.test(s)&&!/refund/.test(s)) return {bg:COLORS.blueBg,fg:"#1d4ed8"};
   if (/\b(released|release|refunded|refund|reversed)\b/.test(s)) return {bg:COLORS.blueBg,fg:"#1d4ed8"};
   if (/low stock|\b(pending|unpaid|draft|scheduled|partial|partially|processing|awaiting|waiting|reserved|reservation|outstanding)\b|proceed to purchase|subject to reorder|not paid/.test(s)) return {bg:COLORS.amberBg,fg:COLORS.amber};
   if (/\b(active|approved|paid|delivered|resolved|closed|full|completed|confirmed|checkout)\b|fully received|inventory updated/.test(s)) return {bg:COLORS.greenBg,fg:"#15803d"};
@@ -1139,7 +1141,7 @@ this.setState({role,authStep:"in",screen:d,authenticatedUser:user,cashShift:null
     const h=React.createElement,view=this.state.rowView&&this.rowViews?.[this.state.rowView];if(!view)return null;
     const close=()=>this.setState({rowView:null});
     return h('dialog',{key:'row-view',className:'purchase-details-dialog row-view-dialog','aria-label':view.title,ref:node=>{if(node&&!node.open)node.showModal();},onCancel:e=>{e.preventDefault();close();}},[
-      h('h2',{key:'title'},view.title),
+      h('h2',{key:'title',tabIndex:-1,autoFocus:true},view.title),
       h('dl',{key:'fields',className:'row-view-fields'},view.fields.map(([label,value])=>h('div',{key:label},[h('dt',null,label),h('dd',null,value===0?0:value||'Not recorded')]))),
       h('button',{key:'close',type:'button',className:'popup-x-source',onClick:close},'Close'),
       h('footer',{key:'actions',className:'dialog-actions'},view.actions.map(([label,run,tone])=>h('button',{key:label,type:'button',className:'kita-button kita-button--'+(tone||'ghost'),'data-action-tone':tone==='danger'?'red':tone==='primary'?'blue':'outline',onClick:()=>this.setState({rowView:null},run)},label)))]);
@@ -2434,9 +2436,8 @@ this.setState({role,authStep:"in",screen:d,authenticatedUser:user,cashShift:null
     if(!['manager','admin'].includes(this.state.role)||['Cancelled','Declined','Draft','Closed','Pending Approval'].includes(order.status))return null;
     const h=React.createElement,f=this.deliveryPlanFor(order),set=key=>e=>{const value=e.target.value;this.setState(s=>({deliveryPlan:{...(s.deliveryPlan?.id===order.id?s.deliveryPlan:f),[key]:value}}));};
     const field=(label,key,props={},type='input',children)=>h('label',{className:'field-group'},[label,h(type,{...props,'data-field':key,value:f[key],onChange:set(key)},children)]);
-    return h('section',{className:'delivery-schedule'},[h('h3',null,'Delivery Schedule'),h('p',null,'Record when the goods are expected and how the order was sent. KITA does not send a message to the supplier.'),
-      h('div',{className:'purchase-filters'},[field('Expected Delivery','expectedDeliveryDate',{type:'date',min:String(order.created||'').slice(0,10)}),field('Sent Date','supplierSentDate',{type:'date',min:String(order.created||'').slice(0,10),max:this.state.data?.BUSINESS_DATE}),
-        field('Sent Via','supplierSentVia',{},'select',['','Email','Printed copy','Phone','Online portal','In person'].map(v=>h('option',{key:v,value:v},v||'Select'))),field('Note (Optional)','supplierSentNote',{type:'text',maxLength:2000})]),
+    return h('section',{className:'delivery-schedule'},[h('h3',null,'Delivery Schedule'),h('p',null,'Record when the goods are expected to arrive.'),
+      h('div',{className:'purchase-filters'},[field('Expected Delivery','expectedDeliveryDate',{type:'date',min:String(order.created||'').slice(0,10)})]),
       btn(this.state.deliveryPlanSaving?'Saving...':'Save Delivery Schedule',()=>this.saveDeliveryPlan(order),'primary')]);
   }
   deliveryPlanFor(order){
@@ -2494,7 +2495,7 @@ this.setState({role,authStep:"in",screen:d,authenticatedUser:user,cashShift:null
         table(['Product Name','Category','Ordered Qty','Received Qty','Unit','Unit Cost (₱)','Subtotal'],o.lines.map(l=>tr([td(l.name),td(l.category||'-'),td(l.orderedQty??l.confirmedQty??l.qty),td(l.deliveredQty||0),td(l.unit||this.purchaseUnit(l)),td(peso(l.unitCost||0)),td(peso(Number(l.orderedQty??l.confirmedQty??l.qty)*Number(l.unitCost||0)))],l.id))),
         h('p',{style:{textAlign:'right',fontWeight:800}},'Total: '+peso(o.lines.reduce((sum,l)=>sum+Number(l.orderedQty??l.confirmedQty??l.qty)*Number(l.unitCost||0),0))),
         order?this.buildDeliverySchedule(order):null,
-        request?.notes?h('p',null,request.notes):null,request?.disapprovalReason||request?.adminNote?h('p',null,request.disapprovalReason||request.adminNote):null]),
+        request?.notes?h('p',null,[h('strong',null,'Purchase Notes: '),request.notes]):null,request?.disapprovalReason||request?.adminNote?h('p',null,[h('strong',null,request.disapprovalReason?'Rejection Reason: ':'Admin Note: '),request.disapprovalReason||request.adminNote]):null]),
       h('footer',{className:'dialog-actions'},[...(request?this.purchaseReviewActions(request).map(action=>h(action.type,{...action.props,onClick:()=>{close();action.props.onClick();}},...action.children)):[]),order?this.purchaseReportLink(order.id):null,order?h('a',{className:'kita-button',href:'/purchase-orders/'+encodeURIComponent(order.id)+'/order',target:'_blank',rel:'noopener'},'Print Supplier PO'):null,order&&this.state.role==='admin'&&!['Cancelled','Closed'].includes(order.status)&&!(order.receipts||[]).length&&!(this.state.purchaseData?.receipts||[]).some(r=>r.poId===order.id)&&order.lines.some(l=>this.receivingOutstanding(l)>0)?btn('Cancel Remaining',()=>{close();this.cancelPurchaseRemainder(order.id);}):null])]);
   }
   buildPurchaseOrderWorkspace(){
@@ -3423,11 +3424,14 @@ this.setState({role,authStep:"in",screen:d,authenticatedUser:user,cashShift:null
   }
   buildAdmReceivingApprovals(){ return this.buildPurchaseHistory(); }
   buildAdmInventoryApprovals(){ const {adjustmentsLocal,data}=this.state; if(!adjustmentsLocal) return null;
-    return React.createElement("div",null,[moduleTitle("Inventory Adjustment Approvals"),
-      ...adjustmentsLocal.map(a=>{ const p=data.PRODUCTS.find(pp=>pp.id===a.productId); return card([
-        React.createElement("div",{key:"h",style:{display:"flex",justifyContent:"space-between"}},[React.createElement("div",null,[React.createElement("div",{style:{fontWeight:700}},a.id+" · "+(p?p.name:"—")),React.createElement("div",{style:{fontSize:12,color:COLORS.textSoft}},a.reason+" · Qty Change "+a.qtyChange+" · "+a.remarks),a.comment?React.createElement("div",{key:"comment",style:{fontSize:13,marginTop:4}},"Comment: "+a.comment):null]),badge(a.status)]),
-        a.status==="Pending Admin Approval"?React.createElement("div",{key:"btns",style:{display:"flex",gap:8,marginTop:10}},[btn("Approve",this.approveAdjustment(a.id),"green"),btn("Reject",this.rejectAdjustment(a.id),"danger")]):null,
-      ],{marginBottom:10}); }),
+    const h=React.createElement,filter=this.state.adjustmentFilter||'',pending='Pending Admin Approval';
+    const list=adjustmentsLocal.filter(a=>!filter||a.status===filter).slice().sort((a,b)=>(b.status===pending)-(a.status===pending));
+    return h('div',null,[moduleTitle("Inventory Adjustment Approvals"),
+      h('div',{className:'sa-filters'},h('label',null,['Status ',h('select',{value:filter,onChange:e=>{this.setState({adjustmentFilter:e.target.value});this.setTableView('adjustment-approvals',{page:1});}},[['','All Statuses'],[pending,'Pending'],['Approved','Approved'],['Rejected','Rejected']].map(([v,l])=>h('option',{key:v,value:v},l)))])),
+      this.recordTable('adjustment-approvals',['Reference','Product Name','Quantity Change','Submitted By','Status','Actions'],list.map(a=>{
+        const name=data.PRODUCTS.find(p=>p.id===a.productId)?.name||'—',by=String(a.remarks||'').replace(/^Submitted by /i,''),short=String(a.id).length>12?'ADJ-…'+String(a.id).slice(-6):a.id;
+        return tr([td(h('span',{title:a.id},short)),td(name),td(a.qtyChange),td(by),td(badge(a.status)),td(this.viewButton('adjustment-'+a.id,name,[['Reference',a.id],['Reason',a.reason],['Quantity Change',a.qtyChange],['Submitted By',by],['Comment',a.comment],['Status',statusLabel(a.status)]],a.status===pending?[['Reject',this.rejectAdjustment(a.id),'danger'],['Approve',this.approveAdjustment(a.id),'primary']]:[]))],a.id);
+      })),
     ]);
   }
   buildAdmSuppliers(){ const {data,supplierDetailId}=this.state; if(!data) return null;

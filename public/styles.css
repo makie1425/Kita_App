@@ -2253,3 +2253,8 @@ dialog .dialog-actions, dialog footer, .kita-modal-overlay .dialog-actions { jus
 .row-view-fields dt { color: #667085; }
 .row-view-fields dd { margin: 0; overflow-wrap: anywhere; }
 .row-view-dialog .dialog-actions > [data-action-tone="red"] { margin-right: auto; }
+
+/* Status pills: one size, one line, never stretched by their row. */
+.status-badge, .reports-page .status-badge, .sa-status { display: inline-block !important; align-self: flex-start; height: auto !important; white-space: nowrap !important; border-radius: 20px !important; font-size: 11px !important; line-height: 1.4; padding: 4px 10px !important; }
+.delivery-schedule .purchase-filters > .field-group { max-width: 300px; }
+.row-view-dialog h2:focus { outline: none; }
