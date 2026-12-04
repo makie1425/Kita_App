@@ -1136,7 +1136,7 @@ this.setState({role,authStep:"in",screen:d,authenticatedUser:user,cashShift:null
       h('h2',{id:'confirmation-title'},d.title),h('p',{id:'confirmation-message'},d.message),
       d.reason?h('label',{className:'field-group'},['Reason *',h('textarea',{maxLength:2000,value:this.state.confirmationReason||'',onChange:e=>this.setState({confirmationReason:e.target.value,confirmationError:''})})]):null,
       this.state.confirmationError?h('p',{role:'alert',className:'form-error'},this.state.confirmationError):null,
-      h('footer',{className:'dialog-actions'},[h('button',{type:'button',className:'kita-button',autoFocus:true,onClick:()=>this.finishConfirmation(false)},'Cancel'),h('button',{type:'button',className:'kita-button kita-button--primary',onClick:()=>this.finishConfirmation(true)},'Confirm')])]);
+      h('footer',{className:'dialog-actions'},[h('button',{type:'button',className:'kita-button',autoFocus:true,onClick:()=>this.finishConfirmation(false)},'Cancel'),h('button',{type:'button',...(/archive|deactivate|cancel remaining|removal|recall|delete|reject|void|^end |close this cash/i.test(d.title+' '+d.message)&&!/reactivate|release recall|leave/i.test(d.title+' '+d.message)?{className:'kita-button kita-button--danger','data-action-tone':'red'}:{className:'kita-button kita-button--primary'}),onClick:()=>this.finishConfirmation(true)},'Confirm')])]);
   }
   openCashierModal=(mode,cashier)=>this.openAcctModal(mode==="add"?"create":"edit",cashier);
   closeCashierModal=this.closeAcctModal;

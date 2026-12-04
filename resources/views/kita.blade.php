@@ -11,6 +11,7 @@
 <link rel="apple-touch-icon" href="{{ asset('icons/kita-192.png') }}">
 <link rel="stylesheet" href="{{ asset('styles.css') }}?v={{ filemtime(public_path('styles.css')) }}">
 <script src="{{ asset('support.js') }}"></script>
+<script src="{{ asset('popups.js') }}?v={{ filemtime(public_path('popups.js')) }}" defer></script>
 <title>KITA | Retail Management</title>
 </head>
 <body>
