@@ -2608,9 +2608,9 @@ this.setState({role,authStep:"in",screen:d,authenticatedUser:user,cashShift:null
       ]);
     } else if(invTab==="categories"){
       const list=(this.state.productsLocal||data.PRODUCTS).filter(p=>p.status!=="Inactive"&&!p.archivedAt&&this.sellableStock(p)>0);
-      body=this.recordTable("inventory-products-list",["Item Code","Product Item","Category","Stock Unit","Stock Qty"],list.map(p=>tr([
+      body=this.recordTable("inventory-products-list",["Item Code","Product Item","Category","Stock Unit","Stock Qty","Actions"],list.map(p=>tr([
         td(p.id),td(this.productLabel(p)),td(p.category||"—"),td(p.stockUnit||p.unit||"Not set"),
-        td(this.sellableStock(p))
+        td(this.sellableStock(p)),td(btn('Edit Prices',()=>{this.editProductMaster(p);setTimeout(()=>{const field=document.getElementById('registration-regUnitPrice');field?.scrollIntoView({block:'center'});field?.focus();},0);}))
       ],p.id)));
     } else {
       body=this.buildStockBalance();
