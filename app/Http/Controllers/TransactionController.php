@@ -31,7 +31,7 @@ class TransactionController extends Controller
                 || ((int) $transaction->cashierId === (int) $request->user()->id && $transaction->cashierRole === $request->user()->role), 403);
         }
 
-        return response()->json(['uuid' => $transaction->uuid, 'status' => $transaction->status, 'total' => $transaction->total, 'paid' => $transaction->paid,
+        return response()->json(['uuid' => $transaction->uuid, 'transactionNumber' => \App\Services\TransactionNumber::map([$transaction->uuid])[$transaction->uuid] ?? null, 'status' => $transaction->status, 'total' => $transaction->total, 'paid' => $transaction->paid,
             'checkoutUrl' => $transaction->status === 'Pending Payment' ? $transaction->checkoutUrl : null]);
     }
 

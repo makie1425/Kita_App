@@ -332,14 +332,17 @@ class KitaDataController extends Controller
         // Voids and exchanges are both stored as Closed; the approval tells them apart.
         $approvals = WorkspaceRead::table('transaction_approvals')->whereIn('action', ['void', 'exchange'])->pluck('action', 'transaction_uuid');
 
+        $numbers = \App\Services\TransactionNumber::map(WorkspaceRead::table('transactions')->pluck('uuid'));
+
         return WorkspaceRead::table('transactions')->get()->sort(function ($a, $b) use ($lines) {
             return strcmp((string) $b->date, (string) $a->date)
                 ?: (($lines->get($b->uuid)?->first()?->id ?? 0) <=> ($lines->get($a->uuid)?->first()?->id ?? 0))
                 ?: strcmp($a->uuid, $b->uuid);
-        })->values()->map(function ($record) use ($lines, $approvals) {
+        })->values()->map(function ($record) use ($lines, $approvals, $numbers) {
                 $row = (array) $record;
                 $row = $this->numericRow($row, ['total', 'subtotal', 'promotionDiscount', 'customerDiscount', 'overrideDiscount', 'discountAmount', 'refundedAmount', 'tendered', 'paid', 'changeAmount']);
                 $row['change'] = $row['changeAmount'];
+                $row['transactionNumber'] = $numbers[$record->uuid] ?? null;
                 $row['closedAs'] = $record->status === 'Closed' ? (['void' => 'Voided', 'exchange' => 'Exchanged'][$approvals[$record->uuid] ?? ''] ?? null) : null;
                 $row['lines'] = ($lines->get($record->uuid) ?? collect())->map(fn ($line) => $this->numericRow((array) $line, ['productId', 'qty', 'unitPrice', 'promotionDiscount', 'customerDiscount', 'overrideDiscount', 'discountAmount', 'lineTotal', 'refundedQty', 'refundedAmount']))->all();
 

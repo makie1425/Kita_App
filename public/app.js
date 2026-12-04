@@ -141,6 +141,7 @@ function markFields(checks){
   first?.focus();
 }
 if(typeof document!=='undefined')['input','change'].forEach(type=>document.addEventListener?.(type,e=>clearFieldError(e.target),true));
+function transactionNo(t){return t?.transactionNumber||t?.uuid||'';}
 function supplierLotLabel(value){return /^LOT-[0-9A-F]{28}$/i.test(String(value||''))?'Assigned automatically':(value||'Not recorded');}
 function transactionStatus(t){return (t.status==='Closed'&&t.closedAs)||t.status;}
 function countLabel(n,word){return n+' '+word+(Number(n)===1?'':'s');}
@@ -806,7 +807,7 @@ this.setState({role,authStep:"in",screen:d,authenticatedUser:user,cashShift:null
   openSeniorPwd=()=>this.setState({seniorPwdOpen:true});
   closeSeniorPwd=()=>this.setState({seniorPwdOpen:false});
   setSeniorField=field=>e=>this.setState(s=>({seniorForm:{...s.seniorForm,[field]:e.target.value}}));
-  applySeniorPwd=()=>{ const {name,idNumber}=this.state.seniorForm; if(!name||!idNumber){ this.toast("Name and ID number are required.","error"); return; }
+  applySeniorPwd=()=>{ const {name,idNumber}=this.state.seniorForm; markFields([['seniorName',name?'':'Full name is required.'],['seniorId',idNumber?'':'ID number is required.']]); if(!name||!idNumber){ this.toast("Name and ID number are required.","error"); return; }
     const type=this.state.seniorForm.type==='pwd'?'pwd':'senior';this.setState({seniorApplied:true,seniorInfo:{name,idNumber,type},employeeDiscount:false,seniorPwdOpen:false});this.toast((type==='pwd'?'PWD':'Senior')+' 10% discount applied after promotion.'); };
   removeSenior=()=>this.setState({seniorApplied:false,seniorInfo:null});
   toggleEmployeeDiscount=()=>this.setState(s=>({employeeDiscount:!s.employeeDiscount,seniorApplied:false,seniorInfo:null}));
@@ -816,6 +817,7 @@ this.setState({role,authStep:"in",screen:d,authenticatedUser:user,cashShift:null
   setOverrideReason=e=>this.setState({overrideReason:e.target.value});
   setOverridePin=e=>this.setState({overridePin:e.target.value});
   confirmOverride=()=>{ if(this.overrideDeclining)return;const {overrideLine,overrideReason,overridePin}=this.state;
+    markFields([["overrideReason",overrideReason.trim()?"":"Reason is required."]]);
     if(!overrideReason.trim()){ this.toast("A reason is required for price overrides.","error"); return; }
     this.setState(s=>({cart:s.cart.map(l=>l.lineId===overrideLine?{...l,overridden:true,overrideReason,overrideApprover:"Pending manager approval at checkout",unitPrice:Math.round(l.originalPrice*0.85*100)/100}:l),overrideLine:null}));
     this.toast("Price override prepared. Manager approval is required before payment.");
@@ -825,9 +827,9 @@ this.setState({role,authStep:"in",screen:d,authenticatedUser:user,cashShift:null
   setEwalletProvider=e=>this.setState({ewalletProvider:e.target.value});
   setTendered=e=>this.setState({tendered:e.target.value});
   cashTendered=total=>{
-    if(!this.validAmount(this.state.tendered)||Number(this.state.tendered)>99999999.99){this.toast("Enter a valid tendered amount with at most two decimal places.","error");return null;}
+    if(!this.validAmount(this.state.tendered)||Number(this.state.tendered)>99999999.99){markFields([["tendered","Enter a valid amount."]]);this.toast("Enter a valid tendered amount with at most two decimal places.","error");return null;}
     const tendered=Number(this.state.tendered);
-    if(Math.round(tendered*100)<Math.round(total*100)){this.toast("Tendered amount is less than the total due.","error");return null;}
+    if(Math.round(tendered*100)<Math.round(total*100)){markFields([["tendered","Amount is less than the total due."]]);this.toast("Tendered amount is less than the total due.","error");return null;}
     return tendered;
   };
   checkoutLineAmounts=line=>{
@@ -866,7 +868,7 @@ this.setState({role,authStep:"in",screen:d,authenticatedUser:user,cashShift:null
       }
     }
     const total=Number(this.computeTotals().grandTotal.toFixed(2));
-    if(this.discountNeedsApproval() && (!this.state.discountManagerId || !/^\d{4}$/.test(this.state.discountManagerPin||""))){
+    if(this.discountNeedsApproval() && (!this.state.discountManagerId || !/^\d{4}$/.test(this.state.discountManagerPin||""))){markFields([['discountManager',this.state.discountManagerId?'':'Select the approving manager.'],['discountPin',/^\d{4}$/.test(this.state.discountManagerPin||'')?'':'Enter the 4-digit PIN.']]);
       this.toast("Discounts require a manager and their 4-digit PIN before payment.","error"); return;
     }
     if(this.state.paymentMethod==="cash"){
@@ -920,6 +922,7 @@ this.setState({role,authStep:"in",screen:d,authenticatedUser:user,cashShift:null
       paymentMode:result.paymentMode,tendered:result.tendered,paid:result.paid,change:result.change,referenceNo:result.referenceNo,
     }).then(response=>{
       const saved=response.transaction;
+      result.transactionNumber=saved.transactionNumber;
       Object.assign(result,{date:saved.date,cashier:saved.cashier,total:saved.total,status:saved.status,paid:saved.paid,tendered:saved.tendered,change:saved.change,referenceNo:saved.referenceNo});
       result.discountType=saved.discountType;result.cart=result.cart.map(line=>({...line,...saved.lines?.find(l=>String(l.productId)===String(line.productId))}));
       result.totals={...result.totals,subtotal:saved.subtotal,discount:saved.discountAmount,promotionDiscount:saved.promotionDiscount,customerDiscount:saved.customerDiscount,overrideDiscount:saved.overrideDiscount,grandTotal:saved.total};
@@ -943,13 +946,13 @@ this.setState({role,authStep:"in",screen:d,authenticatedUser:user,cashShift:null
     const h=React.createElement;
     return h("div",{key:"discount-approval",style:{marginTop:12}},[
       h("p",{key:"note",style:{fontSize:12}},"Manager approval is required before payment. The manager must personally enter their PIN."),
-      h("select",{key:"manager","aria-label":"Discount approving manager",value:this.state.discountManagerId||"",onChange:e=>this.setState({discountManagerId:e.target.value,discountManagerPin:""}),style:{width:"100%",padding:10,marginBottom:8}},[
+      h("select",{key:"manager","aria-label":"Discount approving manager","data-field":"discountManager",value:this.state.discountManagerId||"",onChange:e=>this.setState({discountManagerId:e.target.value,discountManagerPin:""}),style:{width:"100%",padding:10,marginBottom:8}},[
         h("option",{key:"empty",value:""},"Select approving manager"),
         ...(this.state.data.USERS?.manager||[]).filter(m=>m.status==="Active").map(m=>h("option",{key:m.id,value:m.id},m.name)),
       ]),
-      h("input",{key:"pin",type:"password",inputMode:"numeric",maxLength:4,autoComplete:"off","aria-label":"Discount manager PIN",placeholder:"Manager 4-digit PIN",value:this.state.discountManagerPin||"",onChange:e=>this.setState({discountManagerPin:e.target.value}),style:{width:"100%",padding:10,marginBottom:8}}),
+      h("input",{key:"pin",type:"password",inputMode:"numeric",maxLength:4,autoComplete:"off","aria-label":"Discount manager PIN","data-field":"discountPin",placeholder:"Manager 4-digit PIN",value:this.state.discountManagerPin||"",onChange:e=>this.setState({discountManagerPin:e.target.value}),style:{width:"100%",padding:10,marginBottom:8}}),
       this.state.cart.some(l=>l.overridden)?h('div',{key:'decline'},[
-        h('input',{'aria-label':'Override decline reason',placeholder:'Reason for declining override',value:this.state.overrideDeclineReason||'',onChange:e=>this.setState({overrideDeclineReason:e.target.value})}),
+        h('input',{'aria-label':'Override decline reason','data-field':'declineReason',placeholder:'Reason for declining override',value:this.state.overrideDeclineReason||'',onChange:e=>this.setState({overrideDeclineReason:e.target.value})}),
         h('button',{type:'button',disabled:!!this.state.overrideDeclining,onClick:this.declinePriceOverride},'Decline Price Override')
       ]):null,
 
@@ -960,6 +963,7 @@ this.setState({role,authStep:"in",screen:d,authenticatedUser:user,cashShift:null
     if(this.overrideDeclining||this.checkoutInFlight||this.state.paymentState==='processing')return;
     const items=this.state.cart.filter(l=>l.overridden).map(l=>({productId:l.productId,qty:l.qty}));
     const generation=this.cartGeneration||0,actor=this.state.authenticatedUser;
+    markFields([['declineReason',this.state.overrideDeclineReason?.trim()?'':'Reason is required.']]);
     if(!items.length||!this.state.overrideDeclineReason?.trim()){this.toast('Enter a reason for declining the override.','error');return;}
     this.overrideDeclining=true;this.setState({overrideDeclining:true});
     try{
@@ -1006,7 +1010,8 @@ this.setState({role,authStep:"in",screen:d,authenticatedUser:user,cashShift:null
   // ---- Refunds / Exchanges / Voids ----
   setRefundLookup=e=>this.setState({refundLookup:e.target.value});
   doRefundLookup=()=>{ const {data,refundLookup}=this.state; if(!data) return;
-    const t=data.TRANSACTIONS.find(tt=>tt.uuid.toLowerCase()===refundLookup.trim().toLowerCase());
+    if(!this.checkFields([['refundLookup',String(refundLookup||'').trim()?'':'Transaction number is required.']]))return;
+    const wanted=refundLookup.trim().toLowerCase(),t=data.TRANSACTIONS.find(tt=>[tt.transactionNumber,tt.uuid].some(v=>String(v||'').toLowerCase()===wanted));
     if(!t){ this.setState({refundError:"No transaction found matching that number.",refundTxn:null}); return; }
     if(!["Unused","Paid","Partially Refunded"].includes(t.status)){ this.setState({refundError:`Cannot refund — this transaction is already ${statusLabel(transactionStatus(t))}${t.refundDate?" ("+t.refundDate+")":""}.`,refundTxn:null}); return; }
     this.setState({refundTxn:t,refundAction:"",refundQuantities:{},refundRestock:true,providerRefundId:"",returnRequestKey:null,approvalManagerId:"",refundError:"",refundClass:"",refundSelectedLines:[],approvalPin:"",approvalResult:"",exchangeTransaction:null,exchangeReceiptOpen:false,exchangeReplacement:"",exchangeTendered:""});
@@ -1017,6 +1022,9 @@ this.setState({role,authStep:"in",screen:d,authenticatedUser:user,cashShift:null
   submitManagerAction=action=>{
     if(!action || action!==this.state.refundAction) return;
     if(this.approvalBusy || !this.state.refundTxn) return;
+    {const m=this.state,lines=action==="refund"?(m.refundTxn.lines||[]):[],qty=l=>String(m.refundQuantities?.[l.productId]??'').trim(),none=!lines.some(l=>Number(qty(l))>0);
+    markFields([...lines.map((l,i)=>['refundQty-'+l.productId,qty(l)!==''&&(!/^\d+$/.test(qty(l))||Number(qty(l))>l.qty-l.refundedQty)?'Enter 0 to '+(l.qty-l.refundedQty)+'.':none&&i===0?'Enter a quantity to refund.':'']),
+      ['refundClass',String(m.refundClass||'').trim()?'':'Reason is required.'],['exchangeReplacement',action!=='exchange'||m.exchangeReplacement?'':'Select a replacement.'],['approvalManagerId',m.approvalManagerId?'':'Select the approving manager.'],['approvalPin',/^\d{4}$/.test(m.approvalPin||'')?'':'Enter the 4-digit PIN.']]);}
     if(action==="refund"&&Object.values(this.state.refundQuantities||{}).some(qty=>String(qty).trim()!==""&&(!/^\d+$/.test(String(qty))||!Number.isSafeInteger(Number(qty))))){this.setState({refundError:"Refund quantities must be whole numbers and cannot be negative."});return;}
     const returnItems=action==="refund"?Object.entries(this.state.refundQuantities||{}).filter(([id,qty])=>Number(qty)>0).map(([id,qty])=>({productId:Number(id),qty:Number(qty)})):null;
     if(action==="refund"&&(!returnItems.length||returnItems.some(l=>!Number.isInteger(l.qty)))){this.setState({refundError:"Enter a positive whole refund quantity for at least one item."});return;}
@@ -1488,7 +1496,7 @@ this.setState({role,authStep:"in",screen:d,authenticatedUser:user,cashShift:null
         card([React.createElement("div",{key:"t",style:{fontWeight:800,marginBottom:10}},"5. Payment"),
           React.createElement("div",{key:"tog",style:{display:"flex",gap:6,marginBottom:10}},["cash","ewallet"].map(m=>React.createElement("button",{key:m,onClick:this.setPaymentMethod(m),style:{flex:1,padding:"9px 0",borderRadius:8,fontWeight:700,fontSize:12,cursor:"pointer",background:paymentMethod===m?COLORS.brand:"#fff",color:paymentMethod===m?"#fff":COLORS.text,border:"1px solid "+(paymentMethod===m?COLORS.brand:COLORS.border)}},m==="cash"?"Cash":"QR Ph"))),
           paymentMethod==="cash"?React.createElement("div",{key:"cash"},[
-            React.createElement("input",{key:"i",value:tendered,onChange:this.setTendered,placeholder:"Amount Tendered",type:"number",style:{width:"100%",padding:"9px 10px",border:"1px solid "+COLORS.border,borderRadius:8,fontSize:13,marginBottom:6}}),
+            React.createElement("input",{key:"i","data-field":"tendered",value:tendered,onChange:this.setTendered,placeholder:"Amount Tendered",type:"number",style:{width:"100%",padding:"9px 10px",border:"1px solid "+COLORS.border,borderRadius:8,fontSize:13,marginBottom:6}}),
             tendered?React.createElement("div",{key:"c",style:{fontSize:12,color:COLORS.textSoft}},`Change: ${peso(Math.max(0,(parseFloat(tendered)||0)-totals.grandTotal))}`):null,
           ]):React.createElement("div",{key:"ew",style:{fontSize:13,fontWeight:700,marginBottom:6}},"QR Ph payment"),
           paymentMethod==="ewallet" && ewalletProvider==="QR Ph"?React.createElement("div",{key:"qr-help",style:{fontSize:12,color:COLORS.textSoft,marginBottom:8}},"Open checkout to display a QR for "+peso(totals.grandTotal)+". Scan with a QR Ph-compatible wallet or banking app. Payment is confirmed automatically."):null,
@@ -1560,14 +1568,14 @@ this.setState({role,authStep:"in",screen:d,authenticatedUser:user,cashShift:null
   buildSeniorModal(){ const {seniorForm}=this.state; return React.createElement("div",{key:"sm",style:{position:"fixed",inset:0,background:"rgba(15,31,74,0.38)",display:"flex",alignItems:"center",justifyContent:"center",zIndex:50}},
     React.createElement("div",{style:{width:360,maxWidth:'calc(100vw - 32px)',maxHeight:'calc(100dvh - 32px)',overflowY:'auto',background:"#fff",borderRadius:14,padding:20}},[
       React.createElement("div",{key:"t",style:{fontWeight:800,marginBottom:10}},"Customer Discount (10%)"),React.createElement("label",null,["Discount Type",React.createElement("select",{value:seniorForm.type||"senior",onChange:this.setSeniorField("type"),"aria-label":"Customer discount type"},[React.createElement("option",{value:"senior"},"Senior (10%)"),React.createElement("option",{value:"pwd"},"PWD (10%)")])]),
-      React.createElement("input",{key:"n",value:seniorForm.name,onChange:this.setSeniorField("name"),placeholder:"Full name",style:{width:"100%",padding:"9px 10px",border:"1px solid "+COLORS.border,borderRadius:8,marginBottom:8}}),
-      React.createElement("input",{key:"id",value:seniorForm.idNumber,onChange:this.setSeniorField("idNumber"),placeholder:"Senior/PWD ID number",style:{width:"100%",padding:"9px 10px",border:"1px solid "+COLORS.border,borderRadius:8,marginBottom:12}}),
+      React.createElement("input",{key:"n","data-field":"seniorName",value:seniorForm.name,onChange:this.setSeniorField("name"),placeholder:"Full name *",style:{width:"100%",padding:"9px 10px",border:"1px solid "+COLORS.border,borderRadius:8,marginBottom:8}}),
+      React.createElement("input",{key:"id","data-field":"seniorId",value:seniorForm.idNumber,onChange:this.setSeniorField("idNumber"),placeholder:"Senior/PWD ID number *",style:{width:"100%",padding:"9px 10px",border:"1px solid "+COLORS.border,borderRadius:8,marginBottom:12}}),
       React.createElement("div",{key:"a",style:{display:"flex",gap:8}},[React.createElement("button",{key:"c",onClick:this.closeSeniorPwd,style:{flex:1,padding:10,background:"#f7f9fc",border:"none",borderRadius:8,fontWeight:700,cursor:"pointer"}},"Cancel"),React.createElement("button",{key:"a",onClick:this.applySeniorPwd,style:{flex:1,padding:10,background:COLORS.brand,color:"#fff",border:"none",borderRadius:8,fontWeight:700,cursor:"pointer"}},"Apply Discount")]),
     ])); }
   buildOverrideModal(){ const {overrideReason,overridePin}=this.state; return React.createElement("div",{key:"om",style:{position:"fixed",inset:0,background:"rgba(15,31,74,0.38)",display:"flex",alignItems:"center",justifyContent:"center",zIndex:50}},
     React.createElement("div",{style:{width:360,maxWidth:'calc(100vw - 32px)',maxHeight:'calc(100dvh - 32px)',overflowY:'auto',background:"#fff",borderRadius:14,padding:20}},[
       React.createElement("div",{key:"t",style:{fontWeight:800,marginBottom:10}},"Price Override - Approval Required at Checkout"),
-      React.createElement("textarea",{key:"r",value:overrideReason,onChange:this.setOverrideReason,placeholder:"Reason for override *",style:{width:"100%",padding:"9px 10px",border:"1px solid "+COLORS.border,borderRadius:8,marginBottom:12,minHeight:60}}),
+      React.createElement("textarea",{key:"r","data-field":"overrideReason",value:overrideReason,onChange:this.setOverrideReason,placeholder:"Reason for override *",style:{width:"100%",padding:"9px 10px",border:"1px solid "+COLORS.border,borderRadius:8,marginBottom:12,minHeight:60}}),
       React.createElement("div",{key:"a",style:{display:"flex",gap:8}},[React.createElement("button",{key:"c",onClick:this.closeOverride,style:{flex:1,padding:10,background:"#f7f9fc",border:"none",borderRadius:8,fontWeight:700,cursor:"pointer"}},"Cancel"),React.createElement("button",{key:"a",onClick:this.confirmOverride,style:{flex:1,padding:10,background:COLORS.brand,color:"#fff",border:"none",borderRadius:8,fontWeight:700,cursor:"pointer"}},"Confirm Override")]),
     ])); }
   buildTransactionView(t,exchange=false){
@@ -1580,7 +1588,7 @@ this.setState({role,authStep:"in",screen:d,authenticatedUser:user,cashShift:null
           h("h2",{key:"brand"},"KITA"),h("div",{key:"title"},"SALES RECEIPT"),
         ]),
         h("div",{key:"meta",className:"receipt-section"},[
-          row("Receipt no.",t.uuid),row("Date",t.date),row("Cashier",t.cashier),
+          row("Transaction No.",transactionNo(t)),row("Date",t.date),row("Cashier",t.cashier),
         ]),
         h("div",{key:"items",className:"receipt-section"},[
           row("ITEM / QTY x PRICE","AMOUNT","receipt-column-head"),
@@ -1620,13 +1628,13 @@ this.setState({role,authStep:"in",screen:d,authenticatedUser:user,cashShift:null
     const {data,refundTxn,refundLookup,refundError}=this.state;
     if(!data) return null;
     if(this.state.exchangeReceiptOpen&&this.state.exchangeTransaction){const t=this.state.exchangeTransaction;return this.buildTransactionView({...t,cart:t.lines,totals:{subtotal:t.subtotal,discount:t.discountAmount,promotionDiscount:t.promotionDiscount,customerDiscount:t.customerDiscount,overrideDiscount:t.overrideDiscount,grandTotal:t.total,vatExempt:t.total}},true);}
-    const field=(key,label,type="text")=>React.createElement("input",{key,type,placeholder:label,"aria-label":label,value:this.state[key]||"",onChange:e=>this.setState({[key]:e.target.value}),maxLength:type==="password"?4:255,...(type==="number"?{min:0,step:"0.01"}:{}),inputMode:type==="password"?"numeric":undefined,autoComplete:"off",style:{padding:10,marginBottom:10,width:"100%",boxSizing:"border-box"}});
+    const field=(key,label,type="text")=>React.createElement("input",{key,type,"data-field":key,placeholder:label,"aria-label":label,value:this.state[key]||"",onChange:e=>this.setState({[key]:e.target.value}),maxLength:type==="password"?4:255,...(type==="number"?{min:0,step:"0.01"}:{}),inputMode:type==="password"?"numeric":undefined,autoComplete:"off",style:{padding:10,marginBottom:10,width:"100%",boxSizing:"border-box"}});
     return React.createElement("div",null,[
       moduleTitle("Refunds, Exchanges & Voids"),
       card([field("refundLookup","Transaction Number"),btn("Find Transaction",this.doRefundLookup,"primary")],{marginBottom:16}),
       refundError?React.createElement("p",{key:"error",role:"alert",style:{color:COLORS.red}},refundError):null,
       refundTxn?card([
-        React.createElement("h3",{key:"transaction"},refundTxn.uuid+" · "+peso(refundTxn.total)+" · "+statusLabel(transactionStatus(refundTxn))),
+        React.createElement("h3",{key:"transaction"},transactionNo(refundTxn)+" · "+peso(refundTxn.total)+" · "+statusLabel(transactionStatus(refundTxn))),
         (refundTxn.lines||[]).length?React.createElement("div",{key:"items",className:"table-scroll"},table(["Product Name","Quantity","Line Total"],refundTxn.lines.map((line,i)=>tr([td(line.name),td(line.qty),td(peso(line.lineTotal))],i)))):null,
         refundTxn.promotionDiscount!=null?React.createElement('dl',{className:'transaction-discount-breakdown'},[['Promotion Discount',refundTxn.promotionDiscount],[refundTxn.discountType==='pwd'?'PWD Discount':refundTxn.discountType==='senior'?'Senior Discount':refundTxn.discountType==='employee'?'Employee Discount':'Customer Discount',refundTxn.customerDiscount],['Price Override Discount',refundTxn.overrideDiscount]].map(([label,value])=>React.createElement('div',{key:label},[React.createElement('dt',null,label),React.createElement('dd',null,peso(value))]))):null,
         this.state.approvalResult?React.createElement("p",{key:"result"},this.state.approvalResult):null,
@@ -1638,20 +1646,20 @@ this.setState({role,authStep:"in",screen:d,authenticatedUser:user,cashShift:null
           this.state.refundAction?React.createElement("div",{key:"selected-action"},[
           React.createElement("h4",{key:"action-title"},this.state.refundAction.charAt(0).toUpperCase()+this.state.refundAction.slice(1)+" details"),
           this.state.refundAction==="void"?React.createElement("p",{key:"void-note"},"Only same-day transactions can be voided."):null,
-          this.state.refundAction==="refund"?React.createElement("label",{key:"refund-classification",style:{display:"block",marginBottom:12}},["Refund reason",React.createElement("select",{"aria-label":"Refund reason",value:this.state.refundClass||"",onChange:e=>this.setState({refundClass:e.target.value,returnRequestKey:null}),style:{display:"block",padding:10,width:"100%"}},[React.createElement("option",{key:"blank",value:""},"Select reason"),...["Damaged","Expired","Incorrect Item","Cancellation","Returnable"].map(value=>React.createElement("option",{key:value,value},value))])]):field("refundClass","Reason for "+this.state.refundAction),
+          this.state.refundAction==="refund"?React.createElement("label",{key:"refund-classification",style:{display:"block",marginBottom:12}},["Refund reason *",React.createElement("select",{"aria-label":"Refund reason","data-field":"refundClass",value:this.state.refundClass||"",onChange:e=>this.setState({refundClass:e.target.value,returnRequestKey:null}),style:{display:"block",padding:10,width:"100%"}},[React.createElement("option",{key:"blank",value:""},"Select reason"),...["Damaged","Expired","Incorrect Item","Cancellation","Returnable"].map(value=>React.createElement("option",{key:value,value},value))])]):field("refundClass","Reason for "+this.state.refundAction+" *"),
           this.state.refundAction==="refund"?React.createElement("div",{key:"return-lines"},[
-            ...(refundTxn.lines||[]).map(line=>React.createElement("label",{key:line.productId,style:{display:"block",marginBottom:10}},[line.name+" - "+(line.qty-line.refundedQty)+" refundable",React.createElement("input",{type:"number",min:0,max:line.qty-line.refundedQty,step:1,"aria-label":"Refund quantity for "+line.name,value:this.state.refundQuantities?.[line.productId]||"",onChange:e=>{const v=e.target.value;this.setState(s=>({refundQuantities:{...s.refundQuantities,[line.productId]:v},returnRequestKey:null}));},style:{padding:8,marginLeft:10,width:80}})])),
+            ...(refundTxn.lines||[]).map(line=>React.createElement("label",{key:line.productId,style:{display:"block",marginBottom:10}},[line.name+" - "+(line.qty-line.refundedQty)+" refundable",React.createElement("input",{type:"number",min:0,max:line.qty-line.refundedQty,step:1,"aria-label":"Refund quantity for "+line.name,"data-field":"refundQty-"+line.productId,value:this.state.refundQuantities?.[line.productId]||"",onChange:e=>{const v=e.target.value;this.setState(s=>({refundQuantities:{...s.refundQuantities,[line.productId]:v},returnRequestKey:null}));},style:{padding:8,marginLeft:10,width:80}})])),
             !(refundTxn.lines||[]).length?React.createElement("p",{key:"legacy"},"This legacy transaction has no saved item details. Manual reconciliation is required."):null,
             this.state.refundClass?React.createElement("p",{key:"disposition"},["Damaged","Expired"].includes(this.state.refundClass)?"Returned items will be written off and kept out of sellable stock.":"Returned items will be restored to their original inventory batch; expired or recalled batches remain blocked from sale."):null,
             refundTxn.paymentMode!=="Cash"?field("providerRefundId","Successful PayMongo Refund Reference"):null,
           ]):null,
           React.createElement("p",{key:"instructions"},"The manager on duty must select their name and personally enter their approval PIN at this counter."),
-          React.createElement("select",{key:"manager","aria-label":"Approving manager",value:this.state.approvalManagerId||"",onChange:e=>this.setState({approvalManagerId:e.target.value,approvalPin:""}),style:{padding:10,marginBottom:10,width:"100%"}},[
+          React.createElement("select",{key:"manager","aria-label":"Approving manager","data-field":"approvalManagerId",value:this.state.approvalManagerId||"",onChange:e=>this.setState({approvalManagerId:e.target.value,approvalPin:""}),style:{padding:10,marginBottom:10,width:"100%"}},[
             React.createElement("option",{key:"empty",value:""},"Select approving manager"),
             ...(data.USERS?.manager||[]).filter(m=>m.status==="Active").map(manager=>React.createElement("option",{key:manager.id,value:manager.id},manager.name)),
           ]),
-          field("approvalPin","Manager 4-digit PIN","password"),
-          this.state.refundAction==="exchange"?React.createElement("div",{key:"exchange-details"},[React.createElement("p",null,"Exchange the full cash purchase for one replacement of equal or higher value. Do not restock damaged goods. Expired or recalled goods remain blocked if physically returned."),React.createElement("label",null,[React.createElement("input",{type:"checkbox",checked:this.state.refundRestock!==false,onChange:e=>this.setState({refundRestock:e.target.checked})}),"Receive returned items into physical stock"]),React.createElement("select",{key:"replacement","aria-label":"Exchange replacement",value:this.state.exchangeReplacement||"",onChange:this.setExchangeReplacement,style:{padding:10,marginBottom:16,width:"100%"}},[
+          field("approvalPin","Manager 4-digit PIN *","password"),
+          this.state.refundAction==="exchange"?React.createElement("div",{key:"exchange-details"},[React.createElement("p",null,"Exchange the full cash purchase for one replacement of equal or higher value. Do not restock damaged goods. Expired or recalled goods remain blocked if physically returned."),React.createElement("label",null,[React.createElement("input",{type:"checkbox",checked:this.state.refundRestock!==false,onChange:e=>this.setState({refundRestock:e.target.checked})}),"Receive returned items into physical stock"]),React.createElement("select",{key:"replacement","aria-label":"Exchange replacement","data-field":"exchangeReplacement",value:this.state.exchangeReplacement||"",onChange:this.setExchangeReplacement,style:{padding:10,marginBottom:16,width:"100%"}},[
             React.createElement("option",{key:"empty",value:""},"Select exchange replacement"),
             ...data.PRODUCTS.filter(p=>p.status==="Active"&&!p.archivedAt&&this.sellableStock(p)>0&&Number(p.price)>=Number(refundTxn.total)).map(p=>React.createElement("option",{key:p.id,value:p.id},p.name+" - "+peso(p.price))),
           ]),React.createElement("p",null,"Purchase credit: "+peso(refundTxn.total)+" | Cash difference: "+peso(Math.max(0,Number(data.PRODUCTS.find(p=>String(p.id)===String(this.state.exchangeReplacement))?.price||0)-Number(refundTxn.total)))),field("exchangeTendered","Cash Received for Price Difference","number")]):null,
@@ -1666,9 +1674,11 @@ this.setState({role,authStep:"in",screen:d,authenticatedUser:user,cashShift:null
     catch(e){this.setState({cashShiftLoaded:true,cashShiftError:e.message});}
   };
   loadCashShiftHistory=async()=>{try{const r=await this.sessionFetch('/api/cashier-shifts/history',{headers:{Accept:'application/json'},credentials:'same-origin'});const d=await r.json();if(!r.ok)throw new Error(d.message);this.setState({cashShiftHistory:d.shifts||[]});}catch(e){this.toast(e.message,'error');}};
-  openCashShift=async()=>{try{await this.authPost('/api/cashier-shifts',{openingCash:this.state.openingCash});this.setState({openingCash:''});await this.loadCashShift();this.toast('Cash drawer shift opened.');}catch(e){this.toast(e.message,'error');}};
-  moveCashShift=async()=>{try{await this.authPost('/api/cashier-shifts/movement',{type:this.state.cashMoveType,amount:this.state.cashMoveAmount,reason:this.state.cashMoveReason,manager_id:this.state.cashMoveManagerId,manager_pin:this.state.cashMovePin});this.setState({cashMoveAmount:'',cashMoveReason:'',cashMovePin:''});await this.loadCashShift();this.toast('Cash movement recorded.');}catch(e){this.setState({cashMovePin:''});this.toast(e.message,'error');}};
-  closeCashShift=async()=>{try{const r=await this.authPost('/api/cashier-shifts/close',{countedCash:this.state.countedCash,differenceReason:this.state.differenceReason});this.setState({countedCash:'',differenceReason:'',cashShift:r.shift,cashShiftExpected:r.shift.expected_cash});await this.loadCashShift();await this.loadCashShiftHistory();window.open('/api/cashier-shifts/'+r.shift.id+'/report','_blank','noopener');this.toast('Shift closed.');}catch(e){this.toast(e.message,'error');}};
+  amountError=(value,label,zeroAllowed=true)=>String(value??'').trim()===''?label+' is required.':!this.validAmount(String(value).trim())||(!zeroAllowed&&Number(value)<=0)?'Enter a valid amount'+(zeroAllowed?'.':' above zero.'):'';
+  checkFields=checks=>{markFields(checks);return !checks.some(c=>c[1]);};
+  openCashShift=async()=>{if(!this.checkFields([['openingCash',this.amountError(this.state.openingCash,'Starting cash')]]))return;try{await this.authPost('/api/cashier-shifts',{openingCash:this.state.openingCash});this.setState({openingCash:''});await this.loadCashShift();this.toast('Cash drawer shift opened.');}catch(e){this.toast(e.message,'error');}};
+  moveCashShift=async()=>{const m=this.state;if(!this.checkFields([['moveAmount',this.amountError(m.cashMoveAmount,'Amount',false)],['moveReason',String(m.cashMoveReason||'').trim()?'':'Reason is required.'],['moveManager',m.cashMoveManagerId?'':'Select the approving manager.'],['movePin',/^\d{4}$/.test(m.cashMovePin||'')?'':'Enter the 4-digit PIN.']]))return;try{await this.authPost('/api/cashier-shifts/movement',{type:this.state.cashMoveType,amount:this.state.cashMoveAmount,reason:this.state.cashMoveReason,manager_id:this.state.cashMoveManagerId,manager_pin:this.state.cashMovePin});this.setState({cashMoveAmount:'',cashMoveReason:'',cashMovePin:''});await this.loadCashShift();this.toast('Cash movement recorded.');}catch(e){this.setState({cashMovePin:''});this.toast(e.message,'error');}};
+  closeCashShift=async()=>{const m=this.state,over=String(m.countedCash??'').trim()!==''&&Math.round((Number(m.countedCash)-Number(m.cashShiftExpected||0))*100)!==0;if(!this.checkFields([['countedCash',this.amountError(m.countedCash,'Cash counted')],['differenceReason',over&&!String(m.differenceReason||'').trim()?'Explain the shortage or excess.':'']]))return;try{const r=await this.authPost('/api/cashier-shifts/close',{countedCash:this.state.countedCash,differenceReason:this.state.differenceReason});this.setState({countedCash:'',differenceReason:'',cashShift:r.shift,cashShiftExpected:r.shift.expected_cash});await this.loadCashShift();await this.loadCashShiftHistory();window.open('/api/cashier-shifts/'+r.shift.id+'/report','_blank','noopener');this.toast('Shift closed.');}catch(e){this.toast(e.message,'error');}};
   buildCashShift=(asPrompt=false)=>{
     const h=React.createElement,s=this.state,shift=s.cashShift,field=(label,value,onChange,extra={})=>h('label',{className:'field-group'},[label,h('input',{type:'number',min:0,step:'0.01',value,onChange,...extra})]);
     if(!s.cashShiftLoaded)return card(loadingStatus('Loading cash drawer shift...'));
@@ -1676,15 +1686,15 @@ this.setState({role,authStep:"in",screen:d,authenticatedUser:user,cashShift:null
     if(!shift){
       if(asPrompt&&s.cashShiftPromptDismissed)return card([h('p',null,'Open a cash drawer shift before checkout.'),btn('Open Cash Drawer Shift',()=>this.setState({cashShiftPromptDismissed:false}),'primary')]);
       const closePrompt=()=>this.setState({cashShiftPromptDismissed:true});
-      const form=card([h('h2',null,'Open Cash Drawer Shift'),h('p',null,'Count the starting cash before checkout.'),field('Starting Cash (₱)',s.openingCash,e=>this.setState({openingCash:e.target.value}),{required:true}),btn('Open Shift',this.openCashShift,'primary')]);
+      const form=card([h('h2',null,'Open Cash Drawer Shift'),h('p',null,'Count the starting cash before checkout.'),field('Starting Cash (₱) *',s.openingCash,e=>this.setState({openingCash:e.target.value}),{required:true,'data-field':'openingCash'}),btn('Open Shift',this.openCashShift,'primary')]);
       return asPrompt?h('div',{style:{position:'fixed',inset:0,background:'rgba(15,31,74,0.38)',display:'flex',alignItems:'center',justifyContent:'center',zIndex:50,padding:16}},h('div',{role:'dialog','aria-modal':true,'aria-label':'Open Cash Drawer Shift',onKeyDown:e=>{if(e.key==='Escape'){e.preventDefault();closePrompt();}},style:{position:'relative',width:460,maxWidth:'100%',background:'#fff',padding:20}},[
         h('button',{type:'button','aria-label':'Close starting cash popup',title:'Close',autoFocus:true,onClick:closePrompt,style:{position:'absolute',top:8,right:8,width:36,height:36,display:'flex',alignItems:'center',justifyContent:'center',border:0,borderRadius:8,background:'#fff',color:COLORS.text,fontSize:26,cursor:'pointer'}},'\u00d7'),form
       ])):form;
     }
     const expected=Number(s.cashShiftExpected||0),difference=Number(s.countedCash||0)-expected;
     return h('div',null,[card([h('h2',null,'Current Cash Drawer'),h('p',null,'Cashier: '+shift.cashier_name+' · Opened: '+shift.opened_at),kpi('Starting Cash',peso(shift.opening_cash)),kpi('Expected Cash',peso(expected)),btn('Refresh Balance',this.loadCashShift),btn('Print Shift Summary',()=>window.open('/api/cashier-shifts/'+shift.id+'/report','_blank','noopener'))]),
-      card([h('h3',null,'Add or Remove Cash'),h('select',{value:s.cashMoveType,onChange:e=>this.setState({cashMoveType:e.target.value})},[h('option',{value:'added'},'Add cash'),h('option',{value:'removed'},'Remove cash')]),field('Amount (₱)',s.cashMoveAmount,e=>this.setState({cashMoveAmount:e.target.value})),h('input',{placeholder:'Reason',value:s.cashMoveReason,onChange:e=>this.setState({cashMoveReason:e.target.value})}),h('select',{value:s.cashMoveManagerId,onChange:e=>this.setState({cashMoveManagerId:e.target.value})},[h('option',{value:''},'Select approving manager'),...(s.data?.USERS?.manager||[]).filter(m=>m.status==='Active').map(m=>h('option',{key:m.id,value:m.id},m.name))]),h('input',{type:'password',placeholder:'Manager 4-digit PIN',value:s.cashMovePin,onChange:e=>this.setState({cashMovePin:e.target.value})}),btn('Record Cash Movement',this.moveCashShift)]),
-      card([h('h3',null,'Close Shift'),field('Cash Counted (₱)',s.countedCash,e=>this.setState({countedCash:e.target.value})),s.countedCash!==''?h('p',null,'Difference: '+peso(difference)):null,s.countedCash!==''&&Math.round(difference*100)!==0?h('input',{placeholder:'Explain shortage or excess',value:s.differenceReason,onChange:e=>this.setState({differenceReason:e.target.value})}):null,btn('Close Shift',this.closeCashShift,'primary')]),
+      card([h('h3',null,'Add or Remove Cash'),h('select',{'aria-label':'Cash movement type',value:s.cashMoveType,onChange:e=>this.setState({cashMoveType:e.target.value})},[h('option',{value:'added'},'Add cash'),h('option',{value:'removed'},'Remove cash')]),field('Amount (₱) *',s.cashMoveAmount,e=>this.setState({cashMoveAmount:e.target.value}),{'data-field':'moveAmount'}),h('label',{className:'field-group'},['Reason *',h('input',{'data-field':'moveReason',value:s.cashMoveReason,onChange:e=>this.setState({cashMoveReason:e.target.value})})]),h('label',{className:'field-group'},['Approving Manager *',h('select',{'data-field':'moveManager',value:s.cashMoveManagerId,onChange:e=>this.setState({cashMoveManagerId:e.target.value})},[h('option',{value:''},'Select approving manager'),...(s.data?.USERS?.manager||[]).filter(m=>m.status==='Active').map(m=>h('option',{key:m.id,value:m.id},m.name))])]),h('label',{className:'field-group'},['Manager 4-digit PIN *',h('input',{type:'password','data-field':'movePin',inputMode:'numeric',maxLength:4,autoComplete:'off',value:s.cashMovePin,onChange:e=>this.setState({cashMovePin:e.target.value})})]),btn('Record Cash Movement',this.moveCashShift)]),
+      card([h('h3',null,'Close Shift'),field('Cash Counted (₱) *',s.countedCash,e=>this.setState({countedCash:e.target.value}),{'data-field':'countedCash'}),s.countedCash!==''?h('p',null,'Difference: '+peso(difference)):null,s.countedCash!==''&&Math.round(difference*100)!==0?h('label',{className:'field-group'},['Explain shortage or excess *',h('input',{'data-field':'differenceReason',value:s.differenceReason,onChange:e=>this.setState({differenceReason:e.target.value})})]):null,btn('Close Shift',this.closeCashShift,'primary')]),
       (s.cashShiftEntries||[]).length?this.recordTable('cash-shift-entries',['Time','Type','Amount','Reference','Reason'],s.cashShiftEntries.map(e=>tr([td(e.created_at),td(String(e.type||'').replace(/_/g,' ').replace(/^./,c=>c.toUpperCase())),td(peso(e.amount)),td(String(e.reference||'').replace(/^return-(\d+)$/,'Return #$1')),td(e.reason||'')],e.id))):null]);
   };
   buildCashDrawerHistory(){
@@ -1699,7 +1709,7 @@ this.setState({role,authStep:"in",screen:d,authenticatedUser:user,cashShift:null
     const transactions=(data.TRANSACTIONS||[]).filter(t=>t.date===today && (t.cashierId!=null?String(t.cashierId)===String(this.state.authenticatedUser?.id)&&String(t.cashierRole).toLowerCase().replace(/[ _-]/g,"")===this.state.role:t.cashierEmail?t.cashierEmail===me.email:t.cashier===me.name));
     const sales=transactions.filter(t=>["Unused","Paid"].includes(t.status));
     const total=sales.reduce((sum,t)=>sum+Number(t.total),0);
-    const rows=transactions.map(t=>tr([td(t.uuid),td(t.date),td(t.paymentMode),td(badge(transactionStatus(t))),td(peso(t.total)),td(t.status==="Pending Payment"?React.createElement("a",{href:"/payment/cancelled?uuid="+encodeURIComponent(t.uuid),style:{color:COLORS.brand,fontWeight:700}},"Review payment"):null)],t.uuid));
+    const rows=transactions.map(t=>tr([td(transactionNo(t)),td(t.date),td(t.paymentMode),td(badge(transactionStatus(t))),td(peso(t.total)),td(t.status==="Pending Payment"?React.createElement("a",{href:"/payment/cancelled?uuid="+encodeURIComponent(t.uuid),style:{color:COLORS.brand,fontWeight:700}},"Review payment"):null)],t.uuid));
     return React.createElement("div",null,[
       moduleTitle("My Shift Transactions",`${me.name} · Today, ${today||""}`),
       this.buildCashShift(),
@@ -1709,7 +1719,7 @@ this.setState({role,authStep:"in",screen:d,authenticatedUser:user,cashShift:null
       React.createElement("div",{style:{display:"flex",gap:14,marginTop:16,marginBottom:16}},[
         kpi("Transactions Today",transactions.length),kpi("Completed Sales",sales.length),kpi("Total Sales",peso(total),null,COLORS.green),
       ]),
-      transactions.length?this.recordTable("shift",["Receipt","Date","Payment","Status","Amount","Action"],rows):card("No transactions recorded for you today."),
+      transactions.length?this.recordTable("shift",["Transaction No.","Date","Payment","Status","Amount","Action"],rows):card("No transactions recorded for you today."),
     ]);
   }
 

@@ -20,7 +20,7 @@ async function check(){
     const r=await fetch('/api/transactions/'+encodeURIComponent(uuid),{headers:{Accept:'application/json'}});
     const data=await r.json();if(!r.ok)throw new Error(data.message||'Sign in to view this transaction.');
     message.dataset.statusTone=data.status==='Pending Payment'?'pending':['Paid','Unused'].includes(data.status)?'success':['Cancelled','Failed','Expired','Voided'].includes(data.status)?'danger':'info';
-    message.textContent='Transaction '+data.uuid+': '+data.status+'.';
+    message.textContent='Transaction '+(data.transactionNumber||data.uuid)+': '+data.status+'.';
     cancel.hidden=data.status!=='Pending Payment';
     resume.hidden=true;
     if(data.status==='Pending Payment' && data.checkoutUrl){
