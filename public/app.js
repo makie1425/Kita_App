@@ -3541,12 +3541,12 @@ this.setState({role,authStep:"in",screen:d,authenticatedUser:user,cashShift:null
         this.state.role!=="manager"?h("label",null,["Role ",h("select",{value:this.state.acctRoleFilter,onChange:e=>{this.setState({acctRoleFilter:e.target.value});this.setTableView("accounts",{page:1});}},[h("option",{value:""},"All Roles"),...roles.map(r=>h("option",{value:r,key:r},r.replace(/^./,c=>c.toUpperCase())))])]):null,
         h("label",null,["Status ",h("select",{value:this.state.acctStatusFilter,onChange:e=>{this.setState({acctStatusFilter:e.target.value});this.setTableView("accounts",{page:1});}},[h("option",{value:""},"All Statuses"),...['Active','Inactive'].map(v=>h("option",{value:v,key:v},v))])])
       ]),
-      this.recordTable("accounts",["Name",this.state.role==="superadmin"?"Email":"Email / Username","Role","Status","Password Setup","Created","Last OTP Login","Actions"],(accountsLocal||[]).filter(a=>(this.state.role==="manager"||!this.state.acctRoleFilter||a.role===this.state.acctRoleFilter)&&(!this.state.acctStatusFilter||a.status===this.state.acctStatusFilter)).map(a=>tr([td(a.name),td([h("div",null,a.email),this.state.role!=="superadmin"?h("small",null,a.username||""):null]),td(String(a.role||"").replace(/^./,c=>c.toUpperCase())),td(h("span",{className:"sa-status "+(a.status==="Active"?"sa-status--healthy":"sa-status--inactive")},a.status.toUpperCase())),td(a.must_change_password?"Password Change Required":"Password Set"),td(a.dateCreated||"Not recorded"),td(a.lastOtpLogin||"Not recorded"),td(h("div",{className:"account-row-actions"},[btn("Edit Account",this.openAcctModal("edit",a)),a.status==="Active"?btn("Deactivate",()=>this.changeAccountStatus(a)):null]))],a.role+"-"+a.id))),
+      this.recordTable("accounts",["Name",this.state.role==="superadmin"?"Email":"Email / Username","Role","Status","Password Setup","Created","Last OTP Login","Actions"],(accountsLocal||[]).filter(a=>(this.state.role==="manager"||!this.state.acctRoleFilter||a.role===this.state.acctRoleFilter)&&(!this.state.acctStatusFilter||a.status===this.state.acctStatusFilter)).map(a=>tr([td(a.name),td([h("div",null,a.email),this.state.role!=="superadmin"?h("small",null,a.username||""):null]),td(String(a.role||"").replace(/^./,c=>c.toUpperCase())),td(h("span",{className:"sa-status "+(a.status==="Active"?"sa-status--healthy":"sa-status--inactive")},a.status.toUpperCase())),td(a.must_change_password?"Password Change Required":"Password Set"),td(a.dateCreated||"Not recorded"),td(a.lastOtpLogin||"Not recorded"),td(h("div",{className:"account-row-actions"},[btn("Edit Account",this.openAcctModal("edit",a)),btn(a.status==="Active"?"Deactivate":"Activate",()=>this.changeAccountStatus(a)),a.status==="Active"?btn(a.must_change_password?"Resend Setup Email":"Send Password Reset",()=>this.sendAccountEmail(a)):null]))],a.role+"-"+a.id))),
       acctModalOpen?h("div",{key:"modal",style:{position:"fixed",inset:0,background:"rgba(15,31,74,0.38)",display:"flex",alignItems:"center",justifyContent:"center",zIndex:50,padding:16}},
         h("div",{role:"dialog","aria-modal":true,"aria-label":acctModalMode==="create"?"Create Account":"Edit Account",style:{width:400,maxHeight:"85vh",overflowY:"auto",background:"#fff",borderRadius:14,padding:20}},[
-          h("h3",{key:"title"},acctModalMode==="create"?"Create Account":"Edit Account"),input("first_name","First Name"),input("last_name","Last Name"),input("email","Email","email"),this.state.role!=='superadmin'?input("username","Employee ID (optional)"):null,
+          h("h3",{key:"title"},acctModalMode==="create"?"Create Account":"Edit Account"),input("first_name","First Name *"),input("last_name","Last Name *"),input("email","Email *","email"),this.state.role!=='superadmin'?input("username","Employee ID (Optional)"):null,
           this.state.role!=='manager'?h('label',{key:'role',className:'field-group'},['Role',h('input',{value:acctModalMode==='create'?(this.state.role==='superadmin'?'Admin':this.state.role==='admin'?'Manager':'Cashier'):statusLabel(f.role),readOnly:true,'aria-readonly':true})]):null,
-          h("p",null,"Temporary credentials are emailed to new accounts. Password setup is required on first login."),this.state.role!=="superadmin"?input("schedule","Schedule (optional)"):null,
+          h("p",null,"Temporary credentials are emailed to new accounts. Password setup is required on first login."),this.state.role!=="superadmin"?input("schedule","Schedule (Optional)"):null,
           h("label",{key:"status"},["Status",h("select",{value:f.status,onChange:this.setAcctField("status"),style:{width:"100%",padding:10,marginBottom:10}},(acctModalMode==="create"?["Active"]:["Active","Inactive"]).map(status=>h("option",{key:status},status)))]),
           this.state.acctError?h("p",{key:"error",role:"alert",style:{color:COLORS.red}},this.state.acctError):null,
           h("div",{key:"buttons",style:{display:"flex",gap:8}},[btn("Cancel",this.closeAcctModal),h("button",{type:"button",className:"kita-button kita-button--primary",disabled:!!this.accountBusy,onClick:this.saveAccount},this.accountBusy?"Saving...":f.id?"Save Changes":"Create Account")]),
@@ -3566,6 +3566,20 @@ this.setState({role,authStep:"in",screen:d,authenticatedUser:user,cashShift:null
     if(this.state.authStep==='in'&&[401,419].includes(response.status))this.endClientSession(body?.deactivated?body.message:'Your session has ended. Please sign in again.',body?.csrf_token);
   };
   confirmAccountStatus=account=>this.requestConfirmation(`${account.status==="Inactive"?"Deactivate":"Activate"} Account?\n\nAre you sure you want to ${account.status==="Inactive"?"deactivate":"reactivate"} ${account.name}?${account.status==="Inactive"?"\n\nThis user will no longer be able to log in to KITA until their account is reactivated.":""}`);
+  sendAccountEmail=async account=>{
+    const setup=!!account.must_change_password;
+    if(this.accountBusy||!await this.requestConfirmation(setup?`Resend Setup Email?
+
+New temporary credentials will be emailed to ${account.email}.`:`Send Password Reset?
+
+A password reset code will be emailed to ${account.email}.`))return;
+    if(this.accountBusy)return;
+    this.accountBusy=true;
+    this.authPost(`/api/accounts/${encodeURIComponent(account.role)}/${account.id}/${setup?'resend-setup':'send-reset'}`,{},"POST")
+      .then(result=>this.toast(result.message))
+      .catch(error=>this.toast(error.message,"error"))
+      .finally(()=>{this.accountBusy=false;});
+  };
   changeAccountStatus=async account=>{
     const updated={...account,status:account.status==="Active"?"Inactive":"Active"};
     if(this.accountBusy||!await this.confirmAccountStatus(updated))return;
