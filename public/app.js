@@ -2306,13 +2306,13 @@ this.setState({role,authStep:"in",screen:d,authenticatedUser:user,cashShift:null
     ]);})():null;
     return h('div',{className:'receiving-workspace transaction-history-workspace'},[
       moduleTitle('Transaction History'),
-      h('div',{className:'receiving-card-metrics'},[kpi('Posted PO Receipts',all.length),kpi('Purchase Orders Received',orders.filter(o=>o.receipts?.length).length),kpi('Replacement / Substitution Receipts',all.filter(({r})=>isReplacement(r)).length),kpi('Latest Receipt Date',all[0]?this.purchaseDate(all[0].r.date):'No receipts')]),
       h('div',{className:'purchase-filters'},[
         h('label',null,['Transaction Type',h('select',{value:type,onChange:e=>this.setState({receiptHistoryType:e.target.value})},[['','All Types'],['receipt','Stock Receipt'],['replacement','Replacement / Substitution Receipt']].map(([value,label])=>h('option',{value,key:value},label)))]),
         ...[['receiptHistoryFrom','Receipt Date From',from],['receiptHistoryTo','Receipt Date To',to]].map(([key,label,value])=>h('label',{key},[label,h('input',{type:'date',value,onChange:e=>this.setState({[key]:e.target.value})})])),
         btn('Clear filters',()=>this.setState({receiptHistorySearch:'',receiptHistoryType:'',receiptHistoryFrom:'',receiptHistoryTo:''})),
         btn('Refresh',()=>this.reloadPurchasing())
       ]),
+      h('div',{className:'receiving-card-metrics'},[kpi('Posted PO Receipts',filtered.length),kpi('Purchase Orders Received',new Set(filtered.map(({o})=>o.id)).size),kpi('Replacement / Substitution Receipts',filtered.filter(({r})=>isReplacement(r)).length)]),
       h('input',{className:'receiving-card-search',type:'search','aria-label':'Search receipt transactions',placeholder:'Search receipt, purchase order, supplier, or user...',value:query,onChange:e=>this.setState({receiptHistorySearch:e.target.value})}),
       this.recordTable('receipt-transactions',['Receipt No.','Date','PO Number','Supplier','Quantity','Result','Actions'],filtered.map(({o,r})=>{
         const issues=/missing|damaged|short|excess|return/i.test(r.remarks||'');

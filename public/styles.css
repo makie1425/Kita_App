@@ -2175,3 +2175,5 @@ button[data-action-tone="outline"] { border: 1px solid #8fa8f0 !important; }
 .transaction-history-workspace { max-width: none; width: 100%; }
 .transaction-history-workspace > .receiving-card-search { margin: 12px 0; }
 .receipt-result { display: inline-block; padding: 4px 10px; border-radius: 20px; font-size: 11px; font-weight: 700; white-space: nowrap; }
+.transaction-history-workspace .receiving-card-metrics { grid-template-columns: repeat(3, minmax(0, 1fr)); margin: 12px 0; }
+@media (max-width: 640px) { .transaction-history-workspace .receiving-card-metrics { grid-template-columns: minmax(0, 1fr); } }
