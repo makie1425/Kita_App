@@ -103,7 +103,7 @@ class InventoryAvailability
             throw ValidationException::withMessages([$field => 'Select an inventory item available to this account.']);
         }
         if ($quantity < 1 || $quantity > $stock['sellableStock']) {
-            throw ValidationException::withMessages([$field => 'Only '.$stock['sellableStock'].' sellable units of '.$product->name.' are available. '.implode('; ', $stock['exclusionReasons']).'. Expired or recalled batches cannot be sold.']);
+            throw ValidationException::withMessages([$field => 'Only '.$stock['sellableStock'].' sellable units of '.$product->name.' are available. '.($stock['exclusionReasons'] ? implode('; ', $stock['exclusionReasons']).'. ' : '').'Expired or recalled batches cannot be sold.']);
         }
 
         return $stock;

@@ -82,6 +82,10 @@ class ProductController extends Controller
                     }
                 }
                 $this->validateVariant($values, (int) $id);
+                // Only an identity change is checked, so older duplicate records can still be repriced.
+                if ($this->identity($existing) !== $this->identity((object) $values)) {
+                    $this->rejectExistingProduct($values, (int) $id);
+                }
                 if ($values['subcategoryId'] && ! \App\Services\WorkspaceRead::table('subcategories')->where('id', $values['subcategoryId'])->where('category', $values['category'])->exists()) {
                     throw ValidationException::withMessages(['subcategoryId' => 'Choose a subcategory belonging to the selected category.']);
                 }
@@ -160,12 +164,21 @@ class ProductController extends Controller
         return response()->json(['message' => 'Barcode assigned.', 'product' => $product]);
     }
 
-    private function rejectExistingProduct(array $values): void
+    private function identity(object $product): array
+    {
+        $normalize = fn ($value) => mb_strtolower(preg_replace('/\s+/u', ' ', trim((string) $value)));
+
+        return [(int) $product->brandId, (int) $product->parentId, (float) $product->size, $normalize($product->name),
+            $normalize($product->variantLabel), $normalize($product->sizeUnit), $normalize($product->stockUnit)];
+    }
+
+    private function rejectExistingProduct(array $values, ?int $ignoreId = null): void
     {
         $normalize = fn ($value) => mb_strtolower(preg_replace('/\s+/u', ' ', trim((string) $value)));
         $candidates = \App\Services\WorkspaceRead::table('products')->where('brandId', $values['brandId'] ?? null)
             ->where('parentId', $values['parentId'] ?? null)
-            ->where('size', $values['size'] ?? null)->get(['id', 'name', 'sizeUnit', 'stockUnit', 'status', 'variantLabel']);
+            ->where('size', $values['size'] ?? null)
+            ->when($ignoreId, fn ($query) => $query->where('id', '!=', $ignoreId))->get(['id', 'name', 'sizeUnit', 'stockUnit', 'status', 'variantLabel']);
         foreach ($candidates as $product) {
             if ($normalize($product->name) === $normalize($values['name'])
                 && $normalize($product->variantLabel) === $normalize($values['variantLabel'] ?? '')
@@ -191,7 +204,7 @@ class ProductController extends Controller
             'variantLabel' => ['required_with:parentId', 'nullable', 'string', 'max:80'],
             'category' => ['required', 'string', Rule::exists('categories', 'name')->where('status', 'Active')->whereNull('archivedAt')->where(fn ($query) => \App\Services\WorkspaceWrite::scopeValidation($query))],
             'vatClass' => ['nullable', Rule::in(['VATable', 'VAT-Exempt', 'Zero-Rated'])],
-            'price' => InventoryRules::moneyRules(),
+            'price' => [...InventoryRules::moneyRules(), 'gt:0'],
             'unitPrice' => InventoryRules::moneyRules(),
             'stock' => ['sometimes', 'integer', 'min:0', $id === null ? 'max:0' : 'max:2147483647'],
             'brandId' => ['required', 'integer', Rule::exists('brands', 'id')->where('status', 'Active')->where(fn ($query) => \App\Services\WorkspaceWrite::scopeValidation($query))],
@@ -213,6 +226,7 @@ class ProductController extends Controller
         ], [
             'id.unique' => 'Stock ID already exists.', 'barcode.unique' => 'Barcode already exists.',
             'category.exists' => 'Select an active category.', 'supplierId.exists' => 'Select an active supplier.',
+            'price.gt' => 'Selling price must be greater than zero.',
             'stock.integer' => 'Quantity must be a whole number.', 'stock.min' => 'Quantity must not be negative.',
         ]);
         $validated['stock'] = isset($validated['stock']) ? (int) $validated['stock'] : null;

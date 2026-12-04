@@ -412,4 +412,20 @@ class ProductFifoTest extends TestCase
         $this->patchJson('/api/products/'.$id,array_merge($input,['reason'=>'Verified details']))->assertOk();
     }
 
+
+    public function test_edit_cannot_create_a_duplicate_and_selling_price_must_be_positive(): void
+    {
+        $this->actingAs($this->manager);
+        $this->postJson('/api/categories', ['name' => 'Dup', 'classification' => 'Non-Perishable'])->assertCreated();
+        $body = ['name' => 'Water', 'category' => 'Dup', 'stock' => 0, 'unitPrice' => 10, 'price' => 20,
+            'purchaseUnit' => 'Bottle', 'stockUnit' => 'Bottle', 'conversionFactor' => 1] + $this->catalogFields('Dup');
+        $this->postJson('/api/products', $body)->assertCreated();
+        $other = $this->postJson('/api/products', ['name' => 'Juice'] + $body)->assertCreated()->json('product.id');
+
+        $this->patchJson('/api/products/'.$other, ['name' => ' WATER ', 'reason' => 'Rename'] + $body)
+            ->assertUnprocessable()->assertJsonValidationErrors('name');
+        $this->patchJson('/api/products/'.$other, ['name' => 'Juice', 'price' => 25, 'reason' => 'Reprice'] + $body)->assertOk();
+        $this->postJson('/api/products', ['name' => 'Free', 'price' => 0] + $body)
+            ->assertUnprocessable()->assertJsonValidationErrors('price');
+    }
 }
