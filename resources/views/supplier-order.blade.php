@@ -5,8 +5,8 @@
 <p>Order date: {{ $order->created }}<br>Expected delivery: {{ ($order->expectedDeliveryDate ?? null) ?: 'To be agreed' }}</p>
 <p><strong>Supplier:</strong> {{ $order->supplierName ?? $supplier?->name }}<br>{{ $supplier?->address }}<br>{{ $supplier?->contact }} {{ $supplier?->phone }}</p>
 
-<div class="scroll"><table><thead><tr><th>Item Code</th><th>Item</th><th>Stock Unit</th><th>Ordered Qty</th><th>Unit Cost (&#8369;)</th><th>Order Amount (&#8369;)</th></tr></thead><tbody>
+<div class="scroll"><table><thead><tr><th>Product Code</th><th>Item</th><th>Stock Unit</th><th>Ordered Qty</th><th>Unit Cost (&#8369;)</th><th>Order Amount (&#8369;)</th></tr></thead><tbody>
 @foreach($lines as $line)<tr><td>{{ $line->productId }}</td><td>{{ $line->name }}</td><td>{{ $line->unit }}</td><td>{{ $line->orderedQty }}</td><td>{{ number_format($line->unitCost,2) }}</td><td>{{ number_format($line->lineTotal,2) }}</td></tr>@endforeach
-</tbody></table></div><p><strong>Total order amount: PHP {{ number_format($order->orderedValue,2) }}</strong></p>
+</tbody></table></div><p><strong>Total order amount: &#8369;{{ number_format($order->orderedValue,2) }}</strong></p>
 <p><strong>Prepared by:</strong> {{ auth()->user()?->name ?? 'Not recorded' }}</p>
 <p>Authorized signature: __________________________</p><p>Generated {{ now()->timezone('Asia/Manila')->format('Y-m-d H:i:s T') }}</p></body></html>

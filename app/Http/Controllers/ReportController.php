@@ -132,7 +132,7 @@ class ReportController extends Controller
                 $join->on('tn.transaction_uuid', '=', 'movement_t.uuid');
             });
             $dateColumn = 'm.created_at';
-            $columns += ['Product Code'=>'productId','Batch References'=>'batchNumbers','Recorded at' => 'date', 'Type' => 'movement', 'Reference' => 'reference', 'Change' => 'change', 'Before' => 'before', 'After' => 'after'];
+            $columns += ['Product Code'=>'productId','Batch References'=>'batchNumbers','Recorded At' => 'date', 'Type' => 'movement', 'Reference' => 'reference', 'Change' => 'change', 'Before' => 'before', 'After' => 'after'];
             $select = array_merge($select, ['m.productId','m.referenceType','m.referenceId','m.created_at as date', 'm.referenceType as movement', 'm.referenceId as reference', 'tn.id as numberId', 'tn.issued_date as numberDate', 'm.quantityChange as change', 'm.quantityBefore as before', 'm.quantityAfter as after']);
         }
         foreach (['category' => 'p.category', 'brandId' => 'p.brandId', 'subcategoryId' => 'p.subcategoryId', 'productId' => 'p.id', 'supplierId' => in_array($type, ['receipts', 'batches', 'expiry']) ? 'b.supplierId' : 'p.supplierId'] as $key => $column) {

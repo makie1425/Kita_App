@@ -19,7 +19,7 @@
 <body>
 <nav class="toolbar" aria-label="Report actions"><button type="button" onclick="window.print()">Print Receiving Report</button><a href="/">Return to KITA</a></nav>
 <main class="paper">
-    <header><img src="{{ asset('images/kita-logo.jpg') }}" alt="KITA"><div><h1>PURCHASE ORDER / RECEIVING REPORT</h1><div>KITA — Retail Management</div><strong class="mono">PO ID: {{ $order->id }}</strong></div></header>
+    <header><img src="{{ asset('images/kita-logo.jpg') }}" alt="KITA"><div><h1>PURCHASE ORDER / RECEIVING REPORT</h1><div>KITA — Retail Management</div><strong class="mono">PO No.: {{ $order->id }}</strong></div></header>
     <section class="meta">
         <div><strong>Supplier</strong>{{ $order->supplierName ?? $supplier?->name ?? 'Not recorded' }}</div>
         <div><strong>Remarks</strong>{{ $receipts->map(fn ($receipt) => \App\Services\ReceivingRemarks::forReceipt($receipt))->implode(" | ") ?: "Awaiting delivery" }}</div>
@@ -69,7 +69,7 @@
         @if($receipt->deliveryBatch)
         <p><strong>Receiving Batch:</strong> {{ $receipt->deliveryBatch }}<br><strong>POs in this delivery:</strong> {{ $sharedReceipts->get($receipt->deliveryBatch, collect())->pluck('poId')->unique()->implode(', ') }}</p>
         @endif
-        <p>Date received: {{ $receipt->date }} · Recorded at: {{ $receipt->received_at ?? 'Not recorded' }}<br>Received by: {{ $receipt->receivedBy ?? 'Not recorded' }} · Remarks: {{ \App\Services\ReceivingRemarks::forReceipt($receipt) }}</p>
+        <p>Date received: {{ $receipt->date }} · Recorded At: {{ $receipt->received_at ?? 'Not recorded' }}<br>Received by: {{ $receipt->receivedBy ?? 'Not recorded' }} · Remarks: {{ \App\Services\ReceivingRemarks::forReceipt($receipt) }}</p>
         <div class="table-wrap" tabindex="0" role="region" aria-label="Delivery items"><table><thead><tr><th>Product Code</th><th>Item / Category</th><th>Manufacturer</th><th>Ordered Qty</th><th>Received Order</th><th>Unit</th><th>Actual unit cost</th><th>Batch</th><th>Expiry</th></tr></thead><tbody>
         @foreach($receiptLines->get($receipt->id, collect()) as $line)<tr><td>{{ $line->productId }}</td><td>{{ $line->name ?? 'Item #'.$line->productId }}<br>{{ $line->category ?? 'Not recorded' }}</td><td>{{ $line->manufacturer ?? 'Not recorded' }}</td><td>{{ $line->poQty }}</td><td>{{ $line->deliveredQty }}</td><td>{{ $line->unit ?? 'Not recorded' }}</td><td>{{ $line->unitCost === null ? 'Not recorded' : number_format($line->unitCost, 2) }}</td><td>{{ $line->batchNumber ?? '-' }}</td><td>{{ $line->expiryDate ?? '-' }}</td></tr>@endforeach
         </tbody></table></div>

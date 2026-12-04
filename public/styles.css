@@ -635,7 +635,7 @@ a:hover {
 .receipt-column-head { font-size: 10px; font-weight: bold; margin-bottom: 10px; }
 .receipt-item { margin-bottom: 10px; }
 .receipt-item:last-child { margin-bottom: 0; }
-.receipt-item-name { font-weight: bold; text-transform: uppercase; overflow-wrap: anywhere; }
+.receipt-item-name { font-weight: bold; overflow-wrap: anywhere; }
 .receipt-total { font-size: 19px; font-weight: bold; margin: 9px 0; }
 .receipt-emphasis { font-weight: bold; margin-top: 5px; }
 .receipt-tax { font-size: 11px; }
