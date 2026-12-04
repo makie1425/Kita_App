@@ -7,7 +7,7 @@ const text=n=>n==null?'':typeof n==='string'?n:Array.isArray(n)?n.map(text).join
 Object.assign(app.state,{invTab:'unregistered',data:{PRODUCTS:[{id:1,name:'Paper',stockOnHand:2,stockUnit:'Ream',price:0,barcodeStatus:'Pending receiving'},{id:2,name:'Ink',stockOnHand:3,stockUnit:'Bottle',barcodeStatus:'Scanned'}],RECEIVING_RECORDS:[{id:'R-1',lines:[{productId:1,deliveredQty:2}]}],BRANDS:[]},categoriesLocal:[],adjustmentsLocal:[]});
 let called;app.assignReceivedBarcode=(productId,receiptId)=>{called=[productId,receiptId]};
 const tree=app.buildMgrInventory();
-assert(nodes(tree).some(n=>n.type==='button'&&text(n)==='Unregistered Products'));
+assert(nodes(tree).some(n=>n.type==='button'&&text(n)==='Products Without Barcode'));
 assert(JSON.stringify(tree).includes('Paper'));
 assert(!JSON.stringify(tree).includes('Ink'));
 const price=nodes(tree).find(n=>n.type==='input'&&n.props['aria-label']==='Unit price for Paper');

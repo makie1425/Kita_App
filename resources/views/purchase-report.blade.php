@@ -40,7 +40,7 @@
     </tbody><tfoot><tr><th colspan="7">Total ordered value (₱)</th><td class="num">{{ number_format($order->orderedValue, 2) }}</td></tr></tfoot></table></div>
 
 
-    <h2>Receiving balance (PHP)</h2>
+    <h2>Receiving balance (&#8369;)</h2>
     <section class="meta">
         <div><strong>Original ordered value</strong>{{ number_format($order->orderedValue, 2) }}</div>
         <div><strong>Approved additional amount</strong>{{ number_format($receivingLimit - $order->orderedValue, 2) }}</div>
@@ -65,7 +65,7 @@
     <h2>Receiving slips</h2>
     @forelse($receipts as $receipt)
         <section class="receipt"><strong class="mono">{{ $receipt->id }}</strong> · Receipt reference: {{ $receipt->deliveryReference ?? 'Not recorded' }}
-        <p>Supplier document: {{ ($receipt->supplierDocument ?? null) ?: "Not recorded" }} &middot; Payment due: {{ ($receipt->paymentDueDate ?? null) ?: "Not recorded" }}</p>
+        <p>Supplier document: {{ preg_match('/^REF-[0-9A-F-]{36}$/i', $receipt->supplierDocument ?? '') ? 'Not recorded' : (($receipt->supplierDocument ?? null) ?: 'Not recorded') }} &middot; Payment due: {{ ($receipt->paymentDueDate ?? null) ?: "Not recorded" }}</p>
         @if($receipt->deliveryBatch)
         <p><strong>Receiving Batch:</strong> {{ $receipt->deliveryBatch }}<br><strong>POs in this delivery:</strong> {{ $sharedReceipts->get($receipt->deliveryBatch, collect())->pluck('poId')->unique()->implode(', ') }}</p>
         @endif
