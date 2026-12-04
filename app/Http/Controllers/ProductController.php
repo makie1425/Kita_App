@@ -135,6 +135,7 @@ class ProductController extends Controller
         $data = $request->validate([
             'barcode' => ['required', 'string', 'max:80', Rule::unique('products', 'barcode')->ignore($id)->where(fn ($query) => \App\Services\WorkspaceWrite::scopeValidation($query))],
             'receiptId' => ['required', 'string', 'max:120'],
+            'price' => ['sometimes', 'numeric', 'decimal:0,2', 'gt:0', 'max:99999999.99'],
         ]);
         try {
             $product = DB::transaction(function () use ($request, $id, $data) {
@@ -147,8 +148,10 @@ class ProductController extends Controller
                 ->where('l.productId', $id)->where('r.id', $data['receiptId'])->where('l.deliveredQty', '>', 0)->exists();
             if (! $received) throw ValidationException::withMessages(['receiptId' => 'Select a posted receipt containing this product.']);
             $barcode = trim($data['barcode']);
-            \App\Services\WorkspaceRead::table('products')->where('id', $id)->update(['barcode' => $barcode, 'barcodeStatus' => 'Scanned']);
-            InventoryRules::audit($request->user()->name, 'Assigned barcode after receiving', $id, null, json_encode(['receiptId' => $data['receiptId'], 'barcode' => $barcode]));
+            $price = $data['price'] ?? $product->price;
+            if ((float) $price <= 0) throw ValidationException::withMessages(['price' => 'Enter a unit price greater than zero before registering the barcode.']);
+            \App\Services\WorkspaceRead::table('products')->where('id', $id)->update(['barcode' => $barcode, 'barcodeStatus' => 'Scanned', 'price' => $price]);
+            InventoryRules::audit($request->user()->name, 'Assigned barcode and unit price after receiving', $id, json_encode(['price' => $product->price]), json_encode(['receiptId' => $data['receiptId'], 'barcode' => $barcode, 'price' => $price]));
             return \App\Services\WorkspaceRead::table('products')->where('id', $id)->first();
             }, 3);
         } catch (QueryException $exception) {

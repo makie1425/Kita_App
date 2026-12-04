@@ -323,7 +323,7 @@ class Component extends DCLogic {
     cashShift:null,cashShiftLoaded:false,cashShiftError:"",cashShiftPromptDismissed:false,openingCash:"",countedCash:"",differenceReason:"",cashMoveType:"added",cashMoveAmount:"",cashMoveReason:"",cashMoveManagerId:"",cashMovePin:"",cashShiftHistory:[],
     cashierModalOpen:false, cashierModalMode:"add", cashierForm:{id:null,name:"",username:"",schedule:"",status:"Active"}, cashiersLocal:null,
     productsLocal:null, fieldVersionHistoryLocal:null, categoriesLocal:null, suppliersLocal:null,
-    priceEditOpen:false, priceEditTarget:null, priceEditValue:"", priceEditReason:"",
+    priceEditOpen:false, priceEditTarget:null, priceEditValue:"", priceEditReason:"", receivingPriceDrafts:{},
     addDamageOpen:false, addDamageForm:{productId:"",qty:""},
     categoryModalOpen:false, categoryForm:{name:"",status:"Active",classification:""}, categoryError:"",
     archiveTab:"items", archiveChecked:{}, archiveConfirmOpen:false,
@@ -2230,10 +2230,14 @@ this.setState({role,authStep:"in",screen:d,authenticatedUser:user,cashShift:null
     return [...totals].map(([unit,n])=>n+' '+unit).join(' · ')||'0 units';
   }
   receivingActivity=order=>String(order.received_at||(order.receipts||[]).map(r=>r.received_at||r.date||'').sort().at(-1)||order.request?.approved_at||order.created||'');
+  receivingPriceInput=(product,id,disabled=false)=>React.createElement('input',{type:'number',min:'0.01',step:'0.01','aria-label':'Unit price for '+(product?.name||id),value:this.state.receivingPriceDrafts?.[id]??product?.price??'',disabled,onChange:e=>this.setState(s=>({receivingPriceDrafts:{...(s.receivingPriceDrafts||{}),[id]:e.target.value}}))});
   assignReceivedBarcode=(productId,receiptId)=>{
     const barcode=String(this.state.receivingBarcodeDrafts?.[productId]||'').trim();
     if(!barcode){this.toast('Enter the barcode before assigning it.','error');return;}
-    this.authPost('/api/products/'+productId+'/barcode',{barcode,receiptId}).then(()=>this.reloadCatalog()).then(()=>this.setState(s=>({receivingBarcodeDrafts:{...(s.receivingBarcodeDrafts||{}),[productId]:''}}))).then(()=>this.toast('Barcode assigned to the received product.')).catch(error=>this.toast(error.message,'error'));
+    const product=(this.state.productsLocal||this.state.data?.PRODUCTS||[]).find(p=>Number(p.id)===Number(productId));
+    const price=this.state.receivingPriceDrafts?.[productId]??product?.price;
+    if(!this.validAmount(price)||Number(price)<=0){this.toast('Enter a unit price greater than zero before registering the barcode.','error');return;}
+    this.authPost('/api/products/'+productId+'/barcode',{barcode,receiptId,price:Number(price)}).then(()=>this.reloadCatalog()).then(()=>this.setState(s=>({receivingBarcodeDrafts:{...(s.receivingBarcodeDrafts||{}),[productId]:''},receivingPriceDrafts:{...(s.receivingPriceDrafts||{}),[productId]:undefined}}))).then(()=>this.toast('Barcode and unit price saved.')).catch(error=>this.toast(error.message,'error'));
   };
   buildPurchaseReceiving(){
     const h=React.createElement,state=this.purchasingState();if(state)return state;
@@ -2285,7 +2289,7 @@ this.setState({role,authStep:"in",screen:d,authenticatedUser:user,cashShift:null
       h('header',{className:'receipt-history-dialog-header'},[h('div',null,[h('small',null,'TRANSACTION DETAILS'),h('h2',{id:'receipt-transaction-title'},r.id)]),h('button',{type:'button',className:'receipt-history-close','aria-label':'Close transaction',onClick:close},'\u00d7')]),
       h('div',{className:'receipt-history-dialog-body'},[
         h('dl',{className:'receiving-transaction-details'},[['Receipt No.',r.id],['Purchase Order No.',o.id],['Supplier',o.supplierName||this.purchaseSupplier(o.supplierId)],['Date and Time',r.received_at||r.date],['Received By',r.receivedBy||'Not recorded'],['Status','Posted'],['Remarks',r.remarks||'No remarks']].map(([label,value])=>h('div',{key:label},[h('dt',null,label),h('dd',null,value)]))),
-        h('div',{className:'table-scroll'},table(['Product','Received Quantity','Stock Unit','Barcode'],(r.lines||[]).map((l,i)=>{const product=(this.state.productsLocal||this.state.data?.PRODUCTS||[]).find(p=>Number(p.id)===Number(l.productId));return tr([td(l.name||o.lines.find(p=>Number(p.productId)===Number(l.productId))?.name||l.productId),td(l.deliveredQty),td(this.purchaseUnit(l)),td(product?.barcode|| (Number(l.deliveredQty)<=0?'Pending':h('div',null,[h('input',{'aria-label':'Barcode for '+(l.name||product?.name||l.productId),value:this.state.receivingBarcodeDrafts?.[l.productId]||'',onChange:e=>this.setState(s=>({receivingBarcodeDrafts:{...(s.receivingBarcodeDrafts||{}),[l.productId]:e.target.value}}))}),btn('Assign Barcode',()=>this.assignReceivedBarcode(l.productId,r.id))])))],i);})))
+        h('div',{className:'table-scroll'},table(['Product','Received Quantity','Stock Unit','Barcode','Unit Price'],(r.lines||[]).map((l,i)=>{const product=(this.state.productsLocal||this.state.data?.PRODUCTS||[]).find(p=>Number(p.id)===Number(l.productId));const pending=Number(l.deliveredQty)>0&&!product?.barcode;return tr([td(l.name||o.lines.find(p=>Number(p.productId)===Number(l.productId))?.name||l.productId),td(l.deliveredQty),td(this.purchaseUnit(l)),td(product?.barcode||(!pending?'Pending':h('div',null,[h('input',{'aria-label':'Barcode for '+(l.name||product?.name||l.productId),value:this.state.receivingBarcodeDrafts?.[l.productId]||'',onChange:e=>this.setState(s=>({receivingBarcodeDrafts:{...(s.receivingBarcodeDrafts||{}),[l.productId]:e.target.value}}))}),btn('Assign Barcode',()=>this.assignReceivedBarcode(l.productId,r.id))]))),td(pending?this.receivingPriceInput(product,l.productId):peso(product?.price||0))],i);})))
       ]),
       h('footer',{className:'receipt-history-dialog-footer'},[btn('Close',close),h('a',{className:'kita-button kita-button--primary',href:'/receipts/'+encodeURIComponent(r.id)+'/report',target:'_blank',rel:'noopener'},'Print Receipt')])
     ]);})():null;
@@ -2601,9 +2605,9 @@ this.setState({role,authStep:"in",screen:d,authenticatedUser:user,cashShift:null
       const pending=data.PRODUCTS.filter(p=>p.barcodeStatus==='Pending receiving');
       body=React.createElement('div',null,[
         React.createElement('p',{className:'inventory-help'},'Received products stay unavailable at checkout until their barcode is registered.'),
-        this.recordTable('unregistered-products',['Item Code','Product','Received Stock','Receipt','Barcode','Action'],pending.map(p=>{
+        this.recordTable('unregistered-products',['Item Code','Product','Received Stock','Receipt','Barcode','Unit Price','Action'],pending.map(p=>{
           const receipt=(data.RECEIVING_RECORDS||[]).find(r=>(r.lines||[]).some(l=>Number(l.productId)===Number(p.id)&&Number(l.deliveredQty)>0));
-          return tr([td(p.id),td(this.productLabel(p)),td(Number(p.stockOnHand??p.stock??0)+' '+(p.stockUnit||p.unit||'')),td(receipt?.id||'Awaiting receipt'),td(React.createElement('input',{'aria-label':'Barcode for '+p.name,value:this.state.receivingBarcodeDrafts?.[p.id]||'',disabled:!receipt,onChange:e=>this.setState(s=>({receivingBarcodeDrafts:{...(s.receivingBarcodeDrafts||{}),[p.id]:e.target.value}}))})),td(receipt?btn('Register Barcode',()=>this.assignReceivedBarcode(p.id,receipt.id),'primary'):'Receive product first')],p.id);
+          return tr([td(p.id),td(this.productLabel(p)),td(Number(p.stockOnHand??p.stock??0)+' '+(p.stockUnit||p.unit||'')),td(receipt?.id||'Awaiting receipt'),td(React.createElement('input',{'aria-label':'Barcode for '+p.name,value:this.state.receivingBarcodeDrafts?.[p.id]||'',disabled:!receipt,onChange:e=>this.setState(s=>({receivingBarcodeDrafts:{...(s.receivingBarcodeDrafts||{}),[p.id]:e.target.value}}))})),td(this.receivingPriceInput(p,p.id,!receipt)),td(receipt?btn('Register Barcode',()=>this.assignReceivedBarcode(p.id,receipt.id),'primary'):'Receive product first')],p.id);
         })),
       ]);
     } else if(invTab==="categories"){

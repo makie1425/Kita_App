@@ -130,7 +130,10 @@ class ProductFifoTest extends TestCase
         $this->assignMember($cashier);
         $this->actingAs($cashier);
         $this->assertNull(collect($this->getJson('/api/kita-data')->assertOk()->json('PRODUCTS'))->firstWhere('id', $id));
-        $this->actingAs($this->manager)->postJson('/api/products/'.$id.'/barcode', ['barcode' => 'AWAITING-2', 'receiptId' => $receiptId])->assertOk();
+        $this->actingAs($this->manager)->postJson('/api/products/'.$id.'/barcode', ['barcode' => 'AWAITING-2', 'receiptId' => $receiptId, 'price' => 0])->assertUnprocessable()->assertJsonValidationErrors('price');
+        $this->assertDatabaseHas('products', ['id' => $id, 'barcode' => null]);
+        $this->actingAs($this->manager)->postJson('/api/products/'.$id.'/barcode', ['barcode' => 'AWAITING-2', 'receiptId' => $receiptId, 'price' => 75])->assertOk();
+        $this->assertDatabaseHas('products', ['id' => $id, 'barcode' => 'AWAITING-2', 'price' => 75]);
         $this->actingAs($cashier);
         $this->assertNotNull(collect($this->getJson('/api/kita-data')->assertOk()->json('PRODUCTS'))->firstWhere('id', $id));
         $this->postJson('/api/cashier-shifts', ['openingCash' => 100])->assertCreated();
