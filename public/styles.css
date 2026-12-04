@@ -2188,3 +2188,5 @@ button[data-action-tone="outline"] { border: 1px solid #8fa8f0 !important; }
 .record-toolbar .record-search { flex: 1 1 240px; }
 .content-area .inventory-row-actions .kita-button[data-action-tone="red"] { background: #fff !important; color: #b91c1c !important; border: 1px solid #b91c1c !important; }
 .record-toolbar .record-search { order: -1; }
+.inventory-export-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.inventory-columns .purchase-filters label { flex-direction: column; align-items: stretch; flex: 1 1 180px; }
