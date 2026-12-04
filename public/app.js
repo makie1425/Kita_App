@@ -1856,13 +1856,15 @@ this.setState({role,authStep:"in",screen:d,authenticatedUser:user,cashShift:null
     const close=()=>this.setState({purchaseRequestDetail:null});
     const units=[...new Set(r.lines.map(l=>this.requestUnitLabel(l)))],mixed=units.length>1;
     const unitHeading=units.join(' / ')||'Pieces';
-    return h('dialog',{className:'purchase-details-dialog','aria-labelledby':'purchase-details-title',
+    return h('dialog',{className:'purchase-details-dialog po-order-dialog','aria-labelledby':'purchase-details-title',
       ref:node=>{if(node&&!node.open)node.showModal();},
       onCancel:e=>{e.preventDefault();close();},
       onClick:e=>{if(e.target===e.currentTarget){const rect=e.currentTarget.getBoundingClientRect();if(e.clientX<rect.left||e.clientX>rect.right||e.clientY<rect.top||e.clientY>rect.bottom)close();}}
-    },[h('h2',{id:'purchase-details-title'},r.id),h('p',null,`${r.supplierName||this.purchaseSupplier(r.lines[0]?.supplierId)} | ${r.status} | PO Date: ${r.requested_at||r.dateRequested} | Requested by ${r.requestedBy}`),
-      this.buildPurchaseTracking(r),
-      h('div',{className:'purchase-details-table'},table(['Item','Category','Reviewed quantity',unitHeading],r.lines.map(l=>tr([td(l.name),td(l.category),td(l.confirmedQty??l.qty),td(this.requestUnitSummary(l,mixed))],l.id)))),h('p',null,r.notes||''),h('p',null,r.disapprovalReason||r.adminNote||''),h('div',{className:'dialog-actions'},[...this.purchaseReviewActions(r),r.poId?this.purchaseReportLink(r.poId):null,h('button',{type:'button',className:'kita-button',autoFocus:true,onClick:close},'Close')])]);
+    },[h('header',{className:'po-dialog-header'},[h('h2',{id:'purchase-details-title'},r.id),badge(r.status),h('button',{type:'button',className:'kita-button','aria-label':'Close purchase request',autoFocus:true,onClick:close},'Close')]),
+      h('div',{className:'po-dialog-body'},[this.purchaseSummary([['Supplier',r.supplierName||this.purchaseSupplier(r.lines[0]?.supplierId)],['PO Date',this.purchaseDate(r.requested_at||r.dateRequested)],['Requested by',r.requestedBy]]),
+        this.buildPurchaseTracking(r),
+        h('div',{className:'purchase-details-table'},table(['Item','Category','Reviewed quantity',unitHeading],r.lines.map(l=>tr([td(l.name),td(l.category),td(l.confirmedQty??l.qty),td(this.requestUnitSummary(l,mixed))],l.id))))]),
+      h('footer',{className:'dialog-actions'},[...this.purchaseReviewActions(r),r.poId?this.purchaseReportLink(r.poId):null])]);
   }
   requestUnitLabel=line=>{const unit=line.orderUnit||this.purchaseUnit(line);return ['piece','pieces'].includes(unit.toLowerCase())?'Pieces':unit;};
   requestUnitSummary=(line,mixed=false)=>{
@@ -2328,15 +2330,31 @@ this.setState({role,authStep:"in",screen:d,authenticatedUser:user,cashShift:null
     const review=!approved&&!rejected&&(raw==='Review'||raw==='Under Review'||raw==='Proceed to Purchase'||Number(r.revision)>0);
     const current=cancelled?'Cancel':rejected?'Rejected':approved?'Approved':review?'Review':'Pending',index=cancelled||approved||rejected?2:review?1:0;
     const date=cancelled?(order.cancelled_at||null):index===2?(r.approved_at||r.reviewed_at):index===0?(r.requested_at||r.dateRequested||r.created):null;
-    const descriptions={Cancel:'Purchase order has been cancelled.',Pending:'Purchase order submitted and awaiting evaluation.',Review:'Purchase order is being reviewed; comments or corrections may be provided.',Approved:'Purchase order has been approved.',Rejected:'Purchase order has been declined.'};
+    const descriptions={Cancel:'Purchase order has been cancelled.',Pending:'Submitted and awaiting evaluation.',Review:'Being reviewed; comments or corrections may be provided.',Approved:'Purchase order has been approved.',Rejected:'Purchase order has been declined.'};
+    const titles={Cancel:'Cancelled',Pending:'Submitted',Review:'In Review',Approved:'Approved',Rejected:'Rejected'};
+    const remarks=cancelled?order.cancellationReason||(typeof order.supplierCallback==='string'?order.supplierCallback:order.supplierCallback?.reason)||r.adminNote:rejected?r.disapprovalReason||r.adminNote:r.adminNote||r.notes;
+    const finalDone=approved||rejected||cancelled;
     return h('section',{className:'po-tracking po-tracking--'+current.toLowerCase(),'aria-label':'Purchase order approval tracking'},[
       h('h3',null,'Order Status'),
-      h('ol',{className:'po-tracking-steps'},['Pending','Review',cancelled?'Cancel':rejected?'Rejected':'Approved'].map((label,i)=>h('li',{key:label,className:[i<=index?'is-active':'',i>0&&i<=index?'is-connected':'',i===2&&i<=index?'is-'+(cancelled?'cancelled':rejected?'rejected':'approved'):''].filter(Boolean).join(' '),'aria-current':i===index?'step':undefined},[h('span',{className:'po-tracking-dot','aria-hidden':true},String(i+1)),h('strong',null,label)]))),
-      h('section',{className:'po-tracking-details'},[h('h3',null,'Status Details'),h('div',{className:'po-tracking-heading'},[h('strong',null,current),h('span',{className:'po-tracking-badge'},'Current Status')]),
-        h('p',{className:'po-tracking-date'},date?String(date):'Status date not recorded'),h('p',null,descriptions[current]),
-        h('h4',null,'Remarks / Comments'),h('p',{className:'po-tracking-remarks'},(cancelled?order.cancellationReason||(typeof order.supplierCallback==='string'?order.supplierCallback:order.supplierCallback?.reason)||r.adminNote:rejected?r.disapprovalReason||r.adminNote:r.adminNote||r.notes)||(rejected?'No rejection remarks recorded.':'No remarks recorded.')),
+      h('ol',{className:'po-tracking-steps'},['Submitted','In Review',cancelled?'Cancelled':rejected?'Rejected':'Approved'].map((label,i)=>{
+        const done=i<index||(i===2&&finalDone);
+        return h('li',{key:label,className:[i<=index?'is-active':'',done?'is-done':'',i===index&&!done?'is-current':'',i>0&&i<=index?'is-connected':'',i===2&&i<=index?'is-'+(cancelled?'cancelled':rejected?'rejected':'approved'):''].filter(Boolean).join(' '),'aria-current':i===index?'step':undefined},[h('span',{className:'po-tracking-dot','aria-hidden':true},done?(i===2&&(rejected||cancelled)?'\u2715':'\u2713'):String(i+1)),h('strong',null,label)]);
+      })),
+      h('div',{className:'po-tracking-note'},[
+        h('div',{className:'po-tracking-heading'},[h('strong',null,titles[current]),date?h('span',{className:'po-tracking-date'},this.purchaseDate(date)):null]),
+        h('p',{className:'po-tracking-remarks'},remarks||(rejected?'No rejection remarks recorded.':descriptions[current])),
         order!==r||['Cancelled','Draft'].includes(raw)?h('p',{className:'po-tracking-date'},'Order / delivery status: '+order.status):null])
     ]);
+  }
+  purchaseDate(value){
+    const match=/^(\d{4})-(\d{2})-(\d{2})(?:[ T](\d{2}):(\d{2}))?/.exec(String(value||''));
+    if(!match)return value?String(value):'Not recorded';
+    const day=new Date(+match[1],+match[2]-1,+match[3]).toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'});
+    return match[4]&&match[4]+match[5]!=='0000'?day+', '+match[4]+':'+match[5]:day;
+  }
+  purchaseSummary(fields){
+    const h=React.createElement;
+    return h('dl',{className:'po-summary'},fields.map(([label,value])=>h('div',{key:label},[h('dt',null,label),h('dd',null,value||'Not recorded')])));
   }
   purchaseOrderDetails(){
     const h=React.createElement,data=this.state.purchaseData,id=this.state.purchaseOrderDetail;
@@ -2345,7 +2363,7 @@ this.setState({role,authStep:"in",screen:d,authenticatedUser:user,cashShift:null
     const close=()=>this.setState({purchaseOrderDetail:null});
     return h('dialog',{className:'purchase-details-dialog po-order-dialog','aria-labelledby':'po-order-title',ref:node=>{if(node&&!node.open)node.showModal();},onCancel:e=>{e.preventDefault();close();}},[
       h('header',{className:'po-dialog-header'},[h('h2',{id:'po-order-title'},o.id),badge(o.status),h('button',{className:'kita-button','aria-label':'Close purchase order',onClick:close},'Close')]),
-      h('div',{className:'po-dialog-body'},[h('p',null,(o.supplierName||this.purchaseSupplier(o.supplierId??o.lines[0]?.supplierId))+' | PO Date: '+(request?.dateRequested||o.created||'')),
+      h('div',{className:'po-dialog-body'},[this.purchaseSummary([['Supplier',o.supplierName||this.purchaseSupplier(o.supplierId??o.lines[0]?.supplierId)],['PO Date',this.purchaseDate(request?.dateRequested||o.created)],['Requested by',request?.requestedBy]]),
         this.buildPurchaseTracking(o,request),
         table(['Item','Category','Order Qty','Received Qty','Unit','Unit Cost','Subtotal'],o.lines.map(l=>tr([td(l.name),td(l.category||'-'),td(l.orderedQty??l.confirmedQty??l.qty),td(l.deliveredQty||0),td(l.unit||this.purchaseUnit(l)),td(peso(l.unitCost||0)),td(peso(Number(l.orderedQty??l.confirmedQty??l.qty)*Number(l.unitCost||0)))],l.id))),
         request?.notes?h('p',null,request.notes):null,request?.disapprovalReason||request?.adminNote?h('p',null,request.disapprovalReason||request.adminNote):null]),

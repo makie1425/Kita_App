@@ -83,7 +83,7 @@ test('product comparison uses paired unit bars and handles empty sales',()=>{
 
 test('purchase tracking has three steps and replaces approved with rejected',()=>{
  const {app}=setup();
- for(const [record,status] of [[{status:'Pending Approval'},'Pending'],[{status:'Pending Approval',revision:1},'Review'],[{status:'Approved / Waiting for Delivery',poId:'PO1'},'Approved'],[{status:'Declined',disapprovalReason:'Budget exceeded'},'Rejected']]){
+ for(const [record,status] of [[{status:'Pending Approval'},'Submitted'],[{status:'Pending Approval',revision:1},'In Review'],[{status:'Approved / Waiting for Delivery',poId:'PO1'},'Approved'],[{status:'Declined',disapprovalReason:'Budget exceeded'},'Rejected']]){
   const tree=JSON.stringify(app.buildPurchaseTracking(record));
   assert.equal((tree.match(/"tag":"li"/g)||[]).length,3);
   assert.ok(tree.includes('"'+status+'"'));
@@ -93,7 +93,7 @@ test('purchase tracking has three steps and replaces approved with rejected',()=
 
 test('cancelled order replaces the approved endpoint even with an approved request',()=>{
  const {app}=setup();const tree=JSON.stringify(app.buildPurchaseTracking({status:'Cancelled',supplierCallback:{reason:'Supplier cancelled'}},{status:'Approved',poId:'PO1'}));
- assert.equal((tree.match(/"tag":"li"/g)||[]).length,3);assert.ok(tree.includes('"Cancel"'));assert.ok(!tree.includes('"Approved"'));assert.ok(tree.includes('Supplier cancelled'));
+ assert.equal((tree.match(/"tag":"li"/g)||[]).length,3);assert.ok(tree.includes('"Cancelled"'));assert.ok(!tree.includes('"Approved"'));assert.ok(tree.includes('Supplier cancelled'));
 });
 
 test('purchase form removes expected delivery and adds a validated packaged catalog item',()=>{
