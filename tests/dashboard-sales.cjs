@@ -33,7 +33,7 @@ for(const build of ['buildMgrDashboard','buildAdmDashboard']) {
   assert.equal(flatten(initial).filter(node=>node.props?.className==='sales-ranking').length,1);
   assert.equal(flatten(initial).filter(node=>node.props?.className==='dashboard-metrics').length,1);
   for(const removed of ['Purchase Orders Tracking','Least Sales','Peak-Hour Activity','Disapproved Requests','Purchase Request Overview']) assert(!JSON.stringify(initial).includes(removed));
-  assert(JSON.stringify(initial).includes('Near-Expired Products'));
+  assert(JSON.stringify(initial).includes('Near Expiry Products'));
   assert.equal(JSON.stringify(initial).includes('Manager approval PIN settings'),build==='buildMgrDashboard');
   const periodButton=flatten(initial).find(node=>node.type==='button'&&node.children.includes('Monthly'));
   periodButton.props.onClick();
@@ -42,7 +42,7 @@ for(const build of ['buildMgrDashboard','buildAdmDashboard']) {
   if(build==='buildMgrDashboard') {
     data.EXPIRING_BATCHES=[{id:11,productId:1,name:'Milk',batchNumber:'B11',quantityRemaining:3,expiryDate:'2026-10-24'}, {id:12,productId:1,name:'Milk',batchNumber:'B12',quantityRemaining:1,expiryDate:'2026-10-21'}];
     const expiryView=app[build]();
-    const promos=flatten(expiryView).filter(node=>node.type==='button'&&node.children.includes('Create promotion'));
+    const promos=flatten(expiryView).filter(node=>node.type==='button'&&node.children.includes('Create Promotion'));
     assert.equal(promos.length,1);
     const promo=promos[0];
     promo.props.onClick();

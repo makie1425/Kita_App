@@ -13,7 +13,7 @@ for(const type of ['sales','inventory','receipts','movements']){
   const filters=nodes(tree).filter(n=>n.props?.className?.startsWith('report-filter-button'));
   assert.equal(filters.length,type==='inventory'?3:4);
   assert(!text(tree).includes('Low stock only'),'Advanced controls should initially be hidden');
-  filters.find(n=>text(n).includes('More filters')).props.onClick();
+  filters.find(n=>text(n).includes('More Filters')).props.onClick();
   tree=app.buildAdmReports();
   assert.equal(nodes(nodes(tree).find(n=>n.props?.id==='report-filter-options')).filter(n=>n.type==='select').length,3,'Brand, supplier and product remain available under More filters');
 }
@@ -21,7 +21,7 @@ app.state.reportFilters={type:'inventory',lowStock:'1'};app.setReportFilter('typ
 assert(text(app.buildNearExpiredWidget(true)).includes('Expired - blocked from sale'));
 assert(!text(app.buildNearExpiredWidget(true)).includes('Create Promo'));
 app.state.inventoryWorkflows={today:'2026-10-12',batches:app.state.data.EXPIRING_BATCHES,events:[],counts:[]};
-nodes(app.buildInventoryWorkflows('expiry')).find(n=>n.type==='button'&&text(n)==='Pull out').props.onClick();
+nodes(app.buildInventoryWorkflows('expiry')).find(n=>n.type==='button'&&text(n)==='Pull Out').props.onClick();
 assert.equal(app.state.workflowForm.batchId,3);assert.equal(app.state.workflowForm.quantity,3);assert.equal(app.state.invTab,'writeoffs');
 let toast;app.toast=m=>toast=m;
 app.state.cart=[];app.state.productsLocal=app.state.data.PRODUCTS;
@@ -43,7 +43,7 @@ let payload;app.authPost=async(url,p)=>{payload=p;return {message:'Saved'}};app.
   await app.confirmPurchaseReceiving();assert.equal(payload.lines[0].manufacturedDate,'2026-10-01');assert.equal(payload.lines[0].qty,28);
   app.state.refundTxn={uuid:'ORIGINAL',total:10,status:'Unused',paymentMode:'Cash',lines:[{productId:1,name:'Milk',qty:1,refundedQty:0}]};
   app.chooseRefundAction('exchange');app.state.exchangeReplacement='2';app.state.exchangeTendered='10';app.state.approvalManagerId='1';app.state.approvalPin='1234';app.state.refundClass='Return';
-  tree=app.buildRefunds();assert(text(tree).includes('Cash difference:'));assert(nodes(tree).some(n=>n.props?.['aria-label']==='Cash received for price difference'));
+  tree=app.buildRefunds();assert(text(tree).includes('Cash difference:'));assert(nodes(tree).some(n=>n.props?.['aria-label']==='Cash Received for Price Difference'));
   app.submitManagerAction('exchange');assert.equal(payload.exchange_tendered,'10');assert.equal(payload.replacement_product_id,'2');
   await new Promise(resolve=>setImmediate(resolve));
   const receipt=app.buildTransactionView({uuid:'EX-1',exchangeOriginalUuid:'ORIGINAL',exchangeCredit:10,tendered:20,paid:15,change:5,paymentMode:'Cash',cart:[{name:'Replacement',qty:1,unitPrice:15}],totals:{subtotal:15,discount:0,grandTotal:15,vatExempt:15}},true);

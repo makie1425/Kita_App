@@ -65,7 +65,7 @@
     <h2>Receiving slips</h2>
     @forelse($receipts as $receipt)
         <section class="receipt"><strong class="mono">{{ $receipt->id }}</strong> · Receipt reference: {{ $receipt->deliveryReference ?? 'Not recorded' }}
-        <p>Supplier document: {{ ($receipt->supplierDocument ?? null) ?: "Not recorded" }} ? Payment due: {{ ($receipt->paymentDueDate ?? null) ?: "Not recorded" }}</p>
+        <p>Supplier document: {{ ($receipt->supplierDocument ?? null) ?: "Not recorded" }} &middot; Payment due: {{ ($receipt->paymentDueDate ?? null) ?: "Not recorded" }}</p>
         @if($receipt->deliveryBatch)
         <p><strong>Receiving Batch:</strong> {{ $receipt->deliveryBatch }}<br><strong>POs in this delivery:</strong> {{ $sharedReceipts->get($receipt->deliveryBatch, collect())->pluck('poId')->unique()->implode(', ') }}</p>
         @endif

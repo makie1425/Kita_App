@@ -10,7 +10,7 @@ app.openPurchaseReceiving(order);
 const nodes=n=>n==null||typeof n!=='object'?[]:Array.isArray(n)?n.flatMap(nodes):[n,...nodes(n.children)];
 const controls=nodes(app.buildPurchaseReceiving()).filter(n=>n.type==='input');
 const input=label=>controls.find(n=>n.props['aria-label']===label);
-for(const label of ['Retail price','Batch number','Expiry date'])assert(input(label+' for Water'),label);
+for(const label of ['Selling Price','Batch Number','Expiry date'])assert(input(label+' for Water'),label);
 assert.strictEqual(input('Cost price for Water').props.value,'10.50');
 assert.strictEqual(input('Cost price for Water').props.readOnly,true);
 assert.strictEqual(input('Cost price for Water').props.onChange,undefined);

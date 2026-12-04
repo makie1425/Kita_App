@@ -27,7 +27,7 @@ app.state.productsLocal=app.state.data.PRODUCTS;
 app.state.suppliersLocal=[{products:[{productId:1},{productId:2}]}];
 const nodes=node=>node==null||typeof node!=='object'?[]:Array.isArray(node)?node.flatMap(nodes):[node,...nodes(node.children)];
 app.state.screen='mgrInventory';app.state.invTab='categories';app.state.productsLocal=[{...product,sellableStock:10}];
-const editUnitPrice=nodes(app.buildMgrInventory()).find(n=>n.type==='button'&&text(n)==='Edit Unit Price');
+const editUnitPrice=nodes(app.buildMgrInventory()).find(n=>n.type==='button'&&text(n)==='Edit Selling Price');
 assert(editUnitPrice,'Product Item has a unit price action');editUnitPrice.props.onClick();
 assert.equal(app.state.priceEditTarget.field,'price');assert.equal(app.state.screen,'mgrInventory','Price editing stays in Inventory');
 app.state.invTab='stock';assert(!nodes(app.buildMgrInventory()).some(n=>n.type==='button'&&text(n)==='Edit Product'),'Stock Balance has no edit action');
@@ -73,7 +73,7 @@ console.log('Dependent subcategory options, resets, empty states and product fil
 app.state.reportFilters={type:'sales',category:'Beverages',brandId:'1',subcategoryId:'1',productId:'1'};
 let reportTree=app.buildAdmReports();
 assert(text(reportTree).includes('Refresh'));
-assert(text(reportTree).includes('Date range'));
+assert(text(reportTree).includes('Date Range'));
 app.setReportFilter('category','Snacks');
 assert.strictEqual(app.state.reportFilters.subcategoryId,'');
 assert.strictEqual(app.state.reportFilters.productId,'');

@@ -21,11 +21,11 @@ app.reloadCatalog=async()=>{app.state.promotionsLocal=[{id:42,name:'Saved promot
   fail=true;await app.declinePriceOverride();assert.equal(app.state.cart[0].overridden,true);
   fail=false;await app.declinePriceOverride();assert.equal(app.state.cart[0].overridden,false);assert.equal(app.state.cart[0].unitPrice,20);assert.equal(calls.at(-1).url,'/api/price-overrides/decline');
   app.state.expiryAlertDays='30';await app.saveExpiryWindow();assert.equal(calls.at(-1).payload.days,30);assert.equal(calls.at(-1).method,'PATCH');
-  const settings=app.buildExpirySettings();assert(text(settings).includes('Save alert window'));
+  const settings=app.buildExpirySettings();assert(text(settings).includes('Save Alert Window'));
   app.state.recallSearch='LOT 1';await app.loadRecallTrace();assert(traceUrl.endsWith('search=LOT%201'));assert(text(app.buildRecallTrace()).includes('No recorded sales'));
   const order={id:'PO1',receipts:[{id:'R1',discrepancy:true,discrepancyType:'Missing items',contacts:[{id:1,contactDate:'2026-10-13',channel:'Phone',person:'Supplier',notes:'Missing',outcome:'Replacement',actor:'Manager'}]}]};
   let tree=app.buildSupplierContacts([order]);assert(text(tree).includes('Replacement'));
-  nodes(tree).find(n=>n.type==='button'&&text(n)==='Record contact').props.onClick();
+  nodes(tree).find(n=>n.type==='button'&&text(n)==='Record Contact').props.onClick();
   Object.assign(app.state.supplierContactForm,{person:'Supplier',notes:'Missing units',outcome:'Replacement'});await app.saveSupplierContact();assert.equal(calls.at(-1).url,'/api/receipts/R1/supplier-contacts');assert.equal(app.state.supplierContactForm,null);
   app.state.regParentId=1;app.state.regVariantLabel='Vanilla';app.setRegField('regParentId')({target:{value:''}});assert.equal(app.state.regVariantLabel,'');
   assert(app.buildReceivingFields({productId:1,name:'Milk',unitCost:5}).some(n=>nodes(n).some(i=>i.props?.['aria-label']==='Lot number (optional) for Milk')));

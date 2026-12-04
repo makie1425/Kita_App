@@ -52,7 +52,7 @@ const button=(tree,label)=>nodes(tree).find(n=>n.type==='button'&&text(n)===labe
   button(app.purchaseOrderDetails(),'Close').props.onClick();
   nodes(tree).find(n=>n.props?.['aria-label']==='Search purchase records').props.onChange({target:{value:'no match'}});
   assert(!text(app.buildPurchaseOrderWorkspace()).includes(pending.id));
-  button(app.buildPurchaseOrderWorkspace(),'Clear filters').props.onClick();
+  button(app.buildPurchaseOrderWorkspace(),'Clear Filters').props.onClick();
   assert(text(app.buildPurchaseOrderWorkspace()).includes(pending.id));
   app.state.purchaseStatusFilter='Declined';assert(!text(app.buildPurchaseOrderWorkspace()).includes(pending.id),'Status filter affects the PO list');
   console.log('PO table, role-aware actions, edit/approve/decline, package choices and payload, numbering display, deduplication and status filters passed.');

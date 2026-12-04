@@ -101,7 +101,7 @@ test('purchase form removes expected delivery and adds a validated packaged cata
  app.state.screen='mgrRequest';app.state.newReqCart=[];
  app.state.data={PRODUCTS:[{id:1,name:'Rice',category:'Grocery',stockUnit:'Piece',unitPrice:10,supplierId:7,status:'Active'}],SUPPLIERS:[{id:7,name:'Supply Co',status:'Active'}]};
  const initial=JSON.stringify(app.buildPurchaseRequests());
- assert.ok(!initial.includes('Expected delivery'));assert.ok(initial.includes('Subtotal (PHP)'));assert.ok(initial.includes('Add First Item'));
+ assert.ok(!initial.includes('Expected delivery'));assert.ok(initial.includes('Subtotal (₱)'));assert.ok(initial.includes('Add First Item'));
  const nodes=(v)=>!v||typeof v!=='object'?[]:Array.isArray(v)?v.flatMap(nodes):[v,...nodes(v.children)];
  app.state.purchaseItemDraft={supplierId:'7',category:'Grocery',subcategoryId:'none',productId:'1',qty:2,orderUnit:'Box',unitCost:10};
  let modal=app.buildItemPickerModal();assert.equal(modal.tag,'dialog');
@@ -142,15 +142,15 @@ test('cashier accounts hide role selector and suppliers use labeled boxed naviga
  app.state.supplierDetailId=1;app.buildSupplierPerformance=()=>null;
  tree=JSON.stringify(app.buildAdmSuppliers());assert.ok(!tree.includes('Back to Suppliers'));
  app.state.supplierAccountsData={receipts:[],settlements:[]};app.state.settlementForm=null;
- tree=JSON.stringify(app.buildSupplierAccounts());assert.ok(!tree.includes('Unpaid Balance'));assert.ok(tree.includes('Supplier Balance'));assert.ok(tree.includes('Historical payment and credit entries'));
+ tree=JSON.stringify(app.buildSupplierAccounts());assert.ok(!tree.includes('Unpaid Balance'));assert.ok(tree.includes('Supplier Balance'));assert.ok(tree.includes('Historical Payment and Credit Entries'));
 });
 
 test('General report renders separate original-column tables including empty sections',()=>{
  const {app}=setup();const calls=[];
  app.recordTable=(key,headers,rows,options)=>{calls.push({key,headers,rows,options});return null;};
- const sections=[{type:'sales',title:'Sales Transaction Detail',columns:{'Transaction No.':'reference','Line total (PHP)':'amount'},rows:[{reference:'TXN-1',amount:1234.5}],moneyKeys:['amount'],numericKeys:['amount'],summary:{}},{type:'inventory',title:'Current Inventory',columns:{Product:'product'},rows:[],summary:{}}];
+ const sections=[{type:'sales',title:'Sales Transaction Detail',columns:{'Transaction No.':'reference','Line total (₱)':'amount'},rows:[{reference:'TXN-1',amount:1234.5}],moneyKeys:['amount'],numericKeys:['amount'],summary:{}},{type:'inventory',title:'Current Inventory',columns:{Product:'product'},rows:[],summary:{}}];
  const result=app.generalReportSections(sections);
- assert.equal(result.length,2);assert.deepEqual(Array.from(calls[0].headers),['Transaction No.','Line total (PHP)']);
+ assert.equal(result.length,2);assert.deepEqual(Array.from(calls[0].headers),['Transaction No.','Line total (₱)']);
  assert.equal(calls[0].key,'general-sales');assert.equal(calls[1].key,'general-inventory');assert.equal(calls[1].options.emptyMessage,'No records for the selected filters.');
  assert.ok(JSON.stringify(calls[0].rows).includes('1,234.50'));
 });
