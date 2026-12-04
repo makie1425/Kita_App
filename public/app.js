@@ -1875,8 +1875,9 @@ this.setState({role,authStep:"in",screen:d,authenticatedUser:user,cashShift:null
     },[h('header',{className:'po-dialog-header'},[h('h2',{id:'purchase-details-title'},r.id),badge(r.status),h('button',{type:'button',className:'kita-button','aria-label':'Close purchase request',autoFocus:true,onClick:close},'Close')]),
       h('div',{className:'po-dialog-body'},[this.purchaseSummary([['Supplier',r.supplierName||this.purchaseSupplier(r.lines[0]?.supplierId)],['PO Date',this.purchaseDate(r.requested_at||r.dateRequested)],['Requested by',r.requestedBy]]),
         this.buildPurchaseTracking(r),
+        r.poId?this.purchaseSummary([['Received batches',this.purchaseBatchSummary(r.poId)],['Reviewed by',r.approvedBy]]):null,
         h('div',{className:'purchase-details-table'},table(['Item','Category','Reviewed quantity',unitHeading],r.lines.map(l=>tr([td(l.name),td(l.category),td(l.confirmedQty??l.qty),td(this.requestUnitSummary(l,mixed))],l.id))))]),
-      h('footer',{className:'dialog-actions'},[...this.purchaseReviewActions(r),r.poId?this.purchaseReportLink(r.poId):null])]);
+      h('footer',{className:'dialog-actions'},[...this.purchaseReviewActions(r),r.poId?h('a',{className:'kita-button',href:'/purchase-orders/'+encodeURIComponent(r.poId)+'/order',target:'_blank',rel:'noopener'},'Print Supplier PO'):null,r.poId?this.purchaseReportLink(r.poId):null])]);
   }
   requestUnitLabel=line=>{const unit=line.orderUnit||this.purchaseUnit(line);return ['piece','pieces'].includes(unit.toLowerCase())?'Pieces':unit;};
   requestUnitSummary=(line,mixed=false)=>{
@@ -2419,7 +2420,10 @@ this.setState({role,authStep:"in",screen:d,authenticatedUser:user,cashShift:null
   buildPurchaseStatusList(declined=false){
     const h=React.createElement,state=this.purchasingState();if(state)return state;
     const records=this.filterPurchases(this.state.purchaseData.requests).filter(r=>declined?['Declined','Disapproved'].includes(r.status):!!r.poId);
-    return h('div',null,[moduleTitle(declined?'Rejected Purchase Requests':'Approved Purchase Requests'),this.purchaseFilters(),this.recordTable('purchase-status',['PO Number','Supplier','Received batches','Status','Reviewed By / Remarks','Actions'],records.map(r=>tr([td(r.poId||r.id),td(r.supplierName||this.purchaseSupplier(r.lines[0]?.supplierId)),td(this.purchaseBatchSummary(r.poId||r.id)),td(badge(r.status)),td(r.disapprovalReason||r.adminNote||r.approvedBy),td([btn('View',()=>this.setState({purchaseRequestDetail:r.id}),'primary'),r.poId?this.purchaseReportLink(r.poId):null])],r.id))),this.purchaseRequestDetails()]);
+    return h('div',null,[moduleTitle(declined?'Rejected Purchase Requests':'Approved Purchase Requests'),this.purchaseFilters(),this.recordTable('purchase-status',['PO Number','Supplier','PO Date','Received batches','Status',declined?'Rejection Reason':'Reviewed By','Actions'],records.map(r=>{
+      const batches=String(this.purchaseBatchSummary(r.poId||r.id)).split(', ');
+      return tr([td(r.poId||r.id),td(r.supplierName||this.purchaseSupplier(r.lines[0]?.supplierId)),td(this.purchaseDate(r.requested_at||r.dateRequested)),td(batches.length>1?batches[0]+' +'+(batches.length-1)+' more':batches[0]),td(badge(r.status)),td(declined?r.disapprovalReason||r.adminNote||'Not recorded':r.approvedBy||'Not recorded'),td(this.purchaseRequestActions(r))],r.id);
+    })),this.purchaseRequestDetails()]);
   }
 
   buildMgrRequest(){ return this.buildPurchaseRequests(); }

@@ -2168,3 +2168,6 @@ dl.receiving-transaction-details dd{margin:5px 0 0;color:#142b50;overflow-wrap:a
 .comparison-chart-body { min-width: 400px; }
 .sidebar-nav .nav-group { margin-bottom: 12px; }
 .sidebar-nav .nav-item { min-height: 40px; padding-top: 8px; padding-bottom: 8px; margin-bottom: 2px; }
+
+button[data-action-tone="outline"] { border: 1px solid #8fa8f0 !important; }
+.purchase-filters > button, .po-filter-actions > button { font-size: 12px !important; }
