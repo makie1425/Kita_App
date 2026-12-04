@@ -122,6 +122,25 @@ function receivedReplacement(data,orderId,receipt){
   const stock=((data&&data.stockReceipts)||[]).find(s=>(s.receipts||[]).some(x=>String(x.receiptId)===String(receipt.id)));
   return ((stock&&stock.summary)||[]).some(e=>e.type==='damaged'&&String(e.poId)===String(orderId)&&Number(e.accepted)>0);
 }
+function clearFieldError(el){
+  if(!el?.removeAttribute||!el.hasAttribute('data-invalid-field'))return;
+  el.removeAttribute('aria-invalid');el.removeAttribute('data-invalid-field');
+  (el.closest('.field-group,label')||el.parentElement)?.removeAttribute('data-error');
+}
+// checks: [[field name, message or falsy]]. Marks every failing field and focuses the first one.
+function markFields(checks){
+  if(typeof document==='undefined')return;
+  let first=null;
+  checks.forEach(([name,message])=>{
+    const el=document.querySelector('[data-field="'+name+'"]');if(!el)return;
+    clearFieldError(el);if(!message)return;
+    el.setAttribute('aria-invalid','true');el.setAttribute('data-invalid-field','');
+    (el.closest('.field-group,label')||el.parentElement).setAttribute('data-error',message);
+    first=first||el;
+  });
+  first?.focus();
+}
+if(typeof document!=='undefined')['input','change'].forEach(type=>document.addEventListener?.(type,e=>clearFieldError(e.target),true));
 function supplierLotLabel(value){return /^LOT-[0-9A-F]{28}$/i.test(String(value||''))?'Assigned automatically':(value||'Not recorded');}
 function transactionStatus(t){return (t.status==='Closed'&&t.closedAs)||t.status;}
 function countLabel(n,word){return n+' '+word+(Number(n)===1?'':'s');}
@@ -1074,6 +1093,7 @@ this.setState({role,authStep:"in",screen:d,authenticatedUser:user,cashShift:null
   setNewAdjField=field=>e=>this.setState(s=>({newAdjForm:{...s.newAdjForm,[field]:e.target.value}}));
   submitAdjustment=()=>{
     const f=this.state.newAdjForm,q=Number(f.qtyChange);
+    markFields([['adjProduct',f.productId?'':'Select a product.'],['adjQty',Number.isInteger(q)&&q>0?'':'Enter a whole quantity above zero.'],['adjComment',f.comment.trim()?'':'Comment is required.']]);
     if(!f.productId||!Number.isInteger(q)||q<=0||!f.comment.trim()||!f.reason.trim()){this.toast("Select an item, positive whole quantity, reason, and comment.","error");return;}
     this.authPost("/api/inventory/adjustments",{productId:Number(f.productId),qtyChange:-q,reason:f.reason,comment:f.comment})
       .then(res=>{this.setState({newAdjForm:{productId:"",qtyChange:"",reason:"Shrinkage",comment:""}});this.toast(res.message);return this.reloadCatalog();}).catch(error=>this.toast(error.message,"error"));
@@ -1270,6 +1290,11 @@ this.setState({role,authStep:"in",screen:d,authenticatedUser:user,cashShift:null
     if(this.registrationBusy)return;
     const requiredFields={regProductName:'Product Name',regCategory:'Category',regBrandId:'Brand',regSize:'Size',regSizeUnit:'Size Unit',regStockUnit:'Stock Unit',regUnitPrice:'Unit Cost',regRetailPrice:'Selling Price',...(this.state.regParentId?{regVariantLabel:'Variant label'}:{}),...(this.state.regEditing?{regEditReason:'Reason for changes'}:{})};
     const missing=Object.entries(requiredFields).filter(([key])=>this.state[key]==null||String(this.state[key]).trim()==='').map(([,label])=>label);
+    const value=key=>String(this.state[key]??'').trim(),size_=value('regSize');
+    markFields(Object.entries(requiredFields).map(([key,label])=>[key,!value(key)?label+' is required.'
+      :key==='regRetailPrice'&&(!this.validAmount(value(key))||Number(value(key))<=0)?'Enter a price greater than zero, up to two decimals.'
+      :key==='regUnitPrice'&&!this.validAmount(value(key))?'Enter a valid amount, up to two decimals.'
+      :key==='regSize'&&(!/^\d+(?:\.\d{1,3})?$/.test(size_)||Number(size_)<=0)?'Enter a size greater than zero.':'']));
     if(missing.length){this.toast('Complete all required fields: '+missing.join(', ')+'.','error');return;}
 
     const {data,productsLocal,regProductName,regCategory,regSupplier,regScannedBarcode,regQuantity,regCostPrice,regUnitPrice,regRetailPrice,regBatch,regLot,regExpiry,regStockUnit,regStatus,regVatClass}=this.state;
@@ -1304,6 +1329,7 @@ this.setState({role,authStep:"in",screen:d,authenticatedUser:user,cashShift:null
     this.authPost("/api/products"+(this.state.regEditing?"/"+this.state.regEditing:""),{parentId:this.state.regParentId?Number(this.state.regParentId):null,variantLabel:this.state.regVariantLabel||'',reason:this.state.regEditReason||null,manufacturer:this.state.regManufacturer||null,description:this.state.regDescription||null,unitPrice:Number(unitPrice),brandId:this.state.regBrandId||null,subcategoryId:this.state.regSubcategoryId||null,size:this.state.regSize||null,sizeUnit:this.state.regSizeUnit||null,name,category:regCategory,vatClass:"VAT-Exempt",price,cost,stock:qty,purchaseUnit,stockUnit:regStockUnit,conversionFactor},this.state.regEditing?"PATCH":"POST").then(response=>{
       const savedProduct={...product,...response.product};
       this.setState({productsLocal:[...catalog.filter(p=>p.id!==savedProduct.id),savedProduct],regSaved:true,regSavedEdit:editing,regSku:String(response.product.id),regBarcode:barcode,regRegisteredQty:qty});
+      if(editing&&this.state.regEditDialog)this.setState({...this.blankRegistration(),regEditDialog:false});
       this.reloadCatalog().then(()=>this.toast(editing?`"${name}" updated.`:`"${name}" registered and saved to the product catalog.`)).catch(()=>this.toast(`"${name}" saved, but the catalog could not refresh. Reload the page.` ,"warn"));
     }).catch(error=>this.setState({registrationError:(editing?"Product could not be updated: ":"Product could not be registered: ")+error.message})).finally(()=>{this.registrationBusy=false;this.setState({registrationSaving:false});});
   };
@@ -2557,8 +2583,8 @@ this.setState({role,authStep:"in",screen:d,authenticatedUser:user,cashShift:null
   buildInventoryWorkflows(tab){
     const h=React.createElement,s=this.state,d=s.inventoryWorkflows,f=s.workflowForm||{};
     const set=(key,value)=>this.setState({workflowForm:{...f,[key]:value},workflowKey:null});
-    const field=(key,label,type='text')=>h('label',{className:'field-group'},[label,h('input',{type,value:f[key]||'',min:1,onChange:e=>set(key,e.target.value)})]);
-    const select=(key,label,options)=>h('label',{className:'field-group'},[label,h('select',{value:f[key]||'',onChange:e=>set(key,e.target.value)},[h('option',{value:''},'Select'),...options.map(([value,text])=>h('option',{value,key:value},text))])]);
+    const field=(key,label,type='text')=>h('label',{className:'field-group'},[label,h('input',{type,'data-field':'wf-'+key,value:f[key]||'',min:1,onChange:e=>set(key,e.target.value)})]);
+    const select=(key,label,options)=>h('label',{className:'field-group'},[label,h('select',{'data-field':'wf-'+key,value:f[key]||'',onChange:e=>set(key,e.target.value)},[h('option',{value:''},'Select'),...options.map(([value,text])=>h('option',{value,key:value},text))])]);
     const action=(label,fn)=>h('button',{className:'kita-button',disabled:!!s.workflowSaving,onClick:fn},label);
     const common=[h('div',{className:'page-toolbar'},[btn('Refresh Records',this.loadInventoryWorkflows)]),s.workflowError?h('p',{role:'alert'},s.workflowError):null];
     if(s.workflowLoading&&!d)return h('div',null,[...common,loadingStatus('Loading inventory records...')]);
@@ -2570,17 +2596,17 @@ this.setState({role,authStep:"in",screen:d,authenticatedUser:user,cashShift:null
     if(tab==='reconciliation'){
       return h('div',null,[...common,null,
         h('div',{className:'purchase-filters'},[select('mode','Count Type',[['Cycle','Cycle'],['Blind','Blind (expected counts hidden)'],['Full','Full inventory']]),select('category','Category (blank = all)',(s.data.CATEGORIES||[]).map(c=>[c.name,c.name])),action('Start count',()=>this.saveInventoryWorkflow('counts',{mode:f.mode||'Cycle',category:f.category||null}))]),
-        ...d.counts.map(c=>card([h('h3',null,'Count #'+c.id+' / '+c.mode+' / '+statusLabel(c.status)),h('p',null,c.created_at+' | '+c.actor),this.recordTable('count-'+c.id,['Product',...(c.mode==='Blind'&&c.status==='Open'?[]:['Expected']),'Physical count',...(c.status==='Completed'?['Variance']:[])],c.lines.map(l=>tr([td(this.countedProductLabel(l)),...(c.mode==='Blind'&&c.status==='Open'?[]:[td(l.expected)]),td(c.status==='Open'?h('input',{'aria-label':'Count '+l.name,type:'number',min:0,step:1,value:s.countValues?.[l.id]??'',onChange:e=>this.setState({countValues:{...this.state.countValues,[l.id]:e.target.value}})}):l.counted??'-'),...(c.status==='Completed'?[td(l.counted-l.expected)]:[])],l.id))),c.status==='Open'?h('div',null,[h('label',null,['Reason / Investigation Notes',h('textarea',{value:s.countReason||'',onChange:e=>this.setState({countReason:e.target.value})})]),action('Complete and reconcile',async()=>{if(c.lines.some(l=>String(s.countValues?.[l.id]??'').trim()==='')){this.setState({workflowError:'Count every item, including zero quantities.'});return;}if(await this.requestConfirmation('Apply this physical count to inventory?'))this.saveInventoryWorkflow('counts/'+c.id,{action:'Complete',reason:s.countReason||'',lines:c.lines.map(l=>({productId:l.productId,counted:Number(s.countValues[l.id])}))});}),action('Cancel count',()=>this.saveInventoryWorkflow('counts/'+c.id,{action:'Cancel',reason:s.countReason||'Count cancelled'}))]):h('p',null,c.reason)]))]);
+        ...d.counts.map(c=>card([h('h3',null,'Count #'+c.id+' / '+c.mode+' / '+statusLabel(c.status)),h('p',null,c.created_at+' | '+c.actor),this.recordTable('count-'+c.id,['Product',...(c.mode==='Blind'&&c.status==='Open'?[]:['Expected']),'Physical count',...(c.status==='Completed'?['Variance']:[])],c.lines.map(l=>tr([td(this.countedProductLabel(l)),...(c.mode==='Blind'&&c.status==='Open'?[]:[td(l.expected)]),td(c.status==='Open'?h('input',{'aria-label':'Count '+l.name,'data-field':'count-'+c.id+'-'+l.id,type:'number',min:0,step:1,value:s.countValues?.[l.id]??'',onChange:e=>this.setState({countValues:{...this.state.countValues,[l.id]:e.target.value}})}):l.counted??'-'),...(c.status==='Completed'?[td(l.counted-l.expected)]:[])],l.id))),c.status==='Open'?h('div',null,[h('label',null,['Reason / Investigation Notes',h('textarea',{value:s.countReason||'',onChange:e=>this.setState({countReason:e.target.value})})]),action('Complete and reconcile',async()=>{markFields(c.lines.map(l=>['count-'+c.id+'-'+l.id,String(s.countValues?.[l.id]??'').trim()===''?'Required':'']));if(c.lines.some(l=>String(s.countValues?.[l.id]??'').trim()==='')){this.setState({workflowError:'Count every item, including zero quantities.'});return;}if(await this.requestConfirmation('Apply this physical count to inventory?'))this.saveInventoryWorkflow('counts/'+c.id,{action:'Complete',reason:s.countReason||'',lines:c.lines.map(l=>({productId:l.productId,counted:Number(s.countValues[l.id])}))});}),action('Cancel count',()=>this.saveInventoryWorkflow('counts/'+c.id,{action:'Cancel',reason:s.countReason||'Count cancelled'}))]):h('p',null,c.reason)]))]);
     }
     const recall=tab==='recall';
     const groups=this.inventoryBatchGroups(d.batches);
     const batchSearch=(s.recallSearch||'').trim().toLowerCase();
     const visibleRecallBatches=recall?d.batches.filter(b=>!batchSearch||[b.batchNumber,b.lotNumber,b.name,String(b.id)].some(value=>String(value||'').toLowerCase().includes(batchSearch))):[];
-    return h('div',null,[...common,recall?this.buildRecallTrace():null,recall?h('label',{className:'field-group'},['Recall Reason *',h('input',{'aria-label':'Recall reason',maxLength:2000,value:s.recallReason||'',placeholder:'Required before recalling or releasing a batch',onChange:e=>this.setState({recallReason:e.target.value})})]):null,recall?this.recordTable('recall-history',['Reference','Date','Product','Batch','Action','Reason','Recorded by'],d.events.filter(e=>['Recall','Release recall'].includes(e.type)).map(e=>tr([td('INV-'+e.id),td(e.created_at),td(e.name),td(e.batchNumber||'Batch #'+e.batchId),td(e.type),td(e.reason),td(e.actor)],e.id))):null,
-      recall?null:h('div',{className:'purchase-filters'},[select('type','Action',[['Write-off','Write-off'],['Disposal','Disposal'],['Supplier return','Return to original supplier'],['Transfer','Transfer out']]),h('label',{className:'field-group'},['Batch',h('select',{value:f.batchId||'',onChange:e=>set('batchId',e.target.value)},[h('option',{value:''},'Select a product entry'),...groups.map(({batch,items})=>h('optgroup',{key:batch,label:batch},items.map(b=>h('option',{key:b.id,value:b.id},b.name+' / '+(b.batchNumber||'Batch #'+b.id)+' / Expiry '+(b.expiryDate||'none')+' / on hand '+(b.stockOnHand??b.quantityRemaining)+' / '+(b.eligibility||'Eligible')))))])]),field('quantity','Quantity','number'),field('destination','Destination (required for Transfer)'),field('reason','Reason'),action('Record stock action',async()=>{if(!await this.requestConfirmation('Record this physical stock removal?'))return;const key=this.state.workflowKey||crypto.randomUUID();this.setState({workflowKey:key});this.saveInventoryWorkflow('events',{requestKey:key,type:f.type,batchId:Number(f.batchId),quantity:Number(f.quantity),reason:f.reason||'',destination:f.destination||null});})]),
+    return h('div',null,[...common,recall?this.buildRecallTrace():null,recall?h('label',{className:'field-group'},['Recall Reason *',h('input',{'aria-label':'Recall reason','data-field':'recallReason',maxLength:2000,value:s.recallReason||'',placeholder:'Required before recalling or releasing a batch',onChange:e=>this.setState({recallReason:e.target.value})})]):null,recall?this.recordTable('recall-history',['Reference','Date','Product','Batch','Action','Reason','Recorded by'],d.events.filter(e=>['Recall','Release recall'].includes(e.type)).map(e=>tr([td('INV-'+e.id),td(e.created_at),td(e.name),td(e.batchNumber||'Batch #'+e.batchId),td(e.type),td(e.reason),td(e.actor)],e.id))):null,
+      recall?null:h('div',{className:'purchase-filters'},[select('type','Action *',[['Write-off','Write-off'],['Disposal','Disposal'],['Supplier return','Return to original supplier'],['Transfer','Transfer out']]),h('label',{className:'field-group'},['Batch *',h('select',{'data-field':'wf-batchId',value:f.batchId||'',onChange:e=>set('batchId',e.target.value)},[h('option',{value:''},'Select a product entry'),...groups.map(({batch,items})=>h('optgroup',{key:batch,label:batch},items.map(b=>h('option',{key:b.id,value:b.id},b.name+' / '+(b.batchNumber||'Batch #'+b.id)+' / Expiry '+(b.expiryDate||'none')+' / on hand '+(b.stockOnHand??b.quantityRemaining)+' / '+(b.eligibility||'Eligible')))))])]),field('quantity','Quantity *','number'),field('destination',f.type==='Transfer'?'Destination *':'Destination (required for Transfer)'),field('reason','Reason *'),action('Record stock action',async()=>{const q=Number(f.quantity),checks=[['wf-type',f.type?'':'Select an action.'],['wf-batchId',f.batchId?'':'Select a batch.'],['wf-quantity',Number.isInteger(q)&&q>0?'':'Enter a whole quantity above zero.'],['wf-destination',f.type==='Transfer'&&!String(f.destination||'').trim()?'Destination is required for Transfer.':''],['wf-reason',String(f.reason||'').trim()?'':'Reason is required.']];markFields(checks);if(checks.some(c=>c[1])){this.toast('Complete the highlighted fields.','error');return;}if(!await this.requestConfirmation('Record this physical stock removal?'))return;const key=this.state.workflowKey||crypto.randomUUID();this.setState({workflowKey:key});this.saveInventoryWorkflow('events',{requestKey:key,type:f.type,batchId:Number(f.batchId),quantity:Number(f.quantity),reason:f.reason||'',destination:f.destination||null});})]),
       recall?this.groupedBatchTables('recall-stock',visibleRecallBatches,['Product','Supplier reference','On hand','Unit','Expiry','Status','Action'],b=>tr([
         td(b.name),td(supplierLotLabel(b.lotNumber)),td(b.stockOnHand??b.quantityRemaining),td(b.stockUnit),td(b.expiryDate||'No expiration'),td(b.recalled?'Recalled':b.eligibility||'Available'),
-        td(btn(b.recalled?'Release recall':'Recall batch',async()=>{const reason=String(this.state.recallReason||'').trim();if(!reason){this.toast('Enter the recall reason first.','error');return;}if(!await this.requestConfirmation((b.recalled?'Release recall for ':'Recall ')+(b.batchNumber||b.id)+'? Physical stock is unchanged.'))return;await this.saveInventoryWorkflow('events',{requestKey:crypto.randomUUID(),type:b.recalled?'Release recall':'Recall',batchId:Number(b.id),quantity:Number(b.quantityRemaining||0),reason,destination:null});this.setState({recallReason:''});},b.recalled?'primary':'danger'))
+        td(btn(b.recalled?'Release recall':'Recall batch',async()=>{const reason=String(this.state.recallReason||'').trim();if(!reason){this.toast('Enter the recall reason first.','error');this.setState({viewingBatch:null},()=>markFields([['recallReason','Recall reason is required.']]));return;}if(!await this.requestConfirmation((b.recalled?'Release recall for ':'Recall ')+(b.batchNumber||b.id)+'? Physical stock is unchanged.'))return;await this.saveInventoryWorkflow('events',{requestKey:crypto.randomUUID(),type:b.recalled?'Release recall':'Recall',batchId:Number(b.id),quantity:Number(b.quantityRemaining||0),reason,destination:null});this.setState({recallReason:''});},b.recalled?'primary':'danger'))
       ],b.id)):null,
       recall?null:this.recordTable('inventory-events-'+tab,['Reference','Date','Product','Batch','Type','Quantity Affected','Destination','Reason','Recorded by'],d.events.filter(e=>!['Recall','Release recall'].includes(e.type)).map(e=>tr([td('INV-'+e.id),td(e.created_at),td(e.name),td(e.batchNumber||'Batch #'+e.batchId),td(e.type),td(e.quantity),td(e.destination||'-'),td(e.reason),td(e.actor)],e.id)))]);
   }
@@ -2618,6 +2644,7 @@ this.setState({role,authStep:"in",screen:d,authenticatedUser:user,cashShift:null
         td(h('div',{className:'inventory-row-actions'},[btn('View',()=>this.setState({viewStockProductId:p.id}))]))
       ],p.id)),{columnPicker:true,defaultHidden:['Category','Brand','Barcode','Supplier','Expired Qty','Recalled Qty','Unavailable Qty','Availability Remarks','Unit Cost','Selling Price'],toolbarActions:btn('Export / Print',()=>this.openInventoryView('products'))}),
       this.buildStockProductDialog(list.find(p=>p.id===s.viewStockProductId)),
+      this.buildEditProductDialog(),
       h('p',{className:'inventory-help'},s.stockCheckedAt?'Balances checked '+new Date(s.stockCheckedAt).toLocaleString()+'.':'Refresh to load current stock.')
     ]);
   }
@@ -2635,12 +2662,12 @@ this.setState({role,authStep:"in",screen:d,authenticatedUser:user,cashShift:null
           React.createElement("div",{key:"step2",style:{opacity:1,pointerEvents:"auto"}},[
             React.createElement("div",{key:"l",style:{fontSize:12,fontWeight:700,color:COLORS.textSoft,marginBottom:8}},"— Adjustment Details"),
             React.createElement("div",{key:"grid",style:{display:"grid",gridTemplateColumns:"repeat(3,minmax(0,1fr))",gap:10,marginBottom:10}},[
-              React.createElement("select",{key:"p",value:newAdjForm.productId,onChange:this.setNewAdjField("productId"),style:{padding:8,border:"1px solid "+COLORS.border,borderRadius:7}},[React.createElement("option",{key:"-",value:""},"Product…"),...data.PRODUCTS.map(p=>React.createElement("option",{key:p.id,value:p.id},this.productLabel(p)))]),
+              React.createElement("select",{key:"p","data-field":"adjProduct","aria-label":"Product *",value:newAdjForm.productId,onChange:this.setNewAdjField("productId"),style:{padding:8,border:"1px solid "+COLORS.border,borderRadius:7}},[React.createElement("option",{key:"-",value:""},"Product…"),...data.PRODUCTS.map(p=>React.createElement("option",{key:p.id,value:p.id},this.productLabel(p)))]),
               React.createElement("select",{key:"direction",value:this.state.adjustmentType||"decrease",onChange:e=>this.setState({adjustmentType:e.target.value}),"aria-label":"Adjustment type",style:{padding:8,border:"1px solid "+COLORS.border,borderRadius:7}},[React.createElement("option",{key:"decrease",value:"decrease"},"Stock decrease")]),
-              React.createElement("input",{key:"q",value:newAdjForm.qtyChange,onChange:this.setNewAdjField("qtyChange"),type:"number",min:1,step:1,placeholder:"Adjustment quantity",style:{padding:8,border:"1px solid "+COLORS.border,borderRadius:7}}),
+              React.createElement("input",{key:"q","data-field":"adjQty",value:newAdjForm.qtyChange,onChange:this.setNewAdjField("qtyChange"),type:"number",min:1,step:1,placeholder:"Adjustment quantity *",style:{padding:8,border:"1px solid "+COLORS.border,borderRadius:7}}),
               React.createElement("select",{key:"r",value:newAdjForm.reason,onChange:this.setNewAdjField("reason"),style:{padding:8,border:"1px solid "+COLORS.border,borderRadius:7}},["Shrinkage","Damaged","Lost","Expired","Count correction"].map(o=>React.createElement("option",{key:o},o))),
             ]),
-            React.createElement("textarea",{key:"c",value:newAdjForm.comment,onChange:this.setNewAdjField("comment"),placeholder:"Comment *",style:{width:"100%",padding:8,border:"1px solid "+COLORS.border,borderRadius:7,minHeight:50,marginBottom:10}}),
+            React.createElement("textarea",{key:"c","data-field":"adjComment",value:newAdjForm.comment,onChange:this.setNewAdjField("comment"),placeholder:"Comment *",style:{width:"100%",padding:8,border:"1px solid "+COLORS.border,borderRadius:7,minHeight:50,marginBottom:10}}),
             btn("Submit Adjustment",this.submitAdjustment,"primary"),
           ]),
         ],{marginBottom:16}),
@@ -2693,9 +2720,9 @@ this.setState({role,authStep:"in",screen:d,authenticatedUser:user,cashShift:null
   buildMinimumStockDialog(){
     const h=React.createElement,s=this.state,p=s.minimumStockProduct;if(!p)return null;
     const close=()=>{if(!this.minimumStockBusy)this.setState({minimumStockProduct:null,minimumStockError:''});};
-    const save=async()=>{if(this.minimumStockBusy)return;const value=String(this.state.minimumStockValue??'');if(!/^\d+$/.test(value)||Number(value)>2147483647){this.setState({minimumStockError:'Enter a whole number of zero or more.'});return;}this.minimumStockBusy=true;this.setState({minimumStockSaving:true});try{await this.authPost('/api/products/'+p.id+'/inventory-settings',{minStock:Number(value)},'PATCH');this.setState({minimumStockProduct:null});await this.reloadCatalog();this.toast('Minimum stock saved.');}catch(e){this.setState({minimumStockError:e.message});}finally{this.minimumStockBusy=false;this.setState({minimumStockSaving:false});}};
+    const save=async()=>{if(this.minimumStockBusy)return;const value=String(this.state.minimumStockValue??'');const invalid=!/^\d+$/.test(value)||Number(value)>2147483647;markFields([['minimumStock',invalid?'Enter a whole number of zero or more.':'']]);if(invalid){this.setState({minimumStockError:'Enter a whole number of zero or more.'});return;}this.minimumStockBusy=true;this.setState({minimumStockSaving:true});try{await this.authPost('/api/products/'+p.id+'/inventory-settings',{minStock:Number(value)},'PATCH');this.setState({minimumStockProduct:null});await this.reloadCatalog();this.toast('Minimum stock saved.');}catch(e){this.setState({minimumStockError:e.message});}finally{this.minimumStockBusy=false;this.setState({minimumStockSaving:false});}};
     return h('dialog',{className:'purchase-details-dialog','aria-label':'Minimum Stock',ref:n=>{if(n&&!n.open)n.showModal();},onCancel:e=>{e.preventDefault();close();}},[
-      h('h2',null,'Minimum Stock — '+p.name),h('label',null,['Minimum Stock ('+(p.stockUnit||p.unit||'units')+')',h('input',{autoFocus:true,type:'number',min:0,step:1,value:s.minimumStockValue,onChange:e=>this.setState({minimumStockValue:e.target.value})})]),
+      h('h2',null,'Minimum Stock — '+p.name),h('label',null,['Minimum Stock ('+(p.stockUnit||p.unit||'units')+')',h('input',{autoFocus:true,'data-field':'minimumStock',type:'number',min:0,step:1,value:s.minimumStockValue,onChange:e=>this.setState({minimumStockValue:e.target.value})})]),
       h('p',null,'Set 0 if no minimum-stock threshold is needed.'),s.minimumStockError?h('p',{role:'alert'},s.minimumStockError):null,
       h('div',{className:'dialog-actions'},[h('button',{type:'button',disabled:!!s.minimumStockSaving,onClick:close},'Cancel'),h('button',{type:'button',className:'primary-button',disabled:!!s.minimumStockSaving,onClick:save},s.minimumStockSaving?'Saving...':'Save Changes')])
     ]);
@@ -2953,12 +2980,19 @@ this.setState({role,authStep:"in",screen:d,authenticatedUser:user,cashShift:null
   buildSubcategorySelect(category,value,onChange,{registration=false,includeInactive=false}={}){
     const h=React.createElement,options=this.subcategoriesFor(category,includeInactive);
     const placeholder=!category?'Select category first':!options.length?'No subcategories':registration?'No subcategory (optional)':'All subcategories';
-    return h(registration?'div':'label',{key:'subcategory',className:'field-group'},[registration?h('label',{htmlFor:'registration-subcategory'},'Subcategory (Optional)'):'Subcategory',h('select',{id:registration?'registration-subcategory':undefined,'aria-label':'Subcategory',value:value||'',onChange,disabled:!category||!options.length,required:false},[
+    return h(registration?'div':'label',{key:'subcategory',className:'field-group'},[registration?h('label',{htmlFor:'registration-subcategory'},'Subcategory (Optional)'):'Subcategory',h('select',{id:registration?'registration-subcategory':undefined,'data-field':registration?'regSubcategoryId':undefined,'aria-label':'Subcategory',value:value||'',onChange,disabled:!category||!options.length,required:false},[
       h('option',{key:'empty',value:''},placeholder),...options.map(c=>h('option',{key:c.id,value:c.id},c.name))
     ])]);
   }
   productLabel=p=>[p.name,p.variantLabel,(this.state.data?.BRANDS||[]).find(b=>String(b.id)===String(p.brandId))?.name,p.size?Number(p.size):null,p.sizeUnit].filter(Boolean).join(' ');
-  editProductMaster=p=>this.setState({screen:'mgrRegistration',regEditing:p.id,registrationNotice:null,registrationError:"",regParentId:p.parentId||'',regVariantLabel:p.variantLabel||'',regStockId:String(p.id),regProductName:p.name,regDescription:p.description||'',regManufacturer:p.manufacturer||'',regCategory:p.category,regBrandId:p.brandId||'',regSubcategoryId:p.subcategoryId||'',regSize:p.size||'',regSizeUnit:p.sizeUnit||'',regReorderLevel:p.minStock||0,regScannedBarcode:p.barcode||'',regSupplier:(this.state.data.SUPPLIERS.find(s=>s.id===p.supplierId)||{}).name||'',regStockUnit:p.stockUnit||p.unit,regPurchaseUnit:p.purchaseUnit||p.unit,regConversionFactor:p.conversionFactor||1,regUnitPrice:String(p.unitPrice??0),regRetailPrice:String(p.price??0),regStatus:p.status,regSaved:false,regBatch:'',regLot:'',regExpiry:'',regEditReason:''});
+  editProductMaster=p=>this.setState({regEditDialog:true,regEditing:p.id,registrationNotice:null,registrationError:"",regParentId:p.parentId||'',regVariantLabel:p.variantLabel||'',regStockId:String(p.id),regProductName:p.name,regDescription:p.description||'',regManufacturer:p.manufacturer||'',regCategory:p.category,regBrandId:p.brandId||'',regSubcategoryId:p.subcategoryId||'',regSize:p.size||'',regSizeUnit:p.sizeUnit||'',regReorderLevel:p.minStock||0,regScannedBarcode:p.barcode||'',regSupplier:(this.state.data.SUPPLIERS.find(s=>s.id===p.supplierId)||{}).name||'',regStockUnit:p.stockUnit||p.unit,regPurchaseUnit:p.purchaseUnit||p.unit,regConversionFactor:p.conversionFactor||1,regUnitPrice:String(p.unitPrice??0),regRetailPrice:String(p.price??0),regStatus:p.status,regSaved:false,regBatch:'',regLot:'',regExpiry:'',regEditReason:''});
+  blankRegistration(){return {regEditing:null,regParentId:"",regVariantLabel:"",registrationNotice:null,registrationError:"",regStockId:"",regProductName:"",regDescription:"",regManufacturer:"",regScannedBarcode:"",regSaved:false,regBatch:"",regLot:"",regExpiry:"",regUnitPrice:"",regRetailPrice:"",regCategory:"",regSupplier:"",regReorderLevel:0,regPurchaseUnit:"Piece",regStockUnit:"Piece",regNewStockUnit:"",regNewMeasurementUnit:"",regConversionFactor:"1",regStatus:"Active",regBrandId:"",regSubcategoryId:"",regSize:"",regSizeUnit:"",regEditReason:"",regUnitDialog:null};}
+  closeEditProduct=()=>{if(!this.registrationBusy)this.setState({...this.blankRegistration(),regEditDialog:false,regUnitDialog:null});};
+  buildEditProductDialog(){
+    if(!this.state.regEditDialog)return null;
+    const h=React.createElement;
+    return h('dialog',{key:'edit-product',className:'purchase-details-dialog edit-product-dialog','aria-label':'Edit Product',ref:n=>{if(n&&!n.open)n.showModal();},onCancel:e=>{e.preventDefault();this.closeEditProduct();}},this.buildMgrRegistration());
+  }
   buildRegistrationUnitDialog(){
     const h=React.createElement,s=this.state;if(!s.regUnitDialog)return null;
     const size=s.regUnitDialog==='size',label=size?'Size Unit':'Stock Unit',limit=size?20:40;
@@ -2979,7 +3013,7 @@ this.setState({role,authStep:"in",screen:d,authenticatedUser:user,cashShift:null
     const customMeasurements=[...new Set([...(data.PRODUCT_UNITS||[]).filter(u=>u.kind==='size').map(u=>u.name),...products.map(p=>p.sizeUnit),s.regSizeUnit].filter(unit=>unit&&!standardMeasurements.includes(unit)))];
     const measurement=h('div',{className:'field-group'},[
       h('label',{htmlFor:'registration-regSizeUnit'},['Size Unit',h('span',{className:'required-marker','aria-hidden':true},' *')]),
-      h('select',{id:'registration-regSizeUnit',required:true,'aria-required':true,value:s.regSizeUnit||'',onChange:this.setRegField('regSizeUnit')},[
+      h('select',{id:'registration-regSizeUnit','data-field':'regSizeUnit',required:true,'aria-required':true,value:s.regSizeUnit||'',onChange:this.setRegField('regSizeUnit')},[
         h('option',{value:''},'Select size unit'),
         ...Object.entries(PRODUCT_MEASUREMENT_UNITS).map(([group,values])=>h('optgroup',{key:group,label:group},Object.entries(values).map(([value,label])=>h('option',{key:value,value},label)))),
         ...customMeasurements.map(value=>h('option',{key:value,value},value)),
@@ -2990,13 +3024,13 @@ this.setState({role,authStep:"in",screen:d,authenticatedUser:user,cashShift:null
       const id="registration-"+key,helpId=id+"-help";
       return h("div",{key,className:"field-group"},[
         h("label",{key:"label",htmlFor:id},[label,options.required?h("span",{className:"required-marker","aria-hidden":true}," *"):null]),
-        h("input",{key:"input",id,type:options.type||"text",value:s[key]??"",onChange:options.readOnly?undefined:this.setRegField(key),readOnly:!!options.readOnly,required:!!options.required,"aria-required":!!options.required,"aria-describedby":options.help?helpId:undefined,placeholder:options.placeholder||label,...(options.type==="number"?{min:0,step:options.step||"0.01"}:{}),...(key==="regProductName"?{list:"reg-product-options"}:{})}),
+        h("input",{key:"input",id,"data-field":key,type:options.type||"text",value:s[key]??"",onChange:options.readOnly?undefined:this.setRegField(key),readOnly:!!options.readOnly,required:!!options.required,"aria-required":!!options.required,"aria-describedby":options.help?helpId:undefined,placeholder:options.placeholder||label,...(options.type==="number"?{min:0,step:options.step||"0.01"}:{}),...(key==="regProductName"?{list:"reg-product-options"}:{})}),
         options.help?h("small",{key:"help",id:helpId},options.help):null,
       ]);
     };
     const select=(key,label,values,required=true)=>h("div",{key,className:"field-group"},[
       h("label",{key:"label",htmlFor:"registration-"+key},[label,required?h("span",{className:"required-marker","aria-hidden":true}," *"):null]),
-      h("select",{key:"input",id:"registration-"+key,value:s[key],onChange:this.setRegField(key),required,"aria-required":required},[h("option",{key:"empty",value:""},"Select "+label.toLowerCase()),...values.map(value=>h("option",{key:value,value},["regSizeUnit","regStockUnit"].includes(key)?({mL:"mL (Milliliter)",Liter:"L (Liter)",g:"g (Gram)",kg:"kg (Kilogram)",Kg:"kg (Kilogram)",cm:"cm (Centimeter)",m:"m (Meter)"}[value]||value):value))]),
+      h("select",{key:"input",id:"registration-"+key,"data-field":key,value:s[key],onChange:this.setRegField(key),required,"aria-required":required},[h("option",{key:"empty",value:""},"Select "+label.toLowerCase()),...values.map(value=>h("option",{key:value,value},["regSizeUnit","regStockUnit"].includes(key)?({mL:"mL (Milliliter)",Liter:"L (Liter)",g:"g (Gram)",kg:"kg (Kilogram)",Kg:"kg (Kilogram)",cm:"cm (Centimeter)",m:"m (Meter)"}[value]||value):value))]),
     ]);
     const group=(number,title,description,fields)=>h("fieldset",{className:"form-section",key:title},[
       h("legend",null,[h("span",{className:"section-number"},number),title]),null,h("div",{className:"form-grid"},fields),
@@ -3004,7 +3038,7 @@ this.setState({role,authStep:"in",screen:d,authenticatedUser:user,cashShift:null
     return h("div",{className:"registration-page"},[
       s.regEditing?sectionTitle("Edit Product"):moduleTitle("Product Registration"),
       s.registrationFromPurchase?btn('Continue Purchase Order',this.continuePurchaseRegistration):null,
-      (s.regEditing||s.regSaved||s.regStockUnit!=="Piece"||[s.regProductName,s.regDescription,s.regManufacturer,s.regCategory,s.regBrandId,s.regSubcategoryId,s.regSize,s.regSizeUnit].some(Boolean))?h("div",{key:"actions",className:"page-toolbar"},[btn(s.regEditing?"New Product":"Clear Form",()=>this.setState({regEditing:null,regParentId:"",regVariantLabel:"",registrationNotice:null,registrationError:"",regStockId:"",regProductName:"",regDescription:"",regManufacturer:"",regScannedBarcode:"",regSaved:false,regBatch:"",regLot:"",regExpiry:"",regUnitPrice:"",regRetailPrice:"",regCategory:"",regSupplier:"",regReorderLevel:0,regPurchaseUnit:"Piece",regStockUnit:"Piece",regNewStockUnit:"",regNewMeasurementUnit:"",regConversionFactor:"1",regStatus:"Active",regBrandId:"",regSubcategoryId:"",regSize:"",regSizeUnit:"",regEditReason:"",regUnitDialog:null}))]):null,
+      (s.regEditing||s.regSaved||s.regStockUnit!=="Piece"||[s.regProductName,s.regDescription,s.regManufacturer,s.regCategory,s.regBrandId,s.regSubcategoryId,s.regSize,s.regSizeUnit].some(Boolean))&&!s.regEditDialog?h("div",{key:"actions",className:"page-toolbar"},[btn(s.regEditing?"New Product":"Clear Form",()=>this.setState(this.blankRegistration()))]):null,
       h('div',{id:'registration-feedback',className:'registration-feedback'},[s.registrationNotice?h('p',{role:s.registrationNotice.tone==='error'?'alert':'status',className:'registration-notice registration-notice--'+s.registrationNotice.tone},s.registrationNotice.message):null,
       s.regSaved?h("div",{key:"print",className:"kita-card registration-receipt"},[
         h("h2",{className:"panel-title"},s.regSavedEdit?"Changes Saved":"Registration Complete"),h("p",null,`Product Code: ${s.regSku} | Barcode assigned after receiving | Available stock: ${s.regRegisteredQty}`),
@@ -3014,7 +3048,7 @@ this.setState({role,authStep:"in",screen:d,authenticatedUser:user,cashShift:null
       (s.registrationError||(!s.regSaved&&this.registrationDuplicate()))?h('p',{role:'alert',className:'alert'},s.registrationError||'This product already exists in inventory (Product Code '+this.registrationDuplicate().id+'). Use the existing product or choose a different brand or size.'):null,
       group("01","Product Details","",[
         field("regProductName","Product Name",{required:true,placeholder:"e.g. Organic Almond Milk 1L"}),
-        h('div',{key:'brand',className:'field-group'},[h('label',{htmlFor:'registration-regBrandId'},['Brand',h('span',{className:'required-marker','aria-hidden':true},' *')]),h("select",{id:'registration-regBrandId',required:true,"aria-required":true,value:s.regBrandId||"",onChange:this.setRegField("regBrandId")},[h("option",{value:""},"Select brand"),...(data.BRANDS||[]).filter(b=>b.status==="Active").map(b=>h("option",{value:b.id,key:b.id},b.name))])]),
+        h('div',{key:'brand',className:'field-group'},[h('label',{htmlFor:'registration-regBrandId'},['Brand',h('span',{className:'required-marker','aria-hidden':true},' *')]),h("select",{id:'registration-regBrandId','data-field':'regBrandId',required:true,"aria-required":true,value:s.regBrandId||"",onChange:this.setRegField("regBrandId")},[h("option",{value:""},"Select brand"),...(data.BRANDS||[]).filter(b=>b.status==="Active").map(b=>h("option",{value:b.id,key:b.id},b.name))])]),
         select("regCategory","Category",data.CATEGORIES.filter(c=>c.status==="Active").map(c=>c.name),true),
         this.buildSubcategorySelect(s.regCategory,s.regSubcategoryId,this.setRegField("regSubcategoryId"),{registration:true}),
         field("regSize","Size",{type:"number",step:"0.001",placeholder:'e.g. 500'}),
@@ -3032,6 +3066,7 @@ this.setState({role,authStep:"in",screen:d,authenticatedUser:user,cashShift:null
       s.regEditing?field("regEditReason","Reason for Changes"):null,
       h("div",{key:"save",className:"form-actions"},[
         h("span",{className:"form-action-note"},"* Required. Suppliers, minimum stock, and new units are set in their own pages."),
+        s.regEditDialog?h("button",{type:"button",className:"kita-button",disabled:!!s.registrationSaving,onClick:this.closeEditProduct},"Cancel"):null,
         h("button",{type:"button",className:"primary-button",disabled:!!s.registrationSaving,"aria-busy":!!s.registrationSaving,onClick:this.saveRegistration},s.registrationSaving?"Saving product...":s.regSaved?(s.regSavedEdit?"Changes saved":"Product registered"):s.regEditing?"Save Changes":"Save Product Registration"),
       ]),
     ]);
