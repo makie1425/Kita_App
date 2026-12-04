@@ -33,7 +33,7 @@ class PurchasingReports
                 $row->remarks = $row->status === 'Cancelled' ? 'Outstanding quantities cancelled' : ($row->outstandingQty > 0 ? ($row->expectedDeliveryDate && $row->expectedDeliveryDate < now()->toDateString() ? 'Delivery overdue' : 'Awaiting remaining goods') : 'No outstanding quantity');
             }
             if ($type === 'outstanding_orders') $rows = $rows->filter(fn ($r) => $r->outstandingQty > 0 && !in_array($r->status, ['Cancelled','Closed']));
-            $columns = ['PO Number'=>'reportPo','Order Date'=>'date','Supplier'=>'supplier','Requested By'=>'manager','Expected Delivery'=>'expectedDeliveryDate','Sent Date'=>'supplierSentDate','Sent Via'=>'supplierSentVia','Item Code'=>'productId','Item'=>'name','Stock Unit'=>'unit','Ordered Qty'=>'orderedQty','Accepted Here'=>'deliveredQty','Resolved on Linked PO'=>'resolvedQty','Outstanding Qty'=>'outstandingQty','Unit Cost (PHP)'=>'unitCost','Delivery Remarks'=>'remarks'];
+            $columns = ['PO No.'=>'reportPo','Order Date'=>'date','Supplier'=>'supplier','Requested By'=>'manager','Expected Delivery'=>'expectedDeliveryDate','Sent Date'=>'supplierSentDate','Sent Via'=>'supplierSentVia','Product Code'=>'productId','Product Name'=>'name','Stock Unit'=>'unit','Ordered Qty'=>'orderedQty','Accepted Here'=>'deliveredQty','Resolved on Linked PO'=>'resolvedQty','Outstanding Qty'=>'outstandingQty','Unit Cost (₱)'=>'unitCost','Delivery Remarks'=>'remarks'];
             $note .= ' Date filters use order date. Outstanding quantities exclude incoming legacy carryover copies to avoid counting the same obligation twice.';
         } elseif (in_array($type, ['purchase_orders', 'purchases'])) {
             $query = WorkspaceRead::table('receiving_record_lines as l')->joinSub(WorkspaceRead::table('receiving_records'), 'r','r.id','=','l.receivingId')->joinSub(WorkspaceRead::table('purchase_orders'), 'po','po.id','=','r.poId')
@@ -41,9 +41,9 @@ class PurchasingReports
             self::filterLines($query, $request, 'r.date', 'r.receivedBy');
             $rows = $query->get();
             foreach ($rows as $row) { $row->batch = $row->deliveryBatch ?: ($row->internalBatch ?: $row->batchNumber); $row->amount = round($row->deliveredQty * ($row->unitCost ?? 0), 2); $row->remarks = ReceivingRemarks::forReceipt($row); }
-            $columns = ['Receipt Date'=>'date','PO Number'=>'reportPo','Receipt ID'=>'receivingId','Supplier Document'=>'supplierDocument','Supplier'=>'supplier','Received By'=>'manager','Item Code'=>'productId','Item'=>'name','Stock Unit'=>'unit','Accepted Qty'=>'deliveredQty','Unit Cost (PHP)'=>'unitCost','Received Value (PHP)'=>'amount','Batch'=>'batchNumber','Inspection Remarks'=>'remarks'];
+            $columns = ['Receipt Date'=>'date','PO No.'=>'reportPo','Receiving No.'=>'receivingId','Supplier Document'=>'supplierDocument','Supplier'=>'supplier','Received By'=>'manager','Product Code'=>'productId','Product Name'=>'name','Stock Unit'=>'unit','Accepted Qty'=>'deliveredQty','Unit Cost (₱)'=>'unitCost','Received Value (₱)'=>'amount','Batch'=>'batchNumber','Inspection Remarks'=>'remarks'];
             if ($type === 'purchase_orders') {
-                $columns = ['PO Number'=>'reportPo','Batch'=>'batch','Receipt ID'=>'receivingId','Item Code'=>'productId','Item'=>'name','Stock Unit'=>'unit','Received Qty'=>'deliveredQty','Unit Cost (PHP)'=>'unitCost','Total Cost (PHP)'=>'amount','Supplier'=>'supplier','Received By'=>'manager','Date Received'=>'date','Inspection Remarks'=>'remarks'];
+                $columns = ['PO No.'=>'reportPo','Batch'=>'batch','Receiving No.'=>'receivingId','Product Code'=>'productId','Product Name'=>'name','Stock Unit'=>'unit','Received Qty'=>'deliveredQty','Unit Cost (₱)'=>'unitCost','Total Cost (₱)'=>'amount','Supplier'=>'supplier','Received By'=>'manager','Date Received'=>'date','Inspection Remarks'=>'remarks'];
             }
             if ($request->filled('batch')) { $rows = $rows->filter(fn ($r) => stripos((string) $r->batch, $request->input('batch')) !== false); $labels['Batch']=$request->input('batch'); }
             $note .= ' Date filters use receipt date. Each delivery is listed separately, including later receipts on the same PO.';
@@ -51,7 +51,7 @@ class PurchasingReports
             $receipts = SupplierAccounts::receipts()->get()->map(fn ($r)=>SupplierAccounts::describe($r));
             if ($type === 'payables') {
                 $rows = SupplierAccounts::balances();
-                $columns = ['Supplier Name'=>'supplier','PO Number'=>'reportPo','Receipt Date'=>'date','Item'=>'name','Missing Qty'=>'missingQty','Damaged Qty'=>'damagedQty','Stock Unit'=>'unit','Unit Cost (PHP)'=>'unitCost','Supplier Balance (PHP)'=>'balance','Status'=>'status','Remarks'=>'remarks'];
+                $columns = ['Supplier Name'=>'supplier','PO No.'=>'reportPo','Receipt Date'=>'date','Product Name'=>'name','Missing Qty'=>'missingQty','Damaged Qty'=>'damagedQty','Stock Unit'=>'unit','Unit Cost (₱)'=>'unitCost','Supplier Balance (₱)'=>'balance','Status'=>'status','Remarks'=>'remarks'];
                 $note .= ' Current obligations at original PO cost, excluding duplicate carryovers. Date filters select initial receipt dates. Unknown ownership or costs must be reviewed; unknown values are not zero.';
             } else {
                 $rows = collect();
@@ -61,7 +61,7 @@ class PurchasingReports
                     $rows->push((object) ($base + ['date'=>$r->date,'kind'=>'Purchase receipt','reference'=>$r->supplierDocument ?: $r->id,'manager'=>$r->receivedBy,'debit'=>(float)$r->receivedValue,'credit'=>0,'remarks'=>$r->accountRemark === 'Review legacy costs / payments' ? $r->accountRemark : $r->remarks]));
                     foreach ($settlements->get($r->id, collect()) as $entry) $rows->push((object) ($base + ['date'=>$entry->date,'kind'=>$entry->kind,'reference'=>$entry->reference,'manager'=>$entry->actor,'debit'=>0,'credit'=>$entry->voidedAt ? 0 : (float)$entry->amount,'remarks'=>$entry->voidedAt ? 'Voided: '.$entry->voidReason : $entry->notes]));
                 }
-                $columns = ['Supplier Name'=>'supplier','PO Number'=>'reportPo','Receipt ID'=>'receiptId','Type'=>'kind','Entry Date'=>'date','Recorded By'=>'manager','Purchase Value (PHP)'=>'debit','Historical Payment / Credit (PHP)'=>'credit','Remarks'=>'remarks'];
+                $columns = ['Supplier Name'=>'supplier','PO No.'=>'reportPo','Receiving No.'=>'receiptId','Type'=>'kind','Entry Date'=>'date','Recorded By'=>'manager','Purchase Value (₱)'=>'debit','Historical Payment / Credit (₱)'=>'credit','Remarks'=>'remarks'];
                 $note .= ' Date filters select entry dates. Period debits minus credits are period activity, not the closing balance; use Supplier Balance for goods owed by suppliers. Voided entries remain visible with zero effect.';
             }
         }
@@ -71,7 +71,7 @@ class PurchasingReports
         foreach (['from','to'] as $key) if ($request->filled($key)) { $value=$request->input($key); $rows=$rows->filter(fn ($r)=>$key==='from' ? $r->date >= $value : substr($r->date,0,10) <= $value); $labels[$key==='from'?'From':'To']=$value; }
         if ($request->filled('supplierId')) $labels['Supplier']=WorkspaceRead::table('suppliers')->where('id',$request->input('supplierId'))->value('name');
         if ($request->filled('manager')) $labels['Recorded / Requested By']=$request->input('manager');
-        foreach (['category'=>'Category','productId'=>'Item Code','brandId'=>'Brand ID','subcategoryId'=>'Item Group ID'] as $key=>$label) if ($request->filled($key)) $labels[$label]=$request->input($key);
+        foreach (['category'=>'Category','productId'=>'Product Code','brandId'=>'Brand ID','subcategoryId'=>'Item Group ID'] as $key=>$label) if ($request->filled($key)) $labels[$label]=$request->input($key);
         $rows=$rows->sortByDesc('date')->values();
         $summary=['Records'=>number_format($rows->count())];
         if (in_array($type, ['purchase_orders','purchases'])) $summary['Accepted purchases (PHP)']=number_format($rows->sum('amount'),2);

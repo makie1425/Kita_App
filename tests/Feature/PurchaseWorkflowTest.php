@@ -276,8 +276,8 @@ class PurchaseWorkflowTest extends TestCase
         $this->getJson('/api/inventory-history')->assertOk()->assertJsonPath('batches.0.manufacturer','Original Factory')->assertJsonPath('batches.0.poId',$id)->assertJsonPath('movements.0.batchNumbers',$batch->batchNumber);
         $this->getJson('/reports/data?type=movements')->assertOk()->assertJsonPath('rows.0.batchNumbers',$batch->batchNumber);
         $this->getJson('/reports/data?type=receipts')->assertOk()->assertJsonPath('rows.0.manufacturer','Original Factory')->assertJsonPath('rows.0.poId',$id);
-        $this->get('/reports/data?type=expiry&format=print')->assertOk()->assertSee('Original Factory')->assertSee($batch->batchNumber)->assertSee('Product ID')->assertSee('Expiration date');
-        $this->get('/purchase-orders/'.$id.'/report')->assertOk()->assertSee('Original Factory')->assertSee($batch->batchNumber)->assertSee('Product ID');
+        $this->get('/reports/data?type=expiry&format=print')->assertOk()->assertSee('Original Factory')->assertSee($batch->batchNumber)->assertSee('Product Code')->assertSee('Expiration Date');
+        $this->get('/purchase-orders/'.$id.'/report')->assertOk()->assertSee('Original Factory')->assertSee($batch->batchNumber)->assertSee('Product Code');
         $this->getJson('/reports/data?type=expiry')->assertOk()->assertJsonPath('rows.0.batch',$batch->batchNumber);
         DB::transaction(function () use($batch) {
             \App\Services\StockMovement::record($this->product,4,2,'checkout','BATCH-SALE',$this->manager);

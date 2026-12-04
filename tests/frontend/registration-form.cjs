@@ -28,7 +28,7 @@ function setup(){
   assert.equal(calls.length,1);assert.equal(calls[0].purchaseUnit,'Bottle');assert.equal(calls[0].conversionFactor,1);
   assert(!Object.hasOwn(calls[0],'minStock'));assert.equal(calls[0].size,'500');assert.equal(calls[0].sizeUnit,'mL');
   tree=app.buildMgrRegistration();
-  assert(text(nodes(tree).find(n=>n.props?.id==='registration-feedback')).includes('Registration complete'));
+  assert(text(nodes(tree).find(n=>n.props?.id==='registration-feedback')).includes('Registration Complete'));
   assert(nodes(tree).findIndex(n=>n.props?.id==='registration-feedback')<nodes(tree).findIndex(n=>n.type==='fieldset'));
   const edit=setup();
   const product={id:2,name:'Juice',category:'Drinks',barcode:'JUICE',stock:12,stockUnit:'Bottle',purchaseUnit:'Box',conversionFactor:12,status:'Active',price:30,unitPrice:20,manufacturer:'Factory',brandId:1,subcategoryId:1,supplierId:1,size:500,sizeUnit:'mL',parentId:10,variantLabel:'Family pack'};
