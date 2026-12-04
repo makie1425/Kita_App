@@ -1080,7 +1080,7 @@ this.setState({role,authStep:"in",screen:d,authenticatedUser:user,cashShift:null
   setPriceEditReason=e=>this.setState({priceEditReason:e.target.value});
   savePriceEdit=()=>{
     const {priceEditTarget:t,priceEditValue,priceEditReason}=this.state;
-    if(!priceEditReason.trim()||!this.validAmount(priceEditValue)){this.toast("Enter a valid amount and reason.","error");return;}
+    if(!priceEditReason.trim()||!this.validAmount(priceEditValue)||(t.field==='price'&&Number(priceEditValue)<=0)){this.toast("Enter a positive unit price and a reason.","error");return;}
     const p=this.state.productsLocal.find(p=>p.id===t.productId);
     this.authPost(`/api/products/${p.id}`,{...p,[t.field]:Number(priceEditValue),reason:priceEditReason},"PATCH")
       .then(()=>{this.setState({priceEditOpen:false});this.toast("Price saved.");return this.reloadCatalog();}).catch(error=>this.toast(error.message,"error"));
@@ -2564,7 +2564,7 @@ this.setState({role,authStep:"in",screen:d,authenticatedUser:user,cashShift:null
       null,
       this.recordTable('inventory-balance',headers,list.map(p=>tr([
         td(h('input',{type:'checkbox','aria-label':'Select '+p.name,checked:!!s.invSelected?.[p.id],onChange:this.toggleInvSelect(p.id)})),td(p.id),td(h('button',{className:'inventory-item-link',onClick:()=>this.openInventoryView('movements',p.id)},this.productLabel(p))),td([p.size,p.sizeUnit].filter(Boolean).join(' ')||'—'),td(p.stockUnit||p.unit||'Not set'),td(p.stockOnHand??p.stock),td(p.reservedStock||0),td(this.sellableStock(p)),td(p.minStock||0),td(React.createElement('span',{className:this.inventoryCondition(p).toLowerCase()==='out of stock'?'stock-condition-out':''},badge(this.inventoryCondition(p)))),td(peso(p.inventoryValue||0)),td(p.category),td((d.BRANDS||[]).find(b=>String(b.id)===String(p.brandId))?.name||'—'),td(p.barcode||'—'),td(this.purchaseSupplier(p.supplierId)),td(p.expiredStock||0),td(p.recalledStock||0),td(p.unavailableStock||0),td((p.exclusionReasons||[]).join('; ')||'Available for sale'),td(peso(p.unitPrice)),td(peso(p.price)),
-        td(h('div',{className:'inventory-row-actions'},[btn('Edit Product',()=>this.editProductMaster(p)),btn('Archive',()=>this.archiveAction('archive','products',[String(p.id)]),'danger')]))
+        td(h('div',{className:'inventory-row-actions'},[btn('Archive',()=>this.archiveAction('archive','products',[String(p.id)]),'danger')]))
       ],p.id)),{columnPicker:true,defaultHidden:['Category','Brand','Barcode','Supplier','Expired Qty','Recalled Qty','Unavailable Qty','Availability Remarks','Purchase Cost','Selling Price']}),
       h('p',{className:'inventory-help'},s.stockCheckedAt?'Balances checked '+new Date(s.stockCheckedAt).toLocaleString()+'. Click Refresh balances to update.':'Click Refresh balances to load current stock.')
     ]);
@@ -2608,9 +2608,9 @@ this.setState({role,authStep:"in",screen:d,authenticatedUser:user,cashShift:null
       ]);
     } else if(invTab==="categories"){
       const list=(this.state.productsLocal||data.PRODUCTS).filter(p=>p.status!=="Inactive"&&!p.archivedAt&&this.sellableStock(p)>0);
-      body=this.recordTable("inventory-products-list",["Item Code","Product Item","Category","Stock Unit","Stock Qty","Actions"],list.map(p=>tr([
+      body=this.recordTable("inventory-products-list",["Item Code","Product Item","Category","Stock Unit","Stock Qty","Unit Price","Actions"],list.map(p=>tr([
         td(p.id),td(this.productLabel(p)),td(p.category||"—"),td(p.stockUnit||p.unit||"Not set"),
-        td(this.sellableStock(p)),td(btn('Edit Prices',()=>{this.editProductMaster(p);setTimeout(()=>{const field=document.getElementById('registration-regUnitPrice');field?.scrollIntoView({block:'center'});field?.focus();},0);}))
+        td(this.sellableStock(p)),td(peso(p.price)),td(btn('Edit Unit Price',this.setPriceEditTarget(p.id,'price')))
       ],p.id)));
     } else {
       body=this.buildStockBalance();
@@ -2639,7 +2639,7 @@ this.setState({role,authStep:"in",screen:d,authenticatedUser:user,cashShift:null
   }
   buildPriceEditModal(){
     const {priceEditTarget,priceEditValue,priceEditReason,productsLocal}=this.state; const p=productsLocal.find(pp=>pp.id===priceEditTarget.productId);
-    const fieldLabel={cost:"Cost Price",unitPrice:"Unit Price",price:"Retail Price"}[priceEditTarget.field];
+    const fieldLabel={cost:"Cost Price",unitPrice:"Purchase Cost",price:"Unit Price"}[priceEditTarget.field];
     return React.createElement("div",{style:{position:"fixed",inset:0,background:"rgba(15,31,74,0.38)",display:"flex",alignItems:"center",justifyContent:"center",zIndex:50}},
       React.createElement("div",{style:{width:360,maxWidth:'calc(100vw - 32px)',maxHeight:'calc(100dvh - 32px)',overflowY:'auto',background:"#fff",borderRadius:14,padding:20}},[
         React.createElement("div",{key:"t",style:{fontWeight:800,marginBottom:4}},"Edit "+fieldLabel),

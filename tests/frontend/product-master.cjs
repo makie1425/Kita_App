@@ -26,6 +26,12 @@ app.state.data.PRODUCTS.push({...product,id:2,name:'Crisps',category:'Snacks',su
 app.state.productsLocal=app.state.data.PRODUCTS;
 app.state.suppliersLocal=[{products:[{productId:1},{productId:2}]}];
 const nodes=node=>node==null||typeof node!=='object'?[]:Array.isArray(node)?node.flatMap(nodes):[node,...nodes(node.children)];
+app.state.screen='mgrInventory';app.state.invTab='categories';app.state.productsLocal=[{...product,sellableStock:10}];
+const editUnitPrice=nodes(app.buildMgrInventory()).find(n=>n.type==='button'&&text(n)==='Edit Unit Price');
+assert(editUnitPrice,'Product Item has a unit price action');editUnitPrice.props.onClick();
+assert.equal(app.state.priceEditTarget.field,'price');assert.equal(app.state.screen,'mgrInventory','Price editing stays in Inventory');
+app.state.invTab='stock';assert(!nodes(app.buildMgrInventory()).some(n=>n.type==='button'&&text(n)==='Edit Product'),'Stock Balance has no edit action');
+app.closePriceEdit();app.state.productsLocal=app.state.data.PRODUCTS;
 const subSelect=tree=>nodes(tree).find(n=>n.type==='select'&&n.props['aria-label']==='Subcategory');
 const categorySelect=tree=>nodes(tree).find(n=>n.type==='select'&&nodes(n.children).some(o=>o.type==='option'&&o.props.value==='Beverages'));
 const change=(control,value)=>control.props.onChange({target:{value}});
