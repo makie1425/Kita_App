@@ -61,6 +61,9 @@ class ReportsArchiveTest extends TestCase
  }
  public function test_archive_restore_delete_and_history_protection():void {
   $url='/api/inventory/workflows/archive';
+  // Outstanding deliveries block archiving, so close the open order first.
+  $this->postJson($url,['kind'=>'products','ids'=>['1']])->assertStatus(409);
+  DB::table('purchase_orders')->where('id','PO1')->update(['status'=>'Closed']);
   foreach(['products','suppliers','categories'] as $kind){$ids=[$kind==='categories'?'Drinks':'1'];
    $this->postJson($url,['kind'=>$kind,'ids'=>$ids])->assertOk();
    $this->assertDatabaseHas($kind,[$kind==='categories'?'name':'id'=>$ids[0],'status'=>'Inactive']);

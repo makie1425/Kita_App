@@ -87,8 +87,8 @@ Route::get('/auth/session', function (\Illuminate\Http\Request $request) {
 Route::get('/auth/csrf-token', function () {
     return response()->json(['csrf_token' => csrf_token()])->header('Cache-Control', 'private, no-store');
 })->middleware('throttle:30,1');
-Route::post('/otp/request', [OtpLoginController::class, 'request'])->middleware('guest')->name('otp.request');
-Route::post('/otp/verify', [OtpLoginController::class, 'verify'])->middleware('guest')->name('otp.verify');
+Route::post('/otp/request', [OtpLoginController::class, 'request'])->middleware(['guest','throttle:3,1,otp-request'])->name('otp.request');
+Route::post('/otp/verify', [OtpLoginController::class, 'verify'])->middleware(['guest','throttle:10,1,otp-verify'])->name('otp.verify');
 Route::post('/logout', [OtpLoginController::class, 'logout'])->middleware('auth')->name('logout');
 
 Route::post('/manager/approval-pin', [ManagerPinController::class, 'store'])->middleware(['role:manager', 'throttle:5,1']);

@@ -12,7 +12,7 @@ use Illuminate\Support\Facades\Validator;
 
 Artisan::command('inventory:expiry-alerts', function () {
     $this->info('Expiry notifications created: '.\App\Services\ExpiryMonitoring::notify());
-})->purpose('Notify managers and administrators about expired stock and stock expiring within seven days');
+})->purpose('Notify managers and administrators about expired stock and stock nearing expiry');
 Schedule::command('inventory:expiry-alerts')->hourly()->withoutOverlapping();
 
 Artisan::command('backup:run', function (DatabaseBackup $backups) {

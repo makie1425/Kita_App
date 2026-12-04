@@ -99,8 +99,7 @@ class OtpLoginController extends Controller
         $validPassword = false;
 
         if (is_string($storedPassword) && $storedPassword !== '') {
-            $validPassword = password_verify($validated['password'], $storedPassword)
-                || $storedPassword === $validated['password'];
+            $validPassword = password_verify($validated['password'], $storedPassword);
         }
 
         if (! $validPassword || ! in_array($user->normalizedRole(), ['cashier', 'manager', 'admin', 'super_admin'], true)) {
@@ -113,17 +112,15 @@ class OtpLoginController extends Controller
             throw ValidationException::withMessages(['email' => User::DEACTIVATED_MESSAGE]);
         }
 
-        if ($storedPassword !== $validated['password'] && Hash::needsRehash($user->password)) {
-            $user->forceFill(['password' => Hash::make($validated['password'])])->save();
-        }
-
-        if ($storedPassword === $validated['password'] && ! password_verify($validated['password'], $user->password)) {
+        if (Hash::needsRehash($user->password)) {
             $user->forceFill(['password' => Hash::make($validated['password'])])->save();
         }
 
         if ($user->must_change_password && (!$user->temporary_password_expires_at || now()->gte($user->temporary_password_expires_at))) throw ValidationException::withMessages(['password'=>'Temporary password expired. Use Resend Setup Credentials.']);
 
         if ($this->requiresOtp($user)) {
+            // Each sign-in sends an email, so count it toward the login limit.
+            RateLimiter::hit($key, 60);
             $otp = $this->issueOtpForUser($user);
 
             $response = [

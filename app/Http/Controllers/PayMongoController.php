@@ -42,17 +42,15 @@ class PayMongoController extends Controller
                 'cancel_url' => url('/payment/cancelled?uuid='.urlencode($data['uuid'])), 'metadata' => ['transaction_uuid' => $data['uuid']],
             ]]]);
         } catch (ConnectionException $exception) {
-            // An ambiguous timeout can still create a remote session; keep the reservation for reconciliation.
-            abort(502, 'Payment session could not be confirmed. Keep transaction '.$data['uuid'].' for reconciliation before trying again.');
+            // The checkout URL never reached anyone, so a session created remotely cannot be paid.
+            return $this->abandon($data['uuid'], $request, 'PayMongo could not be reached.');
         }
         if ($response->clientError()) {
-            $this->release($data['uuid'], $request, 'Payment Failed');
-
-            return response()->json(['message' => 'PayMongo rejected the checkout request. Stock has been released.', 'retryable' => true], 502);
+            return $this->abandon($data['uuid'], $request, 'PayMongo rejected the checkout request.');
         }
         $session = $response->json('data');
         if ($response->failed() || ! is_array($session) || ! preg_match('/^cs_[A-Za-z0-9]+$/', $session['id'] ?? '') || empty($session['attributes']['checkout_url'])) {
-            abort(502, 'Payment session is awaiting reconciliation. Keep transaction '.$data['uuid'].' before trying again.');
+            return $this->abandon($data['uuid'], $request, 'PayMongo did not return a usable checkout session.');
         }
         DB::transaction(function () use ($data, $session) {
             $record = WorkspaceRead::table('transactions')->where('uuid', $data['uuid'])->lockForUpdate()->first();
@@ -78,7 +76,15 @@ class PayMongoController extends Controller
             return response()->json(['message' => 'Payment cancelled. Stock has been released.']);
         }
         abort_unless($transaction->status === 'Pending Payment', 409, 'This transaction is no longer pending.');
-        abort_unless($transaction->referenceNo && config('services.paymongo.secret'), 409, 'The payment session must be reconciled before stock can be released.');
+        if (! $transaction->referenceNo) {
+            // No saved session means no checkout URL was delivered. Wait out a request still in flight.
+            $reservedAt = DB::table('audit_logs')->where('record', $uuid)->where('action', 'Payment reserved')->value('ts');
+            abort_if($reservedAt && now()->parse($reservedAt)->gt(now()->subMinutes(2)), 409, 'This payment is still being created. Try again in two minutes.');
+            $this->release($uuid, $request, 'Cancelled');
+
+            return response()->json(['message' => 'Payment cancelled. Stock has been released.']);
+        }
+        abort_unless(config('services.paymongo.secret'), 409, 'The payment session must be reconciled before stock can be released.');
         try {
             $response = $this->client()->post('https://api.paymongo.com/v1/checkout_sessions/'.$transaction->referenceNo.'/expire');
             $verified = $this->client()->get('https://api.paymongo.com/v1/checkout_sessions/'.$transaction->referenceNo);
@@ -171,6 +177,13 @@ class PayMongoController extends Controller
 
             return response()->json(['received' => true]);
         }, 3);
+    }
+
+    private function abandon(string $uuid, Request $request, string $reason): JsonResponse
+    {
+        $this->release($uuid, $request, 'Payment Failed');
+
+        return response()->json(['message' => $reason.' Stock has been released.', 'retryable' => true], 502);
     }
 
     private function client(): PendingRequest

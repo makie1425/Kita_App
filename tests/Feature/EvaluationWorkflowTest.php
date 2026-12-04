@@ -106,15 +106,15 @@ class EvaluationWorkflowTest extends TestCase
 
     public function test_alerts_are_recipient_scoped_deduplicated_and_escalate_on_expiry(): void
     {
-        $this->batch(2, '2026-10-19'); // Seven-day boundary.
-        $this->batch(2, '2026-10-20'); // Outside the alert window.
+        $this->batch(2, '2026-11-11'); // Thirty-day boundary.
+        $this->batch(2, '2026-11-12'); // Outside the alert window.
         $removed = $this->batch(2, '2026-10-11');
         DB::table('inventory_batches')->where('id', $removed)->update(['quantityRemaining' => 0]);
         $this->assertSame(1, ExpiryMonitoring::notify());
         $this->assertSame(0, ExpiryMonitoring::notify());
         $this->getJson('/api/notifications')->assertOk()->assertJsonCount(0, 'notifications');
         $this->actingAs($this->manager)->getJson('/api/notifications')->assertJsonCount(1, 'notifications');
-        $this->travel(7)->days();
+        $this->travel(30)->days();
         $this->assertSame(2, ExpiryMonitoring::notify());
         $this->assertDatabaseHas('notifications', ['recipientId' => $this->manager->id, 'type' => 'Expired stock', 'priority' => 'Critical']);
         $this->assertSame(0, ExpiryMonitoring::notify());

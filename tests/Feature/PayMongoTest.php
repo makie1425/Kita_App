@@ -22,6 +22,7 @@ class PayMongoTest extends TestCase
         $cashier = User::factory()->create(['role' => 'cashier']);
         $this->assignWorkspace(User::factory()->create(['role' => 'manager']), $cashier);
         $this->actingAs($cashier);
+        $this->postJson('/api/cashier-shifts', ['openingCash' => 100])->assertCreated();
         $this->insertFixture('categories', ['name' => 'Medical', 'status' => 'Active']);
         $this->insertFixture('products', ['id' => 1, 'name' => 'Mask', 'stock' => 5, 'status' => 'Active', 'price' => 100, 'category' => 'Medical']);
     }
@@ -55,7 +56,7 @@ class PayMongoTest extends TestCase
         Http::assertNothingSent();
     }
 
-    public function test_rejected_checkout_releases_stock_but_uncertain_response_keeps_it_reserved(): void
+    public function test_rejected_checkout_releases_stock_but_uncertain_response_also_releases_it(): void
     {
         Http::fake(['*/checkout_sessions' => Http::sequence()->push([], 422)->push([], 500)]);
         $this->checkout()->assertStatus(502)->assertJsonPath('retryable', true);
@@ -67,8 +68,8 @@ class PayMongoTest extends TestCase
         $this->postJson('/api/payments/paymongo/checkout', [
             'uuid' => 'TXN-uncertain', 'provider' => 'QR Ph', 'stockItems' => [['productId' => 1, 'qty' => 1]],
         ])->assertStatus(502);
-        $this->assertDatabaseHas('transactions', ['uuid' => 'TXN-uncertain', 'status' => 'Pending Payment']);
-        $this->assertDatabaseHas('products', ['id' => 1, 'stock' => 4]);
+        $this->assertDatabaseHas('transactions', ['uuid' => 'TXN-uncertain', 'status' => 'Payment Failed']);
+        $this->assertDatabaseHas('products', ['id' => 1, 'stock' => 5]);
     }
 
     private function deliver(array $session, int $timestamp, string $mode = 'te'): TestResponse

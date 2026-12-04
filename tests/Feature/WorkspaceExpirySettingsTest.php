@@ -32,21 +32,21 @@ class WorkspaceExpirySettingsTest extends TestCase
         $second = $this->manager('Second');
 
         $this->actingAs($first);
-        $this->assertSame(7, ExpiryMonitoring::days());
+        $this->assertSame(30, ExpiryMonitoring::days());
         $this->patchJson('/api/inventory/expiry-settings', ['days' => 14])->assertOk();
         $this->assertSame(14, ExpiryMonitoring::days());
         $this->assertDatabaseHas('workspace_expiry_settings', ['workspace_id' => $first->workspace_id, 'days' => 14]);
 
         $this->actingAs($second);
-        $this->assertSame(7, ExpiryMonitoring::days());
-        $this->patchJson('/api/inventory/expiry-settings', ['days' => 30])->assertOk();
         $this->assertSame(30, ExpiryMonitoring::days());
+        $this->patchJson('/api/inventory/expiry-settings', ['days' => 60])->assertOk();
+        $this->assertSame(60, ExpiryMonitoring::days());
         $this->assertDatabaseHas('workspace_expiry_settings', ['workspace_id' => $first->workspace_id, 'days' => 14]);
-        $this->assertDatabaseHas('inventory_settings', ['name' => 'expiry_days', 'value' => 7]);
+        $this->assertDatabaseHas('inventory_settings', ['name' => 'expiry_days', 'value' => 30]);
 
         DB::table('workspace_memberships')->where('user_id', $second->id)->update(['active' => false]);
         $this->patchJson('/api/inventory/expiry-settings', ['days' => 90])->assertForbidden();
-        $this->assertSame(7, ExpiryMonitoring::days());
+        $this->assertSame(30, ExpiryMonitoring::days());
     }
 
     public function test_scheduled_notifications_use_valid_recipient_and_product_workspaces(): void
