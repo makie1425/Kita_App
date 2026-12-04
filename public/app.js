@@ -1143,6 +1143,7 @@ this.setState({role,authStep:"in",screen:d,authenticatedUser:user,cashShift:null
   setPriceEditReason=e=>this.setState({priceEditReason:e.target.value});
   savePriceEdit=()=>{
     const {priceEditTarget:t,priceEditValue,priceEditReason}=this.state;
+    markFields([['priceValue',this.validAmount(priceEditValue)&&(t.field!=='price'||Number(priceEditValue)>0)?'':'Enter a valid price.'],['priceReason',priceEditReason.trim()?'':'Reason is required.']]);
     if(!priceEditReason.trim()||!this.validAmount(priceEditValue)||(t.field==='price'&&Number(priceEditValue)<=0)){this.toast("Enter a positive unit price and a reason.","error");return;}
     const p=this.state.productsLocal.find(p=>p.id===t.productId);
     this.authPost(`/api/products/${p.id}`,{...p,[t.field]:Number(priceEditValue),reason:priceEditReason},"PATCH")
@@ -1173,6 +1174,7 @@ this.setState({role,authStep:"in",screen:d,authenticatedUser:user,cashShift:null
   saveCategory=async()=>{
     if(this.categoryBusy)return;
     const f=this.state.categoryForm;
+    markFields([['categoryName',(f.name||'').trim()?'':'Category name is required.'],['categoryClass',["Perishable","Non-Perishable"].includes(f.classification)?'':'Select a classification.']]);
     if(!(f.name||"").trim()||!["Perishable","Non-Perishable"].includes(f.classification)){this.setState({categoryError:"Enter a category name and classification."});return;}
     this.categoryBusy=true;
     try{
@@ -1373,6 +1375,8 @@ this.setState({role,authStep:"in",screen:d,authenticatedUser:user,cashShift:null
   savePromotion=async()=>{
     if(this.promotionSaving)return;
     const {data,promoType,promoSelectedItems,promoCategory,promoStartDate,promoEndDate,promoDiscountPct,promoOccasionName,promotionsLocal}=this.state;
+    const percent=parseFloat(promoDiscountPct);
+    markFields([['promoStart',promoStartDate?'':'Start date is required.'],['promoEnd',!promoEndDate?'End date is required.':promoStartDate>promoEndDate?'End date is before the start date.':''],['promoPct',isNaN(percent)||percent<=0||percent>=100?'Enter 1 to 99.':''],['promoCategory',promoType==='Category-Wide'&&!promoCategory?'Select a category.':'']]);
     if(!promoStartDate||!promoEndDate||promoStartDate>promoEndDate){ this.toast("Pick a valid start/end date range.","error"); return; }
     const pct=parseFloat(promoDiscountPct); if(isNaN(pct)||pct<=0||pct>=100){ this.toast("Enter a valid discount percentage.","error"); return; }
     let productIds = promoType==="Category-Wide" ? data.PRODUCTS.filter(p=>p.category===promoCategory).map(p=>p.id) : promoSelectedItems;
@@ -2760,8 +2764,8 @@ this.setState({role,authStep:"in",screen:d,authenticatedUser:user,cashShift:null
       React.createElement("div",{style:{width:360,maxWidth:'calc(100vw - 32px)',maxHeight:'calc(100dvh - 32px)',overflowY:'auto',background:"#fff",borderRadius:14,padding:20}},[
         React.createElement("div",{key:"t",style:{fontWeight:800,marginBottom:4}},"Edit "+fieldLabel),
         React.createElement("div",{key:"s",style:{fontSize:12,color:COLORS.textSoft,marginBottom:12}},p.name),
-        React.createElement("input",{key:"v",type:"number",value:priceEditValue,onChange:this.setPriceEditValue,style:{width:"100%",padding:9,border:"1px solid "+COLORS.border,borderRadius:8,marginBottom:8}}),
-        React.createElement("textarea",{key:"r",value:priceEditReason,onChange:this.setPriceEditReason,placeholder:"Reason for change *",style:{width:"100%",padding:9,border:"1px solid "+COLORS.border,borderRadius:8,marginBottom:12,minHeight:50}}),
+        React.createElement("input",{key:"v",type:"number","data-field":"priceValue","aria-label":"New price",value:priceEditValue,onChange:this.setPriceEditValue,style:{width:"100%",padding:9,border:"1px solid "+COLORS.border,borderRadius:8,marginBottom:8}}),
+        React.createElement("textarea",{key:"r","data-field":"priceReason",value:priceEditReason,onChange:this.setPriceEditReason,placeholder:"Reason for change *",style:{width:"100%",padding:9,border:"1px solid "+COLORS.border,borderRadius:8,marginBottom:12,minHeight:50}}),
         React.createElement("div",{key:"a",style:{display:"flex",gap:8}},[React.createElement("button",{key:"c",onClick:this.closePriceEdit,style:{flex:1,padding:10,background:"#f7f9fc",border:"none",borderRadius:8,fontWeight:700,cursor:"pointer"}},"Cancel"),React.createElement("button",{key:"s",onClick:this.savePriceEdit,style:{flex:1,padding:10,background:COLORS.brand,color:"#fff",border:"none",borderRadius:8,fontWeight:700,cursor:"pointer"}},"Save Changes")]),
       ]));
   }
@@ -2854,7 +2858,10 @@ this.setState({role,authStep:"in",screen:d,authenticatedUser:user,cashShift:null
   saveMaster=async()=>{
     if(this.masterBusy)return;
     const f=this.state.masterForm;if(!f)return;
-    if(!(f.category||'').trim()){this.toast('Select a main category before saving.','error');return;}
+    const noCategory=!(f.category||'').trim(),noName=!String(f.name||'').trim();
+    markFields([['masterCategory',noCategory?'Select a main category.':''],['masterName',noName?'Name is required.':'']]);
+    if(noCategory){this.toast('Select a main category before saving.','error');return;}
+    if(noName)return;
     this.masterBusy=true;
     try{await this.authPost('/api/product-master/'+f.kind+(f.id?'/'+f.id:''),{name:f.name,category:f.category,status:f.status,...(f.kind==='brands'?{subcategoryId:f.subcategoryId||null}:{})},f.id?'PATCH':'POST');await this.reloadCatalog();this.setState({masterForm:null});this.toast('Saved.');}
     catch(e){this.toast(e.message,'error');}finally{this.masterBusy=false;}
@@ -2900,7 +2907,7 @@ this.setState({role,authStep:"in",screen:d,authenticatedUser:user,cashShift:null
         h('h2',{id:'master-dialog-title',className:'panel-title'},(f.id?'Edit ':'Add ')+label),
         h('div',{className:'field-group'},[
           h('label',{htmlFor:'master-category'},'Main Category *'),
-          h('select',{id:'master-category',autoFocus:needsCategory,required:true,'aria-label':'Main Category',value:f.category,onChange:e=>this.setState({masterForm:{...f,category:e.target.value,subcategoryId:''}})},[
+          h('select',{id:'master-category','data-field':'masterCategory',autoFocus:needsCategory,required:true,'aria-label':'Main Category',value:f.category,onChange:e=>this.setState({masterForm:{...f,category:e.target.value,subcategoryId:''}})},[
             h('option',{value:''},'Select main category'),...this.state.data.CATEGORIES.filter(c=>c.status==='Active').map(c=>h('option',{value:c.name,key:c.name},c.name))
           ]),
           needsCategory?h('p',{role:'status'},'Choose the main category this '+label.toLowerCase()+' belongs to first.'):null
@@ -2911,11 +2918,11 @@ this.setState({role,authStep:"in",screen:d,authenticatedUser:user,cashShift:null
         ]):null,
         !needsCategory?h('div',{className:'field-group'},[
           h('label',{htmlFor:'master-name'},label+' Name *'),
-          h('input',{id:'master-name',autoFocus:true,required:true,value:f.name,maxLength:100,onChange:e=>this.setState({masterForm:{...f,name:e.target.value}})})
+          h('input',{id:'master-name','data-field':'masterName',autoFocus:true,required:true,value:f.name,maxLength:100,onChange:e=>this.setState({masterForm:{...f,name:e.target.value}})})
         ]):null,
         h('div',{className:'dialog-actions'},[
           btn('Cancel',this.closeMasterModal),
-          h('button',{type:'button',className:'kita-button kita-button--primary',style:{background:COLORS.brand,color:'#fff',border:'none'},disabled:needsCategory||!(f.name||'').trim(),onClick:this.saveMaster},f.id?'Save Changes':'Save '+label)
+          h('button',{type:'button',className:'kita-button kita-button--primary',style:{background:COLORS.brand,color:'#fff',border:'none'},onClick:this.saveMaster},f.id?'Save Changes':'Save '+label)
         ])
       ]));
   }
@@ -2993,10 +3000,10 @@ this.setState({role,authStep:"in",screen:d,authenticatedUser:user,cashShift:null
     return dialog([
         null,
         h("div",{key:"name",className:"field-group"},[
-          h("label",{htmlFor:"category-name"},"Category Name *"),h("input",{id:"category-name",autoFocus:true,required:true,value:f.name,onChange:this.setCategoryField("name"),maxLength:100,placeholder:"e.g. Household supplies","aria-invalid":!!categoryError,"aria-describedby":categoryError?"category-error":undefined}),
+          h("label",{htmlFor:"category-name"},"Category Name *"),h("input",{id:"category-name","data-field":"categoryName",autoFocus:true,required:true,value:f.name,onChange:this.setCategoryField("name"),maxLength:100,placeholder:"e.g. Household supplies","aria-describedby":categoryError?"category-error":undefined}),
         ]),
         h("div",{key:"classification",className:"field-group"},[
-          h("label",{htmlFor:"category-classification"},"Classification *"),h("select",{id:"category-classification",required:true,value:f.classification||"",onChange:this.setCategoryField("classification"),"aria-invalid":!!categoryError,"aria-describedby":categoryError?"category-error":undefined},[h("option",{key:"empty",value:""},"Select classification"),...["Perishable","Non-Perishable"].map(value=>h("option",{key:value,value},value))]),
+          h("label",{htmlFor:"category-classification"},"Classification *"),h("select",{id:"category-classification","data-field":"categoryClass",required:true,value:f.classification||"",onChange:this.setCategoryField("classification"),"aria-describedby":categoryError?"category-error":undefined},[h("option",{key:"empty",value:""},"Select classification"),...["Perishable","Non-Perishable"].map(value=>h("option",{key:value,value},value))]),
         ]),
         categoryError?h("div",{key:"error",id:"category-error",role:"alert",className:"alert"},categoryError):null,
         h("div",{key:"actions",className:"dialog-actions"},[btn("Cancel",this.closeCategoryModal),btn(categoryEditing?"Save Changes":"Save Category",this.saveCategory,"primary")]),
@@ -3276,13 +3283,13 @@ this.setState({role,authStep:"in",screen:d,authenticatedUser:user,cashShift:null
                 promoType==="Near-Expiry"?this.promotionExpiryDetails(p):null,
               ]);
             })),
-          ]):React.createElement("div",{key:"s1",style:{marginBottom:24,paddingLeft:44}},React.createElement("select",{value:promoCategory,onChange:this.setPromoCategory,style:{width:320,padding:12,border:"1px solid "+COLORS.border,borderRadius:8,fontSize:14}},[React.createElement("option",{key:"-",value:""},"Select category…"),...data.CATEGORIES.filter(c=>c.status==="Active").map(c=>React.createElement("option",{key:c.name,value:c.name},c.name))])),
+          ]):React.createElement("div",{key:"s1",style:{marginBottom:24,paddingLeft:44}},React.createElement("select",{"data-field":"promoCategory","aria-label":"Promotion category",value:promoCategory,onChange:this.setPromoCategory,style:{width:320,padding:12,border:"1px solid "+COLORS.border,borderRadius:8,fontSize:14}},[React.createElement("option",{key:"-",value:""},"Select category…"),...data.CATEGORIES.filter(c=>c.status==="Active").map(c=>React.createElement("option",{key:c.name,value:c.name},c.name))])),
           stepHeader(3,"Select Date Range"),
           React.createElement("div",{key:"s2",style:{marginBottom:24,paddingLeft:44,display:"flex",alignItems:"center",gap:16,flexWrap:"wrap"}},[
             React.createElement("div",{key:"picker",style:{display:"flex",alignItems:"center",gap:10,border:"1px solid "+COLORS.border,borderRadius:10,padding:"10px 16px",background:"#fff"}},[
-              React.createElement("input",{key:"f",type:"date",min:"2026-07-24",value:promoStartDate,onChange:this.setPromoStartDate,style:{border:"none",fontSize:15,fontWeight:600,outline:"none"}}),
+              React.createElement("label",{key:"f"},React.createElement("input",{key:"f",type:"date",min:"2026-07-24","data-field":"promoStart","aria-label":"Promotion start date",value:promoStartDate,onChange:this.setPromoStartDate,style:{border:"none",fontSize:15,fontWeight:600,outline:"none"}})),
               React.createElement("span",{key:"dash",style:{color:COLORS.textMuted,fontWeight:700}},"—"),
-              React.createElement("input",{key:"t",type:"date",value:promoEndDate,onChange:this.setPromoEndDate,style:{border:"none",fontSize:15,fontWeight:600,outline:"none"}}),
+              React.createElement("label",{key:"t"},React.createElement("input",{key:"t",type:"date","data-field":"promoEnd","aria-label":"Promotion end date",value:promoEndDate,onChange:this.setPromoEndDate,style:{border:"none",fontSize:15,fontWeight:600,outline:"none"}})),
             ]),
             durationDays!=null?React.createElement("span",{key:"dur",style:{fontSize:13,fontWeight:700,color:COLORS.brandDark,background:COLORS.brandBg,padding:"6px 12px",borderRadius:20}},durationDays+" day"+(durationDays===1?"":"s")):null,
           ]),
@@ -3290,7 +3297,7 @@ this.setState({role,authStep:"in",screen:d,authenticatedUser:user,cashShift:null
           React.createElement("div",{key:"s4",style:{paddingLeft:44}},[
             React.createElement("div",{key:"pctrow",style:{marginBottom:16}},[
               React.createElement("label",{key:"l",style:{fontSize:13,fontWeight:700,color:COLORS.textSoft,display:"block",marginBottom:6}},"Discount Percentage"),
-              React.createElement("input",{key:"pct",type:"number",value:promoDiscountPct,onChange:this.setPromoDiscountPct,placeholder:"e.g. 20",style:{width:180,padding:"14px 16px",border:"1px solid "+COLORS.border,borderRadius:10,fontSize:22,fontWeight:800}}),
+              React.createElement("input",{key:"pct",type:"number","data-field":"promoPct","aria-label":"Discount percent",value:promoDiscountPct,onChange:this.setPromoDiscountPct,placeholder:"e.g. 20",style:{width:180,padding:"14px 16px",border:"1px solid "+COLORS.border,borderRadius:10,fontSize:22,fontWeight:800}}),
             ]),
             selectedProducts.length?React.createElement("div",{key:"preview",style:{marginBottom:20,border:"1px solid "+COLORS.border,borderRadius:10,padding:14,background:"#f8faff"}},selectedProducts.map(p=>{ const promoPrice=p.price*(1-pct/100); const belowCost=pct>0 && promoPrice<Number(p.unitPrice??p.cost);
               return React.createElement("div",{key:p.id,style:{display:"flex",justifyContent:"space-between",alignItems:"center",padding:"8px 0",borderBottom:"1px solid #e6ebe9",fontSize:14}},[
