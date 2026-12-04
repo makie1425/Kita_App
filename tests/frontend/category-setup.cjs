@@ -76,7 +76,7 @@ const button=(tree,label)=>nodes(tree).find(n=>n.type==='button'&&text(n)===labe
   app.authPost=async()=>{throw new Error('Please retry');};await app.saveCategory();
   assert.strictEqual(app.state.categoryError,'Please retry');assert(app.state.categoryModalOpen);
   app.state.data.PRODUCTS=[];app.state.data.SUPPLIERS=[{id:1,name:'Supplier'}];
-  Object.assign(app.state,{productsLocal:[],regEditing:null,regProductName:'Paper',regManufacturer:'Maker',regScannedBarcode:'PAPER',regCategory:'Supplies',regBrandId:2,regSubcategoryId:'',regSize:'1',regSizeUnit:'Sheet',regSupplier:'Supplier',regStatus:'Active',regStockUnit:'Piece',regReorderLevel:0});
+  Object.assign(app.state,{productsLocal:[],regEditing:null,regProductName:'Paper',regManufacturer:'Maker',regScannedBarcode:'PAPER',regCategory:'Supplies',regBrandId:2,regSubcategoryId:'',regSize:'1',regSizeUnit:'Sheet',regSupplier:'Supplier',regStatus:'Active',regStockUnit:'Piece',regReorderLevel:0,regUnitPrice:'5',regRetailPrice:'8'});
   let payload;
   app.authPost=async(url,body)=>{payload=body;return {product:{...body,id:1}};};
   app.saveRegistration();assert(payload,'Registration must submit without a subcategory');assert.strictEqual(payload.subcategoryId,null);

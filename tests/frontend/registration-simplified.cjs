@@ -13,7 +13,7 @@ for(const kind of ['Stock','Size'])assert(nodes(app.buildMgrCategories()).some(n
 app.setState({regProductName:'Draft'});
 nodes(app.buildMgrRegistration()).find(n=>n.type==='button'&&text(n)==='Clear Form').props.onClick();
 assert.equal(app.state.regStockUnit,'Piece');assert.equal(app.state.regSizeUnit,'');
-Object.assign(app.state,{regProductName:'Paper',regCategory:'Supplies',regBrandId:1,regSize:'500',regSizeUnit:'Sheet'});
+Object.assign(app.state,{regProductName:'Paper',regCategory:'Supplies',regBrandId:1,regSize:'500',regSizeUnit:'Sheet',regUnitPrice:'5',regRetailPrice:'8'});
 app.toast=()=>{};app.reloadCatalog=async()=>{};let payload;
 app.authPost=async(url,data)=>{payload=data;return {product:{...data,id:1}};};app.saveRegistration();
 assert(payload);assert(!Object.hasOwn(payload,'supplierId'));assert(!Object.hasOwn(payload,'minStock'));

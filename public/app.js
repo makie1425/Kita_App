@@ -1240,7 +1240,7 @@ this.setState({role,authStep:"in",screen:d,authenticatedUser:user,cashShift:null
   };
   saveRegistration=()=>{
     if(this.registrationBusy)return;
-    const requiredFields={regProductName:'Product name',regCategory:'Category',regBrandId:'Brand',regSize:'Size',regSizeUnit:'Size Unit',regStockUnit:'Stock Unit',...(this.state.regParentId?{regVariantLabel:'Variant label'}:{}),...(this.state.regEditing?{regUnitPrice:'Purchase cost',regRetailPrice:'Selling price',regEditReason:'Reason for changes'}:{})};
+    const requiredFields={regProductName:'Product name',regCategory:'Category',regBrandId:'Brand',regSize:'Size',regSizeUnit:'Size Unit',regStockUnit:'Stock Unit',regUnitPrice:'Purchase cost',regRetailPrice:'Selling price',...(this.state.regParentId?{regVariantLabel:'Variant label'}:{}),...(this.state.regEditing?{regEditReason:'Reason for changes'}:{})};
     const missing=Object.entries(requiredFields).filter(([key])=>this.state[key]==null||String(this.state[key]).trim()==='').map(([,label])=>label);
     if(missing.length){this.toast('Complete all required fields: '+missing.join(', ')+'.','error');return;}
 
@@ -1250,10 +1250,11 @@ this.setState({role,authStep:"in",screen:d,authenticatedUser:user,cashShift:null
     const name = regProductName.trim();
     if(!name||!regCategory){ this.toast("Product name and category are required.","error"); return; }
     const qty=this.state.regEditing?(productsLocal||data.PRODUCTS).find(p=>p.id===this.state.regEditing).stock:0;
-    const unitPrice=this.state.regEditing?regUnitPrice:"0";
-    const retailPrice=this.state.regEditing?(regRetailPrice||regUnitPrice):"0";
+    const unitPrice=regUnitPrice;
+    const retailPrice=regRetailPrice;
     const price=Number(retailPrice);
-    if(!this.validAmount(retailPrice)){ this.toast("Enter a valid retail price or unit price.","error"); return; }
+    if(!this.validAmount(retailPrice)){ this.toast("Enter a valid selling price with at most two decimal places.","error"); return; }
+    if(price<=0){ this.toast("Selling price must be greater than zero.","error"); return; }
     if(!this.validAmount(unitPrice)){this.toast("Enter a valid unit price with at most two decimal places.","error");return;}
     const calculatedCost="0";
     if(calculatedCost===""){ this.toast("Enter a valid unit price to calculate cost price.","error"); return; }
@@ -2954,11 +2955,11 @@ this.setState({role,authStep:"in",screen:d,authenticatedUser:user,cashShift:null
       group("02","Stock settings","Stock Unit is one inventory unit, such as Bottle, Pack, or Piece. Quantities are whole units; use Size and Measurement Unit for the contents (for example, 500 mL per Bottle). New products start with zero stock.",[
         h('div',{className:'registration-stock-unit'},[select("regStockUnit","Stock Unit",units,true),h("small",null,"The unit counted or sold, such as Bottle, Piece, or Ream.")]),
       ]),
-      s.regEditing?group("03","Pricing","Purchase cost and selling price are recorded separately.",[
+      group("03","Pricing","Purchase cost and selling price are recorded separately.",[
         field("regUnitPrice","Purchase cost per stock unit (\u20B1)",{type:"number",required:true}),
 
         field("regRetailPrice","Selling price per stock unit (\u20B1)",{type:"number",help:"Enter the selling price for one stock unit."}),
-      ]):null,
+      ]),
       s.regEditing?field("regEditReason","Reason for changes"):null,
       h("div",{key:"save",className:"form-actions"},[
         h("span",{className:"form-action-note"},"Fields marked * are required. Assign suppliers in Suppliers and set minimum stock in Inventory. Add new units in Categories."),
