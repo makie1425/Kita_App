@@ -3117,10 +3117,7 @@ this.setState({role,authStep:"in",screen:d,authenticatedUser:user,cashShift:null
     ]);
     return React.createElement("div",null,[
       React.createElement("div",{style:{display:"grid",gap:16,marginBottom:20}},[
-        React.createElement("div",{key:"t"},[
-          React.createElement("div",{key:"h",style:{fontSize:28,fontWeight:800}},"Promotions"),
-          React.createElement("div",{key:"s",style:{fontSize:15,color:COLORS.textSoft,marginTop:4}},"Manager-configured, time-bound product discounts — applied automatically at checkout when active"),
-        ]),
+        React.createElement("div",{key:"t",style:{fontSize:28,fontWeight:800}},"Promotions"),
         React.createElement("div",{key:"kpis",className:"inventory-summary",style:{marginBottom:0}},[
           kpi("Active Promotions",activeCount,null,COLORS.green),
           kpi("Items Currently on Promo",itemsOnPromo,null,COLORS.brand),
