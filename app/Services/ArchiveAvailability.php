@@ -8,6 +8,7 @@ class ArchiveAvailability
         $ids=$records->pluck($kind==='categories'?'name':'id')->all();
         $products=$kind==='products'?$ids:($kind==='categories'?WorkspaceRead::table('products')->whereIn('category',$ids)->pluck('id')->all():[]);
         if ($products) {
+            abort_if(WorkspaceRead::table('products')->whereIn('id',$products)->where('stock','>',0)->exists(),409,'Products that still have stock cannot be archived. Sell, return or write off the remaining stock first.');
             abort_if(WorkspaceRead::table('inventory_allocations as a')->joinSub(WorkspaceRead::table('transactions'),'t','t.uuid','=','a.referenceId')->whereIn('a.productId',$products)->where('a.referenceType','payment_reservation')->where('t.status','Pending Payment')->exists(),409,'Resolve pending payments before archiving these products.');
             abort_if(WorkspaceRead::table('inventory_count_lines as l')->joinSub(WorkspaceRead::table('inventory_counts'),'c','c.id','=','l.countId')->whereIn('l.productId',$products)->where('c.status','Open')->exists(),409,'Complete or cancel the open stock count before archiving these products.');
             abort_if(WorkspaceRead::table('adjustments')->whereIn('productId',$products)->where('status','Pending Admin Approval')->exists(),409,'Resolve pending stock adjustments before archiving these products.');

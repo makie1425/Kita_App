@@ -140,7 +140,7 @@ class ProductMasterController extends Controller
         })->values();
         if ($request->boolean('lowStock')) $current = $current->where('needsReorder', true)->values();
         $movementCount = (clone $movements)->count();
-        $movements->leftJoinSub(\App\Services\WorkspaceRead::table('users'), 'actor', fn ($join) => $join->on('actor.id', '=', 'm.userId')->on('actor.role', '=', 'm.userRole'))
+        $movements->leftJoinSub(\Illuminate\Support\Facades\DB::table('users')->select('id', 'role', 'name'), 'actor', fn ($join) => $join->on('actor.id', '=', 'm.userId')->on('actor.role', '=', 'm.userRole'))
             ->leftJoinSub(\App\Services\WorkspaceRead::table('receiving_records'), 'receipt', fn ($join) => $join->on('receipt.id', '=', 'm.referenceId')->where('m.referenceType', 'purchase_receiving'));
         return response()->json([
             'batches' => \App\Services\InventoryAvailability::batches($query->orderByDesc('b.receivedDate')->orderByDesc('b.id')->get(['b.*', 'p.name', 'p.category', 'p.size', 'p.sizeUnit', 'p.stockUnit', 'p.status as productStatus', 'p.archivedAt as productArchivedAt', 'brand.name as brand', 'sub.name as subcategory', 'supplier.name as supplier', 'receipt.poId', 'receipt.deliveryReference', 'receipt.receivedBy', 'batch_request.requested_at as requestedAt', 'receipt.received_at as receivedAt'])),

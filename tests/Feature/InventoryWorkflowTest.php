@@ -104,9 +104,10 @@ class InventoryWorkflowTest extends TestCase
         $this->postJson('/api/inventory/workflows/archive',['kind'=>'products','ids'=>['1']])->assertConflict();
         $this->assertDatabaseHas('products',['id'=>1,'status'=>'Active']);
         $this->postJson('/api/inventory/workflows/counts/'.$id,['action'=>'Cancel','reason'=>'Finished'])->assertOk();
+        DB::table('products')->where('id',1)->update(['stock'=>0]);
         $this->postJson('/api/inventory/workflows/archive',['kind'=>'products','ids'=>['1']])->assertOk();
         $this->postJson('/api/inventory/workflows/archive',['kind'=>'products','ids'=>['1'],'action'=>'restore'])->assertOk();
-        $this->assertDatabaseHas('products',['id'=>1,'status'=>'Active','stock'=>10]);
+        $this->assertDatabaseHas('products',['id'=>1,'status'=>'Active','stock'=>0]);
     }
 
     public function test_inventory_supplier_filter_includes_linked_products_and_matches_stock_filter(): void
@@ -117,8 +118,15 @@ class InventoryWorkflowTest extends TestCase
         $this->getJson('/api/inventory-history?supplierId='.$supplier.'&stockCondition=out')->assertOk()->assertJsonCount(0,'products');
     }
 
+    public function test_products_with_stock_cannot_be_archived(): void
+    {
+        $this->postJson('/api/inventory/workflows/archive',['kind'=>'products','ids'=>['1']])->assertConflict();
+        $this->assertDatabaseHas('products',['id'=>1,'status'=>'Active','stock'=>10]);
+    }
+
     public function test_archive_persists_and_cashiers_are_denied(): void
     {
+        DB::table('products')->where('id',1)->update(['stock'=>0]);
         $this->postJson('/api/inventory/workflows/archive', ['kind' => 'products', 'ids' => ['1']])->assertOk();
         $this->assertDatabaseHas('products', ['id' => 1, 'status' => 'Inactive', 'archivedAt' => now()->toDateString()]);
         $this->actingAs($this->assignMember(User::factory()->create(['role' => 'cashier'])));
