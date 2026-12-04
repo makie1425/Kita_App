@@ -1036,7 +1036,7 @@ button[data-action-tone="red"], .logout-button, .drawer-close,
 .notif-toolbar button[aria-label="Close notifications"] {
   --action-color: #b91c1c; --action-hover: #991b1b;
 }
-button[data-action-tone="green"] { --action-color: #15803d; --action-hover: #166534; }
+button[data-action-tone="green"] { --action-color: #1747e8; --action-hover: #1236b8; }
 button[data-action-tone="blue"], a.kita-button, .notif-more,
 .notif-toolbar button:not([aria-label]), .link-button {
   --action-color: #1747e8; --action-hover: #1236b8;
@@ -1055,6 +1055,12 @@ button[data-action-tone]:hover:not(:disabled), .logout-button:hover,
   background: var(--action-hover) !important; border-color: var(--action-hover) !important;
 }
 button[data-action-tone]:disabled { opacity: .55; cursor: not-allowed; }
+button[data-action-tone="outline"] {
+  background: #fff !important; color: #1236b8 !important; border-color: #b9caff !important;
+}
+button[data-action-tone="outline"]:hover:not(:disabled) {
+  background: #eaf0ff !important; border-color: #1747e8 !important;
+}
 
 .payment-status-note { padding: 12px 16px; border-radius: 8px; font-weight: 600; }
 [data-status-tone="pending"] { color: #92620a; background: #fdf3dc; }

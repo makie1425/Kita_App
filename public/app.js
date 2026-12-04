@@ -11,12 +11,7 @@ const COLORS = {
 };
 
 const mojibakeReplacements = [
-  ["₱", "\u20B1"], ["—", " - "], ["…", "..."], ["−", "-"], ["⚠", "[!]"],
-  ["🔍", "[Search]"], ["✕", "x"], ["🔒", "[Lock]"], ["⟳", "..."],
-  ["▲", "^"], ["▼", "v"], ["×", "x"], ["·", " - "], ["📷", "[Photo]"],
-  ["→", "->"], ["←", "<-"], ["▾", "v"], ["🖨", "[Print]"], ["✓", "[OK]"],
-  ["⏳", "[Time]"], ["🎉", "[Event]"], ["📉", "[Chart]"], ["🗂", "[Category]"],
-  ["★", "*"], ["☆", "-"], ["⛔", "[Block]"], ["Δ", "Delta"], ["ⓘ", "?"]
+  ["🔍 ", ""], ["🔒 ", ""], ["⟳ ", ""], ["📷 ", ""], ["🖨 ", ""], ["⏳ ", ""], ["🎉 ", ""], ["📉 ", ""], ["🗂 ", ""], ["⛔ ", ""]
 ];
 function cleanMojibake(value) {
   if (typeof value !== "string") return value;
@@ -25,9 +20,10 @@ function cleanMojibake(value) {
 const originalCreateElement = React.createElement;
 function actionTone(label) {
   const text=String(label||"").trim().replace(/^[+\s]+/,"");
-  if (/^(cancel|close|deactivate|inactive|delete|remove|reject|decline|void|log out|flag|move to archive)\b/i.test(text)) return "red";
-  if (/^(activate|active|approve|confirm|save|saving|create|add|submit|receive|restore|apply|mark all|posting)\b/i.test(text)) return "green";
-  if (/^(edit|view|print|download|export|refresh|refreshing|retry|load|loading|look up|search|back|next|previous|clear|reset|run backup|creating|start|charge|purchase|register|request|copy|switch|sign in|signing|verify|verifying)\b/i.test(text)) return "blue";
+  if (/^(cancel|close|back)$/i.test(text)) return "outline";
+  if (/^(cancel|deactivate|inactive|delete|remove|reject|decline|void|log out|flag|move to archive|archive$)\b/i.test(text)) return "red";
+  if (/^(edit|view|print|download|export|refresh|refreshing|retry|load more|look up|back|next|previous|clear|reset|copy|switch)\b/i.test(text)) return "outline";
+  if (/^(activate|active|approve|confirm|save|saving|create|add|submit|receive|restore|apply|mark all|posting|loading|search|run backup|creating|start|charge|purchase|register|request|sign in|signing|verify|verifying)\b/i.test(text)) return "blue";
   return null;
 }
 React.createElement = (type, props, ...children) => {
@@ -38,7 +34,7 @@ React.createElement = (type, props, ...children) => {
     const label=children.flat(Infinity).filter(value=>typeof value==="string"||typeof value==="number").map(cleanMojibake).join(" ");
     const classes=cleanProps?.className||"";
     const explicitDanger=classes.includes("kita-button--danger")||cleanProps?.style?.color===COLORS.red||cleanProps?.style?.background===COLORS.red;
-    const tone=cleanProps?.['data-action-tone']||(explicitDanger?"red":actionTone(label))||(classes.includes("kita-button--green")?"green":classes.includes("kita-button")?"blue":null);
+    const tone=cleanProps?.['data-action-tone']||(explicitDanger?"red":actionTone(label))||(classes.includes("kita-button")?"blue":null);
     if(tone)cleanProps={...cleanProps,'data-action-tone':tone};
   }
   // Shared presentation hooks for the existing screen builders; event props stay intact.
@@ -117,7 +113,7 @@ function statusValue(value) {
   return /^(pending payment|paid|unpaid|cancelled|canceled|active|inactive|partially refunded|refunded|voided|failed|expired|payment reserved|payment reservation|payment reservation released|payment confirmed)$/i.test(String(value))?badge(value):value;
 }
 
-const PRODUCT_MEASUREMENT_UNITS={"Weight": {"mg": "mg (Milligram)", "g": "g (Gram)", "kg": "kg (Kilogram)", "tonne": "t (Metric tonne)", "oz": "oz (Ounce ? weight)", "lb": "lb (Pound)"}, "Volume": {"mL": "mL (Milliliter)", "cL": "cL (Centiliter)", "dL": "dL (Deciliter)", "Liter": "L (Liter)", "kL": "kL (Kiloliter)", "US fl oz": "fl oz (US fluid ounce)", "US pint": "pt (US pint)", "US quart": "qt (US quart)", "US gallon": "gal (US gallon)", "Imp gallon": "gal (Imperial gallon)", "cm3": "cm? (Cubic centimeter)", "m3": "m? (Cubic meter)"}, "Length": {"mm": "mm (Millimeter)", "cm": "cm (Centimeter)", "m": "m (Meter)", "km": "km (Kilometer)", "in": "in (Inch)", "ft": "ft (Foot)", "yd": "yd (Yard)"}, "Area": {"cm2": "cm? (Square centimeter)", "m2": "m? (Square meter)", "in2": "in? (Square inch)", "ft2": "ft? (Square foot)"}, "Count": {"Piece": "Piece", "Pair": "Pair", "Dozen": "Dozen", "Sheet": "Sheet", "Serving": "Serving", "Tablet": "Tablet", "Capsule": "Capsule"}};
+const PRODUCT_MEASUREMENT_UNITS={"Weight": {"mg": "mg (Milligram)", "g": "g (Gram)", "kg": "kg (Kilogram)", "tonne": "t (Metric tonne)", "oz": "oz (Ounce · weight)", "lb": "lb (Pound)"}, "Volume": {"mL": "mL (Milliliter)", "cL": "cL (Centiliter)", "dL": "dL (Deciliter)", "Liter": "L (Liter)", "kL": "kL (Kiloliter)", "US fl oz": "fl oz (US fluid ounce)", "US pint": "pt (US pint)", "US quart": "qt (US quart)", "US gallon": "gal (US gallon)", "Imp gallon": "gal (Imperial gallon)", "cm3": "cm? (Cubic centimeter)", "m3": "m? (Cubic meter)"}, "Length": {"mm": "mm (Millimeter)", "cm": "cm (Centimeter)", "m": "m (Meter)", "km": "km (Kilometer)", "in": "in (Inch)", "ft": "ft (Foot)", "yd": "yd (Yard)"}, "Area": {"cm2": "cm? (Square centimeter)", "m2": "m? (Square meter)", "in2": "in? (Square inch)", "ft2": "ft? (Square foot)"}, "Count": {"Piece": "Piece", "Pair": "Pair", "Dozen": "Dozen", "Sheet": "Sheet", "Serving": "Serving", "Tablet": "Tablet", "Capsule": "Capsule"}};
 function peso(n){ n=Number(n)||0; return "₱"+n.toLocaleString("en-PH",{minimumFractionDigits:2,maximumFractionDigits:2}); }
 function statusLabel(status){return ({"Pending Approval":"Pending","Proceed to Purchase":"Under Review","Declined":"Rejected","Disapproved":"Rejected","Canceled":"Cancelled","Nearly expired":"Near Expiry"})[status]||status;}
 function badge(status){ const c=statusStyle(status); return React.createElement("span",{className:"status-badge",style:{background:c.bg,color:c.fg,fontSize:11,fontWeight:700,padding:"3px 10px",borderRadius:20,display:"inline-block",whiteSpace:"nowrap"}},statusLabel(status)); }
@@ -1562,7 +1558,7 @@ this.setState({role,authStep:"in",screen:d,authenticatedUser:user,cashShift:null
       card([field("refundLookup","Transaction number"),btn("Find Transaction",this.doRefundLookup,"primary")],{marginBottom:16}),
       refundError?React.createElement("p",{key:"error",role:"alert",style:{color:COLORS.red}},refundError):null,
       refundTxn?card([
-        React.createElement("h3",{key:"transaction"},refundTxn.uuid+" ? "+peso(refundTxn.total)+" ? "+refundTxn.status),
+        React.createElement("h3",{key:"transaction"},refundTxn.uuid+" · "+peso(refundTxn.total)+" · "+refundTxn.status),
         refundTxn.promotionDiscount!=null?React.createElement('dl',{className:'transaction-discount-breakdown'},[['Promotion Discount',refundTxn.promotionDiscount],[refundTxn.discountType==='pwd'?'PWD Discount':refundTxn.discountType==='senior'?'Senior Discount':refundTxn.discountType==='employee'?'Employee Discount':'Customer Discount',refundTxn.customerDiscount],['Price Override Discount',refundTxn.overrideDiscount]].map(([label,value])=>React.createElement('div',{key:label},[React.createElement('dt',null,label),React.createElement('dd',null,peso(value))]))):null,
         this.state.approvalResult?React.createElement("p",{key:"result"},this.state.approvalResult):null,
         this.state.exchangeTransaction?btn('View replacement receipt',()=>this.setState({exchangeReceiptOpen:true})):null,
@@ -1617,7 +1613,7 @@ this.setState({role,authStep:"in",screen:d,authenticatedUser:user,cashShift:null
       ])):form;
     }
     const expected=Number(s.cashShiftExpected||0),difference=Number(s.countedCash||0)-expected;
-    return h('div',null,[card([h('h2',null,'Current Cash Drawer'),h('p',null,'Cashier: '+shift.cashier_name+' ? Opened: '+shift.opened_at),kpi('Starting Cash',peso(shift.opening_cash)),kpi('Expected Cash',peso(expected)),btn('Refresh Balance',this.loadCashShift),btn('Print Shift Summary',()=>window.open('/api/cashier-shifts/'+shift.id+'/report','_blank','noopener'))]),
+    return h('div',null,[card([h('h2',null,'Current Cash Drawer'),h('p',null,'Cashier: '+shift.cashier_name+' · Opened: '+shift.opened_at),kpi('Starting Cash',peso(shift.opening_cash)),kpi('Expected Cash',peso(expected)),btn('Refresh Balance',this.loadCashShift),btn('Print Shift Summary',()=>window.open('/api/cashier-shifts/'+shift.id+'/report','_blank','noopener'))]),
       card([h('h3',null,'Add or Remove Cash'),h('select',{value:s.cashMoveType,onChange:e=>this.setState({cashMoveType:e.target.value})},[h('option',{value:'added'},'Add cash'),h('option',{value:'removed'},'Remove cash')]),field('Amount (PHP)',s.cashMoveAmount,e=>this.setState({cashMoveAmount:e.target.value})),h('input',{placeholder:'Reason',value:s.cashMoveReason,onChange:e=>this.setState({cashMoveReason:e.target.value})}),h('select',{value:s.cashMoveManagerId,onChange:e=>this.setState({cashMoveManagerId:e.target.value})},[h('option',{value:''},'Select approving manager'),...(s.data?.USERS?.manager||[]).filter(m=>m.status==='Active').map(m=>h('option',{key:m.id,value:m.id},m.name))]),h('input',{type:'password',placeholder:'Manager 4-digit PIN',value:s.cashMovePin,onChange:e=>this.setState({cashMovePin:e.target.value})}),btn('Record Cash Movement',this.moveCashShift)]),
       card([h('h3',null,'Close Shift'),field('Cash Counted (PHP)',s.countedCash,e=>this.setState({countedCash:e.target.value})),s.countedCash!==''?h('p',null,'Difference: '+peso(difference)):null,s.countedCash!==''&&Math.round(difference*100)!==0?h('input',{placeholder:'Explain shortage or excess',value:s.differenceReason,onChange:e=>this.setState({differenceReason:e.target.value})}):null,btn('Close Shift',this.closeCashShift,'primary')]),
       (s.cashShiftEntries||[]).length?this.recordTable('cash-shift-entries',['Time','Type','Amount','Reference','Reason'],s.cashShiftEntries.map(e=>tr([td(e.created_at),td(e.type),td(peso(e.amount)),td(e.reference||''),td(e.reason||'')],e.id))):null]);
@@ -2364,7 +2360,7 @@ this.setState({role,authStep:"in",screen:d,authenticatedUser:user,cashShift:null
       h('div',{className:'po-filter-panel'},[h('div',{className:'po-filter-fields'},[
         field('purchaseSupplierFilter','Supplier',[['','All Suppliers'],...(this.state.data?.SUPPLIERS||[]).map(s=>[s.id,s.name])]),
         field('purchaseStatusFilter','Status',[['','All PO Status'],...['Pending Approval','Approved / Waiting for Delivery','Declined','Completed','Partially Received','Fully Received','Received with Discrepancy','Pending','Approved','Draft','Closed','Cancelled'].map(s=>[s,statusLabel(s)])]),field('purchaseFrom','PO Date From'),field('purchaseTo','PO Date To')]),
-        h('div',{className:'po-filter-bottom'},[h('input',{type:'search','aria-label':'Search purchase records',placeholder:'Search purchase records...',value:this.state.tableViews['purchase-order-workspace']?.query||'',onChange:e=>this.setTableView('purchase-order-workspace',{query:e.target.value,page:1})}),h('div',{className:'po-filter-actions'},[btn('Clear Filters',()=>{this.setState({purchaseSupplierFilter:'',purchaseStatusFilter:'',purchaseFrom:'',purchaseTo:''});this.setTableView('purchase-order-workspace',{query:'',page:1});}),btn('Refresh',()=>this.reloadPurchasing())])])]),
+        h('div',{className:'po-filter-bottom'},[h('input',{type:'search','aria-label':'Search purchase records',placeholder:'Search purchase records...',value:this.state.tableViews['purchase-order-workspace']?.query||'',onChange:e=>this.setTableView('purchase-order-workspace',{query:e.target.value,page:1})}),h('div',{className:'po-filter-actions'},[btn('Clear filters',()=>{this.setState({purchaseSupplierFilter:'',purchaseStatusFilter:'',purchaseFrom:'',purchaseTo:''});this.setTableView('purchase-order-workspace',{query:'',page:1});}),btn('Refresh',()=>this.reloadPurchasing())])])]),
       this.recordTable('purchase-order-workspace',['Request Number','Request Date','Supplier','Items','Expected Delivery','Status','Actions'],orders.map(o=>tr([td(o.id),td(String(o.sourceRequest?.dateRequested||o.created||'').slice(0,10)),td(o.supplierName||this.purchaseSupplier(o.supplierId??o.lines[0]?.supplierId)),td(o.lines.length),td(o.expectedDeliveryDate||'Not scheduled'),td(badge(o.status)),td(h('div',{className:'po-row-actions'},[btn('View',()=>this.setState({purchaseOrderDetail:o.id}),'primary'),o.posted?h('a',{className:'kita-button',href:'/purchase-orders/'+encodeURIComponent(o.id)+'/order',target:'_blank',rel:'noopener'},'Print Supplier PO'):null]))],o.id)),{externalSearch:true}),this.purchaseOrderDetails(),this.purchaseReviewDetails()]);
   }
   loadSupplierAccounts=async()=>{
@@ -3122,7 +3118,6 @@ this.setState({role,authStep:"in",screen:d,authenticatedUser:user,cashShift:null
     ]);
     return React.createElement("div",null,[
       React.createElement("div",{style:{display:"grid",gap:16,marginBottom:20}},[
-        React.createElement("div",{key:"t",style:{fontSize:28,fontWeight:800}},"Promotions"),
         React.createElement("div",{key:"kpis",className:"inventory-summary",style:{marginBottom:0}},[
           kpi("Active Promotions",activeCount,null,COLORS.green),
           kpi("Items Currently on Promo",itemsOnPromo,null,COLORS.brand),
@@ -3480,7 +3475,7 @@ this.setState({role,authStep:"in",screen:d,authenticatedUser:user,cashShift:null
   buildAdmManagers(){
     const h=React.createElement,{accountsLocal,acctModalOpen,acctModalMode,acctForm:f}=this.state;
     const roles=this.state.role==="manager"?["cashier"]:this.state.role==="superadmin"?["admin"]:["cashier","manager"];
-    const title=this.state.role==="superadmin"?"User Management":this.state.role==="manager"?"Cashier Accounts":"Manage Accounts";
+    const title=this.state.role==="superadmin"?"User Management":this.state.role==="manager"?"Cashier Accounts":"Account Management";
     const input=(key,label,type="text")=>h("label",{key,style:{display:"block",fontSize:12,fontWeight:700,marginBottom:10}},[label,h("input",{type,value:f[key]||"",onChange:this.setAcctField(key),autoComplete:type==="password"?"new-password":"off",style:{width:"100%",boxSizing:"border-box",padding:10,marginTop:4,border:"1px solid "+COLORS.border,borderRadius:8}})]);
     return h("div",null,[moduleTitle(title),btn("Create Account",this.openAcctModal("create"),"primary"),
       h("div",{className:"sa-filters"},[
@@ -3621,7 +3616,7 @@ this.setState({role,authStep:"in",screen:d,authenticatedUser:user,cashShift:null
     finally{this.setState({saBackupSaving:false});}
   };
   buildSaBackup(){const h=React.createElement,d=this.state.saBackupData;
-    return h('section',{className:'sa-panel'},[h('h2',null,'Database Backup'),
+    return h('section',{className:'sa-panel'},[
       h('p',null,'Encrypted full-database snapshots. Download and retain your backup securely. Local files can be lost when this service restarts or redeploys; persistent private storage is required for server retention.'),
       h('p',null,'Restore requires the matching application version and encryption key, and is performed by the server operator.'),
       d?h('div',{className:'form-grid'},[
@@ -3636,7 +3631,7 @@ this.setState({role,authStep:"in",screen:d,authenticatedUser:user,cashShift:null
       d?this.recordTable('sa-backups',['Created','Size','Actions'],d.backups.map(b=>tr([td(new Date(b.created_at).toLocaleString()),td((b.bytes/1048576).toFixed(2)+' MB'),td(h('a',{href:'/api/backups/'+encodeURIComponent(b.id)+'/download'},'Download encrypted backup'))],b.id))):h('p',null,'Open or refresh to load backups.')]);
   }
   buildSaAudit(){const h=React.createElement,d=this.state.saAuditData,f=this.state.auditFilters||{};
-    return h('section',{className:'sa-panel'},[h('h2',null,'Audit Logs'),h('p',null,'Your administrative actions, recorded from activation of audit logging. Latest 100 matching events; timestamps shown in Asia/Manila.'),
+    return h('section',{className:'sa-panel'},[h('p',null,'Your administrative actions, recorded from activation of audit logging. Latest 100 matching events; timestamps shown in Asia/Manila.'),
       h('div',{className:'form-grid'},['from','to','action'].map(key=>h('label',{key},[key,h('input',{type:key==='action'?'search':'date',value:f[key]||'',onChange:e=>this.setState({auditFilters:{...f,[key]:e.target.value}})})]))),
       h('label',null,['Result',h('select',{value:f.result||'',onChange:e=>this.setState({auditFilters:{...f,result:e.target.value}})},['','success','failure'].map(v=>h('option',{value:v,key:v},v||'All')))]),btn('Apply filters',()=>this.loadSaRecords('audit')),
       this.state.saRecordsError?h('p',{role:'alert'},this.state.saRecordsError):null,
@@ -3666,21 +3661,21 @@ this.setState({role,authStep:"in",screen:d,authenticatedUser:user,cashShift:null
       cashier:[{label:null,items:[{key:"pos",label:"Checkout"},{key:"refunds",label:"Refunds / Exchanges / Voids"},{key:"shift",label:"My Shift Transactions"}]}],
       manager:[{label:"OPERATIONS",items:[{key:"mgrDashboard",label:"Dashboard"},{key:"pos",label:"Checkout"},{key:"cashDrawers",label:"Cash Drawer Shifts"}]},
         {label:"PURCHASE ORDERS",items:[{key:"mgrRequest",label:"Create Purchase Request"},{key:"mgrRequestView",label:"Purchase Requests"},{key:"purchaseOrders",label:"Purchase Orders"},{key:"mgrPurchaseHistory",label:"Transaction History"},{key:"mgrPO",label:"Stock Receiving"}]},
-        {label:"INVENTORY",items:[{key:"mgrInventory",label:"Inventory"},{key:"mgrCategories",label:"Categories / Brands"},{key:"mgrRegistration",label:"Barcode/Item Registration"},{key:"archive",label:"Archive"}]},
+        {label:"INVENTORY",items:[{key:"mgrInventory",label:"Inventory"},{key:"mgrCategories",label:"Categories / Brands"},{key:"mgrRegistration",label:"Product Registration"},{key:"archive",label:"Archive"}]},
         {label:"REPORTS",items:[{key:"admReports",label:"Reports"}]},
         {label:"TEAM & MERCH",items:[{key:"mgrCashiers",label:"Cashier Accounts"},{key:"mgrPromotions",label:"Promotions"},{key:"mgrSupplier",label:"Suppliers"}]}],
-      admin:[{label:null,items:[{key:"admDashboard",label:"Dashboard/Analytics"}]},
+      admin:[{label:null,items:[{key:"admDashboard",label:"Dashboard"}]},
         {label:"PURCHASING",items:[{key:"admPurchasedOrders",label:"Purchase Requests"},{key:"admForwarded",label:"Approved Purchase Requests"},{key:"admDisapproved",label:"Rejected Purchase Requests"},{key:"admReceivingApprovals",label:"Receiving History"}]},
         {label:"CONTROLS",items:[{key:"mgrCategories",label:"Categories / Brands"},{key:"mgrRegistration",label:"Product Registration"},{key:"mgrInventory",label:"Inventory"},{key:"admInventoryApprovals",label:"Inventory Adjustment Approvals"},{key:"admSuppliers",label:"Suppliers"},{key:"purchaseOrders",label:"Purchase Orders"},{key:"admReports",label:"Reports"},{key:"archive",label:"Archive"}]},
-        {label:"ADMIN",items:[{key:"admManagers",label:"Manage Accounts"},{key:"admNotifications",label:"Notifications"}]}],
-      superadmin:[{label:null,items:[{key:"saDashboard",label:"Dashboard"},{key:"saAdmins",label:"Account Management"},{key:"saRoles",label:"Role and Permission Management"},{key:"saBackup",label:"Database Backup"},{key:"saAudit",label:"Audit Logs"}]}],
+        {label:"ADMIN",items:[{key:"admManagers",label:"Account Management"},{key:"admNotifications",label:"Notifications"}]}],
+      superadmin:[{label:null,items:[{key:"saDashboard",label:"Dashboard"},{key:"saAdmins",label:"Account Management"},{key:"saRoles",label:"Roles & Permissions"},{key:"saBackup",label:"Database Backup"},{key:"saAudit",label:"Audit Logs"}]}],
     };
     const navGroups=(navMap[s.role]||[]).map(g=>({label:g.label,items:g.items.map(it=>({key:it.key,label:it.label,icon:navigationIcon(it.key),go:this.goScreen(it.key),className:s.screen===it.key?"nav-item nav-item--active":"nav-item",current:s.screen===it.key?"page":undefined,
       style:{padding:"9px 12px",borderRadius:8,fontSize:13,fontWeight:600,cursor:"pointer",marginBottom:2,background:s.screen===it.key?"rgba(255,255,255,0.14)":"transparent"}}))}));
-    const titles={purchaseOrders:"Purchase Orders",supplierAccounts:"Supplier Balances",pos:"Checkout",refunds:"Refunds / Exchanges / Voids",shift:"My Shift Transactions",mgrDashboard:"Manager Dashboard",mgrRequest:"Create Purchase Request",mgrRequestView:"Purchase Requests",mgrPurchaseHistory:"Transaction History",mgrPO:"Stock Receiving",
-      cashDrawers:"Cash Drawer Shifts",mgrInventory:"Inventory",mgrCategories:"Categories",mgrRegistration:"Barcode/Item Registration",mgrCashiers:"Cashier Accounts",mgrPromotions:"Promotions",mgrSupplier:"Suppliers",archive:"Archive",
-      admDashboard:"Dashboard/Analytics",admPurchasedOrders:"Purchase Requests",admForwarded:"Approved Purchase Requests",admDisapproved:"Rejected Purchase Requests",
-      admReceivingApprovals:"Receiving History",admInventoryApprovals:"Inventory Adjustment Approvals",admSuppliers:"Suppliers",admReports:"Reports",admManagers:"Manage Accounts",admNotifications:"Notifications",
+    const titles={purchaseOrders:"Purchase Orders",supplierAccounts:"Supplier Balances",pos:"Checkout",refunds:"Refunds / Exchanges / Voids",shift:"My Shift Transactions",mgrDashboard:"Dashboard",mgrRequest:"Create Purchase Request",mgrRequestView:"Purchase Requests",mgrPurchaseHistory:"Transaction History",mgrPO:"Stock Receiving",
+      cashDrawers:"Cash Drawer Shifts",mgrInventory:"Inventory",mgrCategories:"Categories / Brands",mgrRegistration:"Product Registration",mgrCashiers:"Cashier Accounts",mgrPromotions:"Promotions",mgrSupplier:"Suppliers",archive:"Archive",
+      admDashboard:"Dashboard",admPurchasedOrders:"Purchase Requests",admForwarded:"Approved Purchase Requests",admDisapproved:"Rejected Purchase Requests",
+      admReceivingApprovals:"Receiving History",admInventoryApprovals:"Inventory Adjustment Approvals",admSuppliers:"Suppliers",admReports:"Reports",admManagers:"Account Management",admNotifications:"Notifications",
       saDashboard:"Dashboard",saAdmins:"Account Management",saRoles:"Roles & Permissions",saBackup:"Database Backup",saAudit:"Audit Logs"};
     let activeScreen=null;
     if(data || s.role==="superadmin"){
