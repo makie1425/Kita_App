@@ -1658,7 +1658,7 @@ this.setState({role,authStep:"in",screen:d,authenticatedUser:user,cashShift:null
     return React.createElement("div",null,[
       moduleTitle("My Shift Transactions",`${me.name} · Today, ${today||""}`),
       this.buildCashShift(),
-      h("div",{key:"past",className:"action-group"},[btn("View Past Shifts",this.loadCashShiftHistory)]),
+      React.createElement("div",{key:"past",className:"action-group"},[btn("View Past Shifts",this.loadCashShiftHistory)]),
       (this.state.cashShiftHistory||[]).length?this.recordTable("cash-shift-history",["Shift","Cashier","Opened","Closed","Starting Cash","Expected","Counted","Report"],this.state.cashShiftHistory.map(x=>tr([td(x.id),td(x.cashier_name),td(x.opened_at),td(x.closed_at||"Open"),td(peso(x.opening_cash)),td(x.expected_cash===null?"Open":peso(x.expected_cash)),td(x.counted_cash===null?"Pending":peso(x.counted_cash)),td(btn("Print Shift Summary",()=>window.open("/api/cashier-shifts/"+x.id+"/report","_blank","noopener")))],x.id))):null,
       btn("Refresh Transactions",()=>this.reloadCatalog().catch(()=>this.toast("Could not refresh shift transactions.","error"))),
       React.createElement("div",{style:{display:"flex",gap:14,marginTop:16,marginBottom:16}},[
