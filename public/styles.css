@@ -2181,3 +2181,10 @@ button[data-action-tone="outline"] { border: 1px solid #8fa8f0 !important; }
 .registration-page .registration-stock-unit { grid-column: 1; max-width: none; min-width: 0; }
 @media (max-width: 640px) { .registration-page .form-grid { grid-template-columns: minmax(0, 1fr); } }
 @media (min-width: 641px) { .registration-page .registration-stock-unit + .field-group { grid-column: 1; } }
+.inventory-workspace .purchase-filters label { display: flex; flex-direction: column; gap: 8px; margin: 0; font-size: 12px; font-weight: 600; line-height: 1.5; }
+.inventory-workspace .purchase-filters { align-items: flex-end; }
+.record-toolbar .inventory-columns { position: relative; margin: 0; padding: 9px 12px; background: #fff; }
+.record-toolbar .inventory-columns > div { position: absolute; z-index: 20; top: calc(100% + 4px); right: 0; width: 220px; max-height: 320px; overflow: auto; flex-direction: column; flex-wrap: nowrap; padding: 12px; border: 1px solid #dfe7f3; border-radius: 8px; background: #fff; box-shadow: 0 12px 32px #0f1f4a26; }
+.record-toolbar .record-search { flex: 1 1 240px; }
+.content-area .inventory-row-actions .kita-button[data-action-tone="red"] { background: #fff !important; color: #b91c1c !important; border: 1px solid #b91c1c !important; }
+.record-toolbar .record-search { order: -1; }
