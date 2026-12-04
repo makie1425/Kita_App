@@ -1130,6 +1130,20 @@ this.setState({role,authStep:"in",screen:d,authenticatedUser:user,cashShift:null
     this.setState({confirmation:null,confirmationError:''},()=>this.confirmationFocus?.focus?.());
     resolve?.(accepted?(dialog?.reason?reason:true):false);
   };
+  // One "View" button per row; its popup holds the record's details and actions.
+  viewButton(key,title,fields,actions){
+    (this.rowViews=this.rowViews||{})[key]={title,fields,actions:actions.filter(Boolean)};
+    return React.createElement('div',{className:'row-action-buttons'},[btn('View',()=>this.setState({rowView:key}))]);
+  }
+  buildRowView(){
+    const h=React.createElement,view=this.state.rowView&&this.rowViews?.[this.state.rowView];if(!view)return null;
+    const close=()=>this.setState({rowView:null});
+    return h('dialog',{key:'row-view',className:'purchase-details-dialog row-view-dialog','aria-label':view.title,ref:node=>{if(node&&!node.open)node.showModal();},onCancel:e=>{e.preventDefault();close();}},[
+      h('h2',{key:'title'},view.title),
+      h('dl',{key:'fields',className:'row-view-fields'},view.fields.map(([label,value])=>h('div',{key:label},[h('dt',null,label),h('dd',null,value===0?0:value||'Not recorded')]))),
+      h('button',{key:'close',type:'button',className:'popup-x-source',onClick:close},'Close'),
+      h('footer',{key:'actions',className:'dialog-actions'},view.actions.map(([label,run,tone])=>h('button',{key:label,type:'button',className:'kita-button kita-button--'+(tone||'ghost'),'data-action-tone':tone==='danger'?'red':tone==='primary'?'blue':'outline',onClick:()=>this.setState({rowView:null},run)},label)))]);
+  }
   buildConfirmation(){
     const h=React.createElement,d=this.state.confirmation;if(!d)return null;
     return h('dialog',{className:'purchase-details-dialog confirmation-dialog','aria-labelledby':'confirmation-title','aria-describedby':'confirmation-message',ref:node=>{if(node&&!node.open)node.showModal();},onCancel:e=>{e.preventDefault();this.finishConfirmation(false);}},[
@@ -2493,7 +2507,7 @@ this.setState({role,authStep:"in",screen:d,authenticatedUser:user,cashShift:null
         field('purchaseSupplierFilter','Supplier',[['','All Suppliers'],...(this.state.data?.SUPPLIERS||[]).map(s=>[s.id,s.name])]),
         field('purchaseStatusFilter','Status',[['','All Statuses'],...['Pending Approval','Approved / Waiting for Delivery','Declined','Completed','Partially Received','Fully Received','Received with Discrepancy','Draft','Closed','Cancelled'].map(s=>[s,statusLabel(s)])]),field('purchaseFrom','PO Date From'),field('purchaseTo','PO Date To')]),
         h('div',{className:'po-filter-bottom'},[h('input',{type:'search','aria-label':'Search purchase records',placeholder:'Search purchase records...',value:this.state.tableViews['purchase-order-workspace']?.query||'',onChange:e=>this.setTableView('purchase-order-workspace',{query:e.target.value,page:1})}),h('div',{className:'po-filter-actions'},[btn('Clear Filters',()=>{this.setState({purchaseSupplierFilter:'',purchaseStatusFilter:'',purchaseFrom:'',purchaseTo:''});this.setTableView('purchase-order-workspace',{query:'',page:1});}),btn('Refresh',()=>this.reloadPurchasing())])])]),
-      this.recordTable('purchase-order-workspace',['PO No.','Order Date','Supplier','Items','Expected Delivery','Status','Actions'],orders.map(o=>tr([td(o.id),td(String(o.sourceRequest?.dateRequested||o.created||'').slice(0,10)),td(o.supplierName||this.purchaseSupplier(o.supplierId??o.lines[0]?.supplierId)),td(o.lines.length),td(o.expectedDeliveryDate||'Not scheduled'),td(badge(o.status)),td(h('div',{className:'po-row-actions'},[btn('View',()=>this.setState({purchaseOrderDetail:o.id}),'primary'),o.posted?h('a',{className:'kita-button',href:'/purchase-orders/'+encodeURIComponent(o.id)+'/order',target:'_blank',rel:'noopener'},'Print Supplier PO'):null]))],o.id)),{externalSearch:true}),this.purchaseOrderDetails(),this.purchaseReviewDetails()]);
+      this.recordTable('purchase-order-workspace',['PO No.','Order Date','Supplier','Items','Expected Delivery','Status','Actions'],orders.map(o=>tr([td(o.id),td(String(o.sourceRequest?.dateRequested||o.created||'').slice(0,10)),td(o.supplierName||this.purchaseSupplier(o.supplierId??o.lines[0]?.supplierId)),td(o.lines.length),td(o.expectedDeliveryDate||'Not scheduled'),td(badge(o.status)),td(h('div',{className:'po-row-actions'},[btn('View',()=>this.setState({purchaseOrderDetail:o.id}))]))],o.id)),{externalSearch:true}),this.purchaseOrderDetails(),this.purchaseReviewDetails()]);
   }
   loadSupplierAccounts=async()=>{
     this.setState({supplierAccountsLoading:true,supplierAccountsError:''});
@@ -2874,7 +2888,7 @@ this.setState({role,authStep:"in",screen:d,authenticatedUser:user,cashShift:null
         td(c.name),td(c.classification||"Not classified"),
         td(products.filter(p=>p.category===c.name).length),
         td(badge(c.status)),
-        td([btn("Edit Category",this.editCategory(c)),btn(c.status==="Active"?"Deactivate":"Activate",()=>this.authPost("/api/categories/"+encodeURIComponent(c.name),{status:c.status==="Active"?"Inactive":"Active"},"PATCH").then(()=>this.reloadCatalog()).catch(e=>this.toast(e.message,"error")))]),
+        td(this.viewButton('category-'+c.name,c.name,[['Classification',c.classification||'Not classified'],['Products',products.filter(p=>p.category===c.name).length],['Status',c.status]],[[c.status==="Active"?"Deactivate":"Activate",async()=>{if(c.status==="Active"&&!await this.requestConfirmation('Deactivate category '+c.name+'?'))return;this.authPost("/api/categories/"+encodeURIComponent(c.name),{status:c.status==="Active"?"Inactive":"Active"},"PATCH").then(()=>this.reloadCatalog()).catch(e=>this.toast(e.message,"error"));},c.status==="Active"?'danger':undefined],["Edit Category",this.editCategory(c),'primary']])),
       ],c.name)))),
       this.buildMasterLists(),
       panel('Stock Units',stockUnits.length,this.recordTable('category-stock-units',['Stock Unit'],stockUnits.map(unit=>tr([td(unit)],unit)))),
@@ -2921,7 +2935,7 @@ this.setState({role,authStep:"in",screen:d,authenticatedUser:user,cashShift:null
     return h('section',null,[...['subcategories','brands'].map(kind=>h('details',{className:'category-list-panel',key:kind},[
       h('summary',null,[h('span',null,kind==='brands'?'Brands':'Subcategories'),h('span',{className:'category-list-count'},(data[kind.toUpperCase()]||[]).length)]),
       h('div',{className:'category-list-content'},
-      this.recordTable(kind,['Name','Main Category',...(kind==='brands'?['Subcategory']:[]),'Status','Actions'],(data[kind.toUpperCase()]||[]).map(r=>tr([td(r.name),td(r.category||'Not assigned'),...(kind==='brands'?[td((data.SUBCATEGORIES||[]).find(c=>String(c.id)===String(r.subcategoryId))?.name||'None')]:[]),td(badge(r.status)),td([btn(kind==='brands'?'Edit Brand':'Edit Subcategory',()=>this.setState({masterForm:{...r,kind}})),btn(r.status==='Active'?'Deactivate':'Activate',async()=>{try{await this.authPost('/api/product-master/'+kind+'/'+r.id,{...r,status:r.status==='Active'?'Inactive':'Active'},'PATCH');await this.reloadCatalog();}catch(e){this.toast(e.message,'error');}})])],r.id)))
+      this.recordTable(kind,['Name','Main Category',...(kind==='brands'?['Subcategory']:[]),'Status','Actions'],(data[kind.toUpperCase()]||[]).map(r=>tr([td(r.name),td(r.category||'Not assigned'),...(kind==='brands'?[td((data.SUBCATEGORIES||[]).find(c=>String(c.id)===String(r.subcategoryId))?.name||'None')]:[]),td(badge(r.status)),td(this.viewButton(kind+'-'+r.id,r.name,[['Main Category',r.category||'Not assigned'],...(kind==='brands'?[['Subcategory',(data.SUBCATEGORIES||[]).find(c=>String(c.id)===String(r.subcategoryId))?.name||'None']]:[]),['Status',r.status]],[[r.status==='Active'?'Deactivate':'Activate',async()=>{if(r.status==='Active'&&!await this.requestConfirmation('Deactivate '+r.name+'?'))return;try{await this.authPost('/api/product-master/'+kind+'/'+r.id,{...r,status:r.status==='Active'?'Inactive':'Active'},'PATCH');await this.reloadCatalog();}catch(e){this.toast(e.message,'error');}},r.status==='Active'?'danger':undefined],[kind==='brands'?'Edit Brand':'Edit Subcategory',()=>this.setState({masterForm:{...r,kind}}),'primary']]))],r.id)))
       ),
     ])),f?this.buildMasterModal():null]);
   }
@@ -3253,7 +3267,7 @@ this.setState({role,authStep:"in",screen:d,authenticatedUser:user,cashShift:null
       this.recordTable("suppliers",["","Supplier Name","Contact Person","Contact Number","Status","Product Count","Actions"],list.map(sp=>tr([
         td(React.createElement("input",{type:"checkbox",checked:!!supMgrSelected[sp.id],onChange:this.toggleSupMgrSelect(sp.id)})),
         td(sp.name,{fontWeight:600}),td(sp.contact),td(sp.phone),td(badge(sp.status)),td(sp.products.length),
-        td(React.createElement("div",{className:"row-action-buttons"},[btn("View Supplier",this.openSupMgrDetail(sp.id)),btn("Edit Supplier",this.openSupMgrModal(sp)),btn("Archive",()=>this.archiveAction("archive","suppliers",[String(sp.id)]),"danger")]))],sp.id))),
+        td(this.viewButton('supplier-'+sp.id,sp.name,[['Contact Person',sp.contact],['Contact Number',sp.phone],['Email',sp.email],['Address',sp.address],['Status',sp.status],['Product Count',sp.products.length],['Notes',sp.notes]],[['Archive',()=>this.archiveAction("archive","suppliers",[String(sp.id)]),'danger'],['Edit Supplier',this.openSupMgrModal(sp)],['Open Supplier Profile',this.openSupMgrDetail(sp.id),'primary']]))],sp.id))),
       supMgrModalOpen?this.buildMgrSupplierModal():null,
     ]);
   }
@@ -3370,7 +3384,7 @@ this.setState({role,authStep:"in",screen:d,authenticatedUser:user,cashShift:null
             td(p.startDate+" → "+p.endDate),
             td(status==="Active"?React.createElement("span",{style:{fontSize:11,fontWeight:700,color:COLORS.purple,background:COLORS.purpleBg,padding:"3px 8px",borderRadius:6}},daysLeft===0?"Ends today":daysLeft+"d left"):"—"),
             td(badge(status)),
-            td(status==="Expired"||status==="Ended"?React.createElement("button",{onClick:this.copyPromotion(p),style:{color:COLORS.brand,background:"none",border:"none",fontWeight:700,cursor:"pointer"}},"Copy"):React.createElement("button",{type:"button",onClick:this.endPromotion(p),style:{color:COLORS.red,background:"none",border:"none",fontWeight:700,cursor:"pointer"}},"End Promotion"))
+            td(this.viewButton('promo-'+p.id,p.name||p.type,[['Item(s)',prods.map(pp=>pp.name).join(", ")||p.category],['Type',p.type],['Discount %',p.discountPct+"%"],['Promo Price',prods.map(pp=>peso(pp.price*(1-p.discountPct/100))).join(", ")||"—"],['Date Range',p.startDate+" → "+p.endDate],['Status',status]],[status==="Expired"||status==="Ended"?['Copy',this.copyPromotion(p),'primary']:['End Promotion',this.endPromotion(p),'danger']]))
           ],p.id);
         })),
       ],{padding:22}),
@@ -3432,7 +3446,7 @@ this.setState({role,authStep:"in",screen:d,authenticatedUser:user,cashShift:null
       ]);
     }
     return React.createElement("div",null,[moduleTitle("Suppliers"),
-      this.recordTable("supplier-records",["Supplier","Status","Actions"],data.SUPPLIERS.filter(s=>s.status==="Active"&&!s.archivedAt).map(s=>tr([td(s.name,{fontWeight:600}),td(badge(s.status)),td(React.createElement("div",{className:"row-action-buttons"},[btn("View Supplier",this.openSupplierDetail(s.id)),btn("Archive",()=>this.archiveAction("archive","suppliers",[String(s.id)]),"danger")]))],s.id)))]);
+      this.recordTable("supplier-records",["Supplier","Status","Actions"],data.SUPPLIERS.filter(s=>s.status==="Active"&&!s.archivedAt).map(s=>tr([td(s.name,{fontWeight:600}),td(badge(s.status)),td(this.viewButton('supplier-record-'+s.id,s.name,[['Contact Person',s.contact],['Contact Number',s.phone],['Email',s.email],['Address',s.address],['Status',s.status]],[['Archive',()=>this.archiveAction("archive","suppliers",[String(s.id)]),'danger'],['Open Supplier Profile',this.openSupplierDetail(s.id),'primary']]))],s.id)))]);
   }
   scheduleReport=()=>{
     clearTimeout(this.reportFilterTimer);this.reportRequestId=(this.reportRequestId||0)+1;this.reportController?.abort();
@@ -3649,7 +3663,7 @@ this.setState({role,authStep:"in",screen:d,authenticatedUser:user,cashShift:null
         this.state.role!=="manager"?h("label",null,["Role ",h("select",{value:this.state.acctRoleFilter,onChange:e=>{this.setState({acctRoleFilter:e.target.value});this.setTableView("accounts",{page:1});}},[h("option",{value:""},"All Roles"),...roles.map(r=>h("option",{value:r,key:r},r.replace(/^./,c=>c.toUpperCase())))])]):null,
         h("label",null,["Status ",h("select",{value:this.state.acctStatusFilter,onChange:e=>{this.setState({acctStatusFilter:e.target.value});this.setTableView("accounts",{page:1});}},[h("option",{value:""},"All Statuses"),...['Active','Inactive'].map(v=>h("option",{value:v,key:v},v))])])
       ]),
-      this.recordTable("accounts",["Name",this.state.role==="superadmin"?"Email":"Email / Username","Role","Status","Password Setup","Created","Last OTP Login","Actions"],(accountsLocal||[]).filter(a=>(this.state.role==="manager"||!this.state.acctRoleFilter||a.role===this.state.acctRoleFilter)&&(!this.state.acctStatusFilter||a.status===this.state.acctStatusFilter)).map(a=>tr([td(a.name),td([h("div",null,a.email),this.state.role!=="superadmin"?h("small",null,a.username||""):null]),td(String(a.role||"").replace(/^./,c=>c.toUpperCase())),td(h("span",{className:"sa-status "+(a.status==="Active"?"sa-status--healthy":"sa-status--inactive")},a.status.toUpperCase())),td(a.must_change_password?"Password Change Required":"Password Set"),td(a.dateCreated||"Not recorded"),td(a.lastOtpLogin||"Not recorded"),td(h("div",{className:"account-row-actions"},[btn("Edit Account",this.openAcctModal("edit",a)),btn(a.status==="Active"?"Deactivate":"Activate",()=>this.changeAccountStatus(a)),a.status==="Active"?btn(a.must_change_password?"Resend Setup Email":"Send Password Reset",()=>this.sendAccountEmail(a)):null]))],a.role+"-"+a.id))),
+      this.recordTable("accounts",["Name",this.state.role==="superadmin"?"Email":"Email / Username","Role","Status","Password Setup","Created","Last OTP Login","Actions"],(accountsLocal||[]).filter(a=>(this.state.role==="manager"||!this.state.acctRoleFilter||a.role===this.state.acctRoleFilter)&&(!this.state.acctStatusFilter||a.status===this.state.acctStatusFilter)).map(a=>tr([td(a.name),td([h("div",null,a.email),this.state.role!=="superadmin"?h("small",null,a.username||""):null]),td(String(a.role||"").replace(/^./,c=>c.toUpperCase())),td(h("span",{className:"sa-status "+(a.status==="Active"?"sa-status--healthy":"sa-status--inactive")},a.status.toUpperCase())),td(a.must_change_password?"Password Change Required":"Password Set"),td(a.dateCreated||"Not recorded"),td(a.lastOtpLogin||"Not recorded"),td(this.viewButton('account-'+a.role+'-'+a.id,a.name,[['Email',a.email],...(this.state.role!=="superadmin"?[['Employee ID',a.username]]:[]),['Role',String(a.role||"").replace(/^./,c=>c.toUpperCase())],['Status',a.status],['Password Setup',a.must_change_password?"Password Change Required":"Password Set"],['Created',a.dateCreated],['Last OTP Login',a.lastOtpLogin]],[[a.status==="Active"?"Deactivate":"Activate",()=>this.changeAccountStatus(a),a.status==="Active"?'danger':undefined],a.status==="Active"?[a.must_change_password?"Resend Setup Email":"Send Password Reset",()=>this.sendAccountEmail(a)]:null,["Edit Account",this.openAcctModal("edit",a),'primary']]))],a.role+"-"+a.id))),
       acctModalOpen?h("div",{key:"modal",style:{position:"fixed",inset:0,background:"rgba(15,31,74,0.38)",display:"flex",alignItems:"center",justifyContent:"center",zIndex:50,padding:16}},
         h("div",{role:"dialog","aria-modal":true,"aria-label":acctModalMode==="create"?"Create Account":"Edit Account",style:{width:400,maxHeight:"85vh",overflowY:"auto",background:"#fff",borderRadius:14,padding:20}},[
           h("h3",{key:"title"},acctModalMode==="create"?"Create Account":"Edit Account"),input("first_name","First Name *"),input("last_name","Last Name *"),input("email","Email *","email"),this.state.role!=='superadmin'?input("username","Employee ID (Optional)"):null,
@@ -3893,7 +3907,7 @@ A password reset code will be emailed to ${account.email}.`))return;
         style:{padding:"10px 14px",borderBottom:"1px solid #eef1f6",cursor:"pointer",background:n.read_at?"#fff":"#f8faff"},
       })),
       toastWrapStyle:{position:"fixed",top:16,right:16,zIndex:100,display:"flex",flexDirection:"column"},toasts:s.toasts,
-      activeScreen:React.createElement(React.Fragment,null,activeScreen,this.buildConfirmation()),
+      activeScreen:React.createElement(React.Fragment,null,activeScreen,this.buildRowView(),this.buildConfirmation()),
     };
   }
 }

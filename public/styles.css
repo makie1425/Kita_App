@@ -2243,3 +2243,13 @@ dialog .dialog-actions, dialog footer, .kita-modal-overlay .dialog-actions { jus
 :is(.po-order-dialog,.po-item-dialog,.manual-lookup-dialog,.receipt-history-dialog,.inspection-dialog) > .popup-x-bar .popup-x { top: 14px; right: 14px; }
 :is(.po-order-dialog,.receipt-history-dialog,.inspection-dialog) :is(.po-dialog-header,.receipt-history-dialog-header,.receive-compact-header) { padding-right: 64px !important; }
 .content-area td .kita-button { white-space: nowrap !important; }
+
+/* Red close button on every popup, and the row "View" popup. */
+.popup-x, .popup-x:hover { background: #b91c1c !important; border-color: #b91c1c !important; color: #fff !important; }
+.popup-x:hover { filter: brightness(.9); }
+.purchase-details-dialog.row-view-dialog:not(.confirmation-dialog) { width: min(560px, calc(100vw - 32px)); }
+.row-view-fields { margin: 0 0 20px; }
+.row-view-fields > div { display: grid; grid-template-columns: 150px minmax(0,1fr); gap: 12px; padding: 10px 0; border-bottom: 1px solid #edf1f7; font-size: 13px; }
+.row-view-fields dt { color: #667085; }
+.row-view-fields dd { margin: 0; overflow-wrap: anywhere; }
+.row-view-dialog .dialog-actions > [data-action-tone="red"] { margin-right: auto; }
