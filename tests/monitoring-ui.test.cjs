@@ -277,7 +277,7 @@ test('receipt transaction opens in a dialog with a Print Receipt action',()=>{
  const {app}=setup();app.purchasingState=()=>null;app.state.purchaseData={orders:[{id:'PO1',supplierId:7,supplierName:'Supplier',lines:[],receipts:[{id:'RCV1',date:'2026-11-06',receivedBy:'Manager',lines:[{productId:1,name:'Rice',unit:'Piece',deliveredQty:2}]}]}]};
  const nodes=v=>!v||typeof v!=='object'?[]:Array.isArray(v)?v.flatMap(nodes):[v,...nodes(v.children)];
  let tree=app.buildPurchaseHistory();assert.ok(!nodes(tree).some(n=>n.tag==='details'));
- nodes(tree).find(n=>n.tag==='button'&&n.children.flat(Infinity).includes('View Transaction')).props.onClick();
+ nodes(tree).find(n=>n.tag==='button'&&n.children.flat(Infinity).includes('View')).props.onClick();
  tree=app.buildPurchaseHistory();assert.equal(nodes(tree).filter(n=>n.tag==='dialog').length,1);assert.ok(!JSON.stringify(tree).includes('View / Print Receipt'));
  assert.ok(nodes(tree).some(n=>n.tag==='a'&&n.props.href==='/receipts/RCV1/report'&&n.children.includes('Print Receipt')));
  nodes(tree).find(n=>n.tag==='dialog').props.onCancel({preventDefault(){}});assert.equal(app.state.receiptTransactionId,null);

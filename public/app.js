@@ -2296,34 +2296,32 @@ this.setState({role,authStep:"in",screen:d,authenticatedUser:user,cashShift:null
     const filtered=all.filter(({o,r})=>(!type||(type==='replacement'?isReplacement(r):!isReplacement(r)))&&(!from||r.date>=from)&&(!to||r.date<=to)&&searchMatches([r.id,o.id,o.supplierName,r.receivedBy,r.remarks,...(r.lines||[]).map(l=>l.name)].join(' '),query));
     const selected=all.find(({r})=>String(r.id)===String(this.state.receiptTransactionId));
     const close=()=>this.setState({receiptTransactionId:null});
-    const popup=selected?(()=>{const {o,r}=selected;return h('dialog',{className:'receipt-history-dialog','aria-labelledby':'receipt-transaction-title',ref:n=>{if(n&&!n.open)n.showModal();},onCancel:e=>{e.preventDefault();close();}},[
-      h('header',{className:'receipt-history-dialog-header'},[h('div',null,[h('small',null,'TRANSACTION DETAILS'),h('h2',{id:'receipt-transaction-title'},r.id)]),h('button',{type:'button',className:'receipt-history-close','aria-label':'Close transaction',onClick:close},'\u00d7')]),
-      h('div',{className:'receipt-history-dialog-body'},[
-        h('dl',{className:'receiving-transaction-details'},[['Receipt No.',r.id],['Purchase Order No.',o.id],['Supplier',o.supplierName||this.purchaseSupplier(o.supplierId)],['Date and Time',r.received_at||r.date],['Received By',r.receivedBy||'Not recorded'],['Status','Posted'],['Remarks',r.remarks||'No remarks']].map(([label,value])=>h('div',{key:label},[h('dt',null,label),h('dd',null,value)]))),
+    const popup=selected?(()=>{const {o,r}=selected;return h('dialog',{className:'purchase-details-dialog po-order-dialog','aria-labelledby':'receipt-transaction-title',ref:n=>{if(n&&!n.open)n.showModal();},onCancel:e=>{e.preventDefault();close();}},[
+      h('header',{className:'po-dialog-header'},[h('h2',{id:'receipt-transaction-title'},r.id),h('button',{type:'button',className:'kita-button','aria-label':'Close transaction',onClick:close},'Close')]),
+      h('div',{className:'po-dialog-body'},[
+        h('dl',{className:'receiving-transaction-details'},[['Receipt No.',r.id],['Purchase Order No.',o.id],['Supplier',o.supplierName||this.purchaseSupplier(o.supplierId)],['Date and Time',this.purchaseDate(r.received_at||r.date)],['Received By',r.receivedBy||'Not recorded'],['Status','Posted'],['Remarks',r.remarks||'No remarks']].map(([label,value])=>h('div',{key:label},[h('dt',null,label),h('dd',null,value)]))),
         h('div',{className:'table-scroll'},table(['Product','Received Quantity','Stock Unit','Barcode','Unit Price'],(r.lines||[]).map((l,i)=>{const product=(this.state.productsLocal||this.state.data?.PRODUCTS||[]).find(p=>Number(p.id)===Number(l.productId));const pending=Number(l.deliveredQty)>0&&!product?.barcode;return tr([td(l.name||o.lines.find(p=>Number(p.productId)===Number(l.productId))?.name||l.productId),td(l.deliveredQty),td(this.purchaseUnit(l)),td(product?.barcode||(!pending?'Pending':h('div',null,[h('input',{'aria-label':'Barcode for '+(l.name||product?.name||l.productId),value:this.state.receivingBarcodeDrafts?.[l.productId]||'',onChange:e=>this.setState(s=>({receivingBarcodeDrafts:{...(s.receivingBarcodeDrafts||{}),[l.productId]:e.target.value}}))}),btn('Assign Barcode',()=>this.assignReceivedBarcode(l.productId,r.id))]))),td(pending?this.receivingPriceInput(product,l.productId):peso(product?.price||0))],i);})))
       ]),
-      h('footer',{className:'receipt-history-dialog-footer'},[btn('Close',close),h('a',{className:'kita-button kita-button--primary',href:'/receipts/'+encodeURIComponent(r.id)+'/report',target:'_blank',rel:'noopener'},'Print Receipt')])
+      h('footer',{className:'dialog-actions'},[h('a',{className:'kita-button kita-button--primary',href:'/receipts/'+encodeURIComponent(r.id)+'/report',target:'_blank',rel:'noopener'},'Print Receipt')])
     ]);})():null;
     return h('div',{className:'receiving-workspace transaction-history-workspace'},[
       moduleTitle('Transaction History'),
-      h('div',{className:'receiving-card-metrics'},[kpi('Posted PO Receipts',all.length),kpi('Purchase Orders Received',orders.filter(o=>o.receipts?.length).length),kpi('Replacement / Substitution Receipts',all.filter(({r})=>isReplacement(r)).length),kpi('Latest Receipt Date',all[0]?.r.date||'No receipts')]),
-      h('section',{className:'receiving-card-panel'},[
-        h('div',{className:'receiving-card-row'},[h('h3',null,'Receipt Transactions'),null]),
-        h('input',{className:'receiving-card-search',type:'search','aria-label':'Search receipt transactions',placeholder:'Search receipt, purchase order, supplier, or user...',value:query,onChange:e=>this.setState({receiptHistorySearch:e.target.value})}),
-        h('div',{className:'receiving-history-filters'},[
-          h('label',null,['Transaction Type',h('select',{value:type,onChange:e=>this.setState({receiptHistoryType:e.target.value})},[['','All Types'],['receipt','Stock Receipt'],['replacement','Replacement / Substitution Receipt']].map(([value,label])=>h('option',{value,key:value},label)))]),
-          ...[['receiptHistoryFrom','Receipt Date From',from],['receiptHistoryTo','Receipt Date To',to]].map(([key,label,value])=>h('label',{key},[label,h('input',{type:'date',value,onChange:e=>this.setState({[key]:e.target.value})})]))
-        ]),
-        h('p',{className:'receiving-card-help',role:'status'},filtered.length+' matching receipts'),
-        h('div',{className:'receiving-card-list'},filtered.length?filtered.map(({o,r})=>h('article',{className:'receiving-record-card',key:r.id},[
-          h('div',{className:'receiving-card-row'},[h('strong',null,r.id),badge(isReplacement(r)?'Replacement / Substitution Receipt':'Stock Receipt')]),
-          h('p',{className:'receiving-card-meta'},r.received_at||r.date),
-          h('div',{className:'receiving-card-row'},[h('span',null,r.remarks||'Stock received and posted'),h('strong',{className:'receiving-card-quantity'},'+'+this.receivingQuantityLabel(r.lines||[],l=>l.deliveredQty))]),
-          h('p',{className:'receiving-card-meta'},'Purchase Order: '+o.id),
-          h('p',{className:'receiving-card-meta'},'Received by: '+(r.receivedBy||'Not recorded')),
-          h('div',{className:'receiving-history-actions'},[btn('View Transaction',()=>this.setState({receiptTransactionId:r.id}),'primary'),h('a',{className:'kita-button',href:'/receipts/'+encodeURIComponent(r.id)+'/report',target:'_blank',rel:'noopener'},'Print Receipt')])
-        ])):h('p',{className:'record-empty'},'No receipt transactions match these filters.'))
-      ]),popup
+      h('div',{className:'receiving-card-metrics'},[kpi('Posted PO Receipts',all.length),kpi('Purchase Orders Received',orders.filter(o=>o.receipts?.length).length),kpi('Replacement / Substitution Receipts',all.filter(({r})=>isReplacement(r)).length),kpi('Latest Receipt Date',all[0]?this.purchaseDate(all[0].r.date):'No receipts')]),
+      h('div',{className:'purchase-filters'},[
+        h('label',null,['Transaction Type',h('select',{value:type,onChange:e=>this.setState({receiptHistoryType:e.target.value})},[['','All Types'],['receipt','Stock Receipt'],['replacement','Replacement / Substitution Receipt']].map(([value,label])=>h('option',{value,key:value},label)))]),
+        ...[['receiptHistoryFrom','Receipt Date From',from],['receiptHistoryTo','Receipt Date To',to]].map(([key,label,value])=>h('label',{key},[label,h('input',{type:'date',value,onChange:e=>this.setState({[key]:e.target.value})})])),
+        btn('Clear filters',()=>this.setState({receiptHistorySearch:'',receiptHistoryType:'',receiptHistoryFrom:'',receiptHistoryTo:''})),
+        btn('Refresh',()=>this.reloadPurchasing())
+      ]),
+      h('input',{className:'receiving-card-search',type:'search','aria-label':'Search receipt transactions',placeholder:'Search receipt, purchase order, supplier, or user...',value:query,onChange:e=>this.setState({receiptHistorySearch:e.target.value})}),
+      this.recordTable('receipt-transactions',['Receipt No.','Date','PO Number','Supplier','Quantity','Result','Actions'],filtered.map(({o,r})=>{
+        const issues=/missing|damaged|short|excess|return/i.test(r.remarks||'');
+        const quantity=this.receivingQuantityLabel(r.lines||[],l=>l.deliveredQty).replace(/(\d+) Piece\b/g,(match,n)=>n+(n==='1'?' piece':' pieces'));
+        return tr([td(r.id),td(this.purchaseDate(r.received_at||r.date)),td(o.id),td(o.supplierName||this.purchaseSupplier(o.supplierId)),td(quantity),
+          td(h('span',{className:'receipt-result','data-status-tone':issues?'pending':'success'},issues?'With issues':'Complete')),
+          td(btn('View',()=>this.setState({receiptTransactionId:r.id})))],r.id);
+      }),{externalSearch:true,emptyMessage:'No receipt transactions match these filters.'})
+    ,popup
     ]);
   }
   cancelPurchaseRemainder=async id=>{
