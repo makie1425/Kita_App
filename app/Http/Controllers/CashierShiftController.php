@@ -18,7 +18,15 @@ class CashierShiftController extends Controller
         WorkspaceWrite::requireId();
         $shift = CashierShift::active($request);
         return response()->json(['shift' => $shift, 'expectedCash' => $shift ? CashierShift::balance($shift) / 100 : null,
-            'entries' => $shift ? WorkspaceRead::table('cashier_shift_entries')->where('shift_id', $shift->id)->orderBy('id')->get() : []])->header('Cache-Control', 'private, no-store');
+            'entries' => $shift ? $this->entries($shift->id) : []])->header('Cache-Control', 'private, no-store');
+    }
+
+    private function entries(int $shiftId)
+    {
+        $entries = WorkspaceRead::table('cashier_shift_entries')->where('shift_id', $shiftId)->orderBy('id')->get();
+        $numbers = \App\Services\TransactionNumber::map($entries->pluck('reference'));
+
+        return $entries->each(fn ($entry) => $entry->transactionNumber = $numbers[$entry->reference] ?? null);
     }
 
     public function open(Request $request)
@@ -77,7 +85,7 @@ class CashierShiftController extends Controller
         WorkspaceWrite::requireId();
         $shift=WorkspaceRead::table('cashier_shifts')->where('id',$id)->first(); abort_unless($shift,404);
         if ($request->user()->normalizedRole()==='cashier') abort_unless($shift->cashier_id==$request->user()->id && $shift->cashier_role===$request->user()->role,403);
-        $entries=WorkspaceRead::table('cashier_shift_entries')->where('shift_id',$id)->orderBy('id')->get();
+        $entries=$this->entries($id);
         return response()->view('cashier-shift-report',compact('shift','entries'))->header('Cache-Control','private, no-store');
     }
 }
