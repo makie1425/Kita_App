@@ -85,7 +85,7 @@ class ReportController extends Controller
             $note .= ' Historical discount breakdowns may be unrecorded; blank amounts are not inferred. Amounts are recorded line totals; refunds shown are cumulative, including refunds after the sale date. Includes every recorded transaction status.';
             $columns = ['Transaction No.' => 'reference', 'Sale Date' => 'date'] + $columns + ['Status' => 'status', 'Quantity' => 'quantity', 'Promotion Discount (₱)'=>'promotionDiscount', 'Customer Discount Type'=>'discountType', 'Senior/PWD/Employee Discount (₱)'=>'customerDiscount', 'Price Override Discount (₱)'=>'overrideDiscount', 'Line Total (₱)' => 'amount', 'Refunded (₱)' => 'refunded'];
             $select[0] = 'line.name as product';
-            $select = array_merge($select, ['t.date', DB::raw('(SELECT MIN(clock_line.created_at) FROM transaction_lines AS clock_line WHERE clock_line.transaction_uuid = t.uuid) as recordedAt'), 't.uuid as reference', 'tn.id as numberId', 'tn.issued_date as numberDate', 't.status', 'line.qty as quantity', 'line.promotionDiscount','line.customerDiscount','line.overrideDiscount','t.discountType','line.lineTotal as amount', 'line.refundedAmount as refunded']);
+            $select = array_merge($select, ['p.id as productId', 't.date', DB::raw('(SELECT MIN(clock_line.created_at) FROM transaction_lines AS clock_line WHERE clock_line.transaction_uuid = t.uuid) as recordedAt'), 't.uuid as reference', 'tn.id as numberId', 'tn.issued_date as numberDate', 't.status', 'line.qty as quantity', 'line.promotionDiscount','line.customerDiscount','line.overrideDiscount','t.discountType','line.lineTotal as amount', 'line.refundedAmount as refunded']);
         } elseif ($type === 'receiving') {
             $title = 'Stock Receiving Audit';
             $query->join('receiving_record_lines as rl', 'rl.productId', '=', 'p.id')->join('receiving_records as rr', 'rr.id', '=', 'rl.receivingId')->join('purchase_orders as po', 'po.id', '=', 'rr.poId')->leftJoin('suppliers as supplier', 'supplier.id', '=', 'po.supplierId');
@@ -107,7 +107,7 @@ class ReportController extends Controller
             $dateColumn = 'b.expiryDate';
             $columns = ['Product Code' => 'code', 'Batch' => 'batch', 'Product Name' => 'product', 'Category' => 'category', 'Manufacturer'=>'manufacturer', 'Expiration Date' => 'expiryDate', 'Stock Remaining' => 'remaining', 'Unit' => 'unit', 'Expiration Status' => 'status'];
             $select = array_merge($select, ['p.id as code', 'b.id', 'b.manufacturer', 'b.batchNumber as batch', 'b.lotNumber as lot', 'b.expiryDate', 'b.quantityRemaining as remaining', 'p.stockUnit as unit']);
-            $note = 'Current remaining batches, including recalled stock. Dates filter expiration dates. Expired: today or earlier; critical: within 7 days; warning: within 30 days. Shelf locations are not recorded in this system.';
+            $note = 'Current remaining batches, including recalled stock. Dates filter expiration dates. Expired: today or earlier; critical: within 7 days; Near Expiry: within the notification window of '.\App\Services\ExpiryMonitoring::days().' days. Shelf locations are not recorded in this system.';
         } elseif (in_array($type, ['receipts', 'batches'])) {
             $title = $type === 'batches' ? 'Inventory Batches' : 'Received Stock';
             $query->join('inventory_batches as b', 'b.productId', '=', 'p.id');
@@ -143,7 +143,9 @@ class ReportController extends Controller
         if ($request->filled('status') && in_array($type, ['sales', 'inventory'])) {
             $column = match ($type) { 'sales' => 't.status', 'receiving' => 'rr.deliveryStatus', default => 'p.status' };
             if ($type === 'sales' && $filters['status'] === 'Completed') $query->whereIn($column, ['Unused', 'Completed']);
-            else $query->where($column, $filters['status']);
+            elseif ($type === 'sales' && in_array($filters['status'], ['Voided', 'Exchanged'])) {
+                $query->where($column, 'Closed')->whereIn('t.uuid', \App\Services\WorkspaceRead::table('transaction_approvals')->where('action', $filters['status'] === 'Voided' ? 'void' : 'exchange')->select('transaction_uuid'));
+            } else $query->where($column, $filters['status']);
         }
         if ($dateColumn) {
             if ($request->filled('from')) {
@@ -194,10 +196,11 @@ class ReportController extends Controller
         }
         if ($type === 'expiry') {
             $today = now()->timezone('Asia/Manila')->startOfDay();
+            $window = \App\Services\ExpiryMonitoring::days();
             foreach ($rows as $row) {
                 $days = $row->expiryDate ? (int) $today->diffInDays(\Carbon\CarbonImmutable::parse($row->expiryDate, 'Asia/Manila')->startOfDay(), false) : null;
-                $row->status = $days === null ? 'Unknown' : ($days <= 0 ? 'Expired' : ($days <= 30 ? 'Near Expiry' : 'Good'));
-                $row->batch = ($row->batch ?: 'Batch #'.$row->id).($row->lot && $row->lot!==$row->batch ? ' / '.$row->lot : '');
+                $row->status = $days === null ? 'Unknown' : ($days <= 0 ? 'Expired' : ($days <= $window ? 'Near Expiry' : 'Good'));
+                $row->batch = ($row->batch ?: 'Batch #'.$row->id).($row->lot && $row->lot!==$row->batch && !preg_match('/^LOT-[0-9A-F]{28}$/i', $row->lot) ? ' / '.$row->lot : '');
             }
             $rows = $rows->sortBy(fn ($row) => [in_array($row->status, ['Near Expiry']) ? 0 : ($row->status === 'Expired' ? 1 : 2), $row->expiryDate ?? '9999-12-31', $row->id])->values();
             if ($request->filled('expiryStatus')) {
@@ -205,7 +208,7 @@ class ReportController extends Controller
                 $rows = match($filter) {
                     'Nearly expired','Near Expiry'=>$rows->where('status','Near Expiry'),
                     'Critical'=>$rows->filter(fn($row)=>$row->expiryDate>$today->toDateString()&&$row->expiryDate<=$today->copy()->addDays(7)->toDateString()),
-                    'Warning'=>$rows->filter(fn($row)=>$row->expiryDate>$today->copy()->addDays(7)->toDateString()&&$row->expiryDate<=$today->copy()->addDays(30)->toDateString()),
+                    'Warning'=>$rows->filter(fn($row)=>$row->expiryDate>$today->copy()->addDays(7)->toDateString()&&$row->expiryDate<=$today->copy()->addDays($window)->toDateString()),
                     default=>$rows->where('status',$filter),
                 };
                 $rows=$rows->values();
@@ -239,20 +242,26 @@ class ReportController extends Controller
                 }
                 unset($row->numberId, $row->numberDate);
             }
+            if ($type === 'movements') {
+                $row->movement = $row->movement === 'reconciliation' ? 'Stock Count' : ucwords(str_replace('_', ' ', (string) $row->movement));
+            }
+            if ($type === 'sales' && filled($row->discountType)) {
+                $row->discountType = strtolower($row->discountType) === 'pwd' ? 'PWD' : ucfirst($row->discountType);
+            }
         }
         $moneyKeys = ['price', 'promotionDiscount','customerDiscount','overrideDiscount','amount', 'refunded', 'cost', 'inventoryValue'];
         $numericKeys = array_merge($moneyKeys, ['stock', 'stockOnHand', 'sellableStock', 'expiredStock', 'recalledStock', 'reservedStock', 'minimum', 'quantity', 'remaining', 'change', 'before', 'after']);
         $summary = $type === 'expiry' ? [] : ['Records' => number_format($rows->count())];
         if ($type === 'sales') {
-            $summary += ['Transactions' => number_format($rows->pluck('reference')->unique()->count()), 'Recorded line totals (PHP)' => number_format($rows->sum('amount'), 2), 'Cumulative refunds (PHP)' => number_format($rows->sum('refunded'), 2)];
-            $summary['Recorded less refunds (PHP)'] = number_format($rows->sum('amount') - $rows->sum('refunded'), 2);
-            $summary['Recorded promotion discounts (PHP)']=number_format($rows->sum('promotionDiscount'),2);
-            $summary['Recorded customer discounts (PHP)']=number_format($rows->sum('customerDiscount'),2);
-            $summary['Recorded price override discounts (PHP)']=number_format($rows->sum('overrideDiscount'),2);
+            $summary += ['Transactions' => number_format($rows->pluck('reference')->unique()->count()), 'Recorded line totals (₱)' => number_format($rows->sum('amount'), 2), 'Cumulative refunds (₱)' => number_format($rows->sum('refunded'), 2)];
+            $summary['Recorded less refunds (₱)'] = number_format($rows->sum('amount') - $rows->sum('refunded'), 2);
+            $summary['Recorded promotion discounts (₱)']=number_format($rows->sum('promotionDiscount'),2);
+            $summary['Recorded customer discounts (₱)']=number_format($rows->sum('customerDiscount'),2);
+            $summary['Recorded price override discounts (₱)']=number_format($rows->sum('overrideDiscount'),2);
         } elseif ($type === 'inventory') {
-            $summary += ['Items at reorder level' => number_format($rows->where('needsReorder', true)->count()), 'Inventory value (PHP)'=>number_format($rows->sum('inventoryValue'), 2)];
+            $summary += ['Items at reorder level' => number_format($rows->where('needsReorder', true)->count()), 'Inventory value (₱)'=>number_format($rows->sum('inventoryValue'), 2)];
         } elseif (in_array($type, ['receipts', 'batches'])) {
-            $summary += ['Received value (PHP)' => number_format($rows->sum(fn ($row) => round($row->quantity * $row->cost, 2)), 2)];
+            $summary += ['Received value (₱)' => number_format($rows->sum(fn ($row) => round($row->quantity * $row->cost, 2)), 2)];
         }
         $preparedBy = $request->user()->name;
         $generated = now()->timezone('Asia/Manila')->format('Y-m-d H:i:s').' Asia/Manila';

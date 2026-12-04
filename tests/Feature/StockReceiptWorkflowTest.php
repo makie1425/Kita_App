@@ -90,7 +90,7 @@ class StockReceiptWorkflowTest extends TestCase {
   $this->postJson('/api/stock-receipts',$this->body($po,[$this->entry($po,45,5)]))->assertCreated();
   $this->getJson('/api/supplier-accounts')->assertOk()->assertJsonPath('balances.0.balance',1000)->assertJsonPath('balances.0.missingQty',5)->assertJsonPath('balances.0.damagedQty',5);
   $this->actingAs($this->admin)->postJson('/api/purchase-orders/'.$po.'/cancel-remainder',['reason'=>'Cancel'])->assertUnprocessable();
-  $this->getJson('/reports/data?type=payables')->assertOk()->assertJsonPath('summary.Supplier balance (PHP)','1,000.00');
+  $this->getJson('/reports/data?type=payables')->assertOk()->assertJsonPath('summary.Supplier balance (₱)','1,000.00');
   $this->actingAs($this->manager);
   $this->postJson('/api/stock-receipts',$this->body($po,[$this->entry($po,5,0,1,'missing')]))->assertCreated();
   $this->getJson('/api/supplier-accounts')->assertOk()->assertJsonPath('balances.0.balance',500)->assertJsonPath('balances.0.status','Partially Replaced');

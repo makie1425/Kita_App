@@ -2429,7 +2429,7 @@ this.setState({role,authStep:"in",screen:d,authenticatedUser:user,cashShift:null
       s.supplierAccountsLoading&&!d?h('p',{role:'status'},'Loading supplier balances...'):null,
       s.supplierAccountsError?h('p',{role:'alert'},s.supplierAccountsError):null,
       h('div',{className:'receiving-card-metrics'},[kpi('Supplier Balance',peso(rows.reduce((n,r)=>n+Number(r.balance||0),0))),kpi('Missing Item Value',peso(rows.reduce((n,r)=>n+(r.balance==null?0:Number(r.missingQty)*Number(r.unitCost)),0))),kpi('Damaged Item Value',peso(rows.reduce((n,r)=>n+(r.balance==null?0:Number(r.damagedQty)*Number(r.unitCost)),0))),kpi('Items Needing Review',rows.filter(r=>r.status==='Needs Review').length)]),
-      this.recordTable('supplier-balances',['Supplier','PO No.','Item','Missing Qty','Damaged Qty','Supplier Balance','Status','Actions'],rows.map(r=>tr([td(r.supplier),td(r.reportPo),td(r.name),td(r.missingQty??'Needs Review'),td(r.damagedQty??'Needs Review'),td(amount(r)),td(badge(r.status)),td(btn('View Supplier Balance',()=>this.setState({supplierBalanceDetail:r.id})))],r.id))),
+      this.recordTable('supplier-balances',['Supplier','PO No.','Product Name','Missing Qty','Damaged Qty','Supplier Balance','Status','Actions'],rows.map(r=>tr([td(r.supplier),td(r.reportPo),td(r.name),td(r.missingQty??'Needs Review'),td(r.damagedQty??'Needs Review'),td(amount(r)),td(badge(r.status)),td(btn('View Supplier Balance',()=>this.setState({supplierBalanceDetail:r.id})))],r.id))),
       detail?h('dialog',{className:'purchase-details-dialog po-order-dialog','aria-labelledby':'supplier-balance-title',ref:node=>{if(node&&!node.open)node.showModal();},onCancel:e=>{e.preventDefault();this.setState({supplierBalanceDetail:null});}},[
         h('header',{className:'po-dialog-header'},[h('h2',{id:'supplier-balance-title'},detail.supplier+' / '+detail.reportPo),btn('Close',()=>this.setState({supplierBalanceDetail:null}))]),
         h('div',{className:'po-dialog-body'},[h('p',null,detail.name+' / '+amount(detail)),h('p',null,detail.remarks),this.recordTable('supplier-obligation-history',['Date and Time','Type','Accepted Qty','Damaged Qty','Remarks'],(detail.history||[]).map(e=>tr([td(e.created_at),td(e.type),td(e.accepted),td(e.damaged),td(e.reason||'')],e.id)))]),
@@ -3355,8 +3355,9 @@ this.setState({role,authStep:"in",screen:d,authenticatedUser:user,cashShift:null
     rows.forEach(row=>{
       const match=/^(\d{1,2}):/.exec(row.time||'');
       if(match&&Number(match[1])<24)hours[Number(match[1])].add(row.transactionId||row.reference);
-      const name=row.product||'Unnamed product';
-      products.set(name,(products.get(name)||0)+Number(row.amount||0));
+      const key=row.productId??row.product,net=Number(row.amount||0)-Number(row.refunded||0);
+      if(!products.has(key))products.set(key,[row.product||'Unnamed product',0]);
+      products.get(key)[1]+=net;
     });
     const peak=Math.max(0,...hours.map(set=>set.size));
     const step=Math.max(1,Math.ceil(peak/4)), ceiling=step*4;
@@ -3368,7 +3369,7 @@ this.setState({role,authStep:"in",screen:d,authenticatedUser:user,cashShift:null
     const peakLabel=leaders.length?'Peak: '+leaders.map(item=>(item.hour%12||12)+' '+(item.hour<12?'AM':'PM')).join(' & '):'No peak data';
     const slot=980/visible.length, baseline=300, plotHeight=250;
 
-    const ranked=[...products].sort((a,b)=>b[1]-a[1]).slice(0,6).map(([name,rev],i)=>({p:{id:i,name},rev}));
+    const ranked=[...products.values()].filter(item=>item[1]>0).sort((a,b)=>b[1]-a[1]).slice(0,6).map(([name,rev],i)=>({p:{id:i,name},rev}));
     return h('div',{className:'report-chart-grid'},[
       h('section',{className:'kita-card report-peak-panel','aria-label':'Peak sales hours'},[
         h('div',{className:'report-peak-heading'},[
@@ -3388,11 +3389,11 @@ this.setState({role,authStep:"in",screen:d,authenticatedUser:user,cashShift:null
         ])),
         !peak?h('p',{className:'record-empty'},'No recorded transaction times for this selection.'):null,
       ]),
-      card([h('h3',{className:'panel-title'},'Top Product Performance'),null,
+      card([h('h3',{className:'panel-title'},'Top Product Performance (Net of Refunds)'),null,
         ranked.length?h('svg',{viewBox:'0 0 480 270',className:'report-product-svg',role:'img','aria-label':'Product sales comparison in pesos'},[
           ...Array.from({length:5},(_,i)=>h('g',{key:'axis'+i},[
             h('line',{x1:125+i*82,x2:125+i*82,y1:12,y2:242,stroke:'#edf1f8',strokeDasharray:'3 4'}),
-            h('text',{x:125+i*82,y:260,textAnchor:'middle',fontSize:10,fill:'#667c9c'},(Math.max(1,...ranked.map(row=>row.rev))*i/4).toLocaleString('en-PH',{maximumFractionDigits:0})),
+            h('text',{x:125+i*82,y:260,textAnchor:'middle',fontSize:10,fill:'#667c9c'},'₱'+(Math.max(1,...ranked.map(row=>row.rev))*i/4).toLocaleString('en-PH',{maximumFractionDigits:0})),
           ])),
           ...ranked.map((row,i)=>h('g',{key:row.p.id},[
             h('text',{x:116,y:32+i*37,textAnchor:'end',fontSize:11,fill:'#526579'},[h('title',null,row.p.name),row.p.name.length>19?row.p.name.slice(0,18)+'...':row.p.name]),
@@ -3453,13 +3454,13 @@ this.setState({role,authStep:"in",screen:d,authenticatedUser:user,cashShift:null
       movements:{...common,'Recorded at':'date','Type':'movement','Reference':'reference','Change':'change','Before':'before','After':'after'}
     };
     schemas.batches=schemas.receipts;
-    schemas.purchase_orders={'PO No.':'reportPo','Order Date':'date','Supplier':'supplier','Requested By':'manager','Item':'name','Ordered Qty':'orderedQty','Accepted Here':'deliveredQty','Outstanding Qty':'outstandingQty'};
+    schemas.purchase_orders={'PO No.':'reportPo','Order Date':'date','Supplier':'supplier','Requested By':'manager','Product Name':'name','Ordered Qty':'orderedQty','Accepted Here':'deliveredQty','Outstanding Qty':'outstandingQty'};
     schemas.outstanding_orders=schemas.purchase_orders;
-    schemas.purchase_orders={'PO No.':'reportPo','Batch':'batch','Receiving No.':'receivingId','Product Code':'productId','Item':'name','Stock Unit':'unit','Received Qty':'deliveredQty','Unit Cost (₱)':'unitCost','Total Cost (₱)':'amount','Supplier':'supplier','Received By':'manager','Date Received':'date','Inspection Remarks':'remarks'};
-    schemas.purchases={'Receipt Date':'date','PO No.':'reportPo','Receiving No.':'receivingId','Supplier':'supplier','Item':'name','Accepted Qty':'deliveredQty','Batch':'batchNumber'};
+    schemas.purchase_orders={'PO No.':'reportPo','Batch':'batch','Receiving No.':'receivingId','Product Code':'productId','Product Name':'name','Stock Unit':'unit','Received Qty':'deliveredQty','Unit Cost (₱)':'unitCost','Total Cost (₱)':'amount','Supplier':'supplier','Received By':'manager','Date Received':'date','Inspection Remarks':'remarks'};
+    schemas.purchases={'Receipt Date':'date','PO No.':'reportPo','Receiving No.':'receivingId','Supplier':'supplier','Product Name':'name','Accepted Qty':'deliveredQty','Batch':'batchNumber'};
     schemas.supplier_book={'Supplier Name':'supplier','PO No.':'reportPo','Receiving No.':'receiptId','Type':'kind','Entry Date':'date','Recorded By':'manager','Purchase Value (₱)':'debit','Historical Payment / Credit (₱)':'credit','Remarks':'remarks'};
-    schemas.payables={'Supplier Name':'supplier','PO No.':'reportPo','Receipt Date':'date','Item':'name','Missing Qty':'missingQty','Damaged Qty':'damagedQty','Stock Unit':'unit','Unit Cost (₱)':'unitCost','Supplier Balance (₱)':'balance','Status':'status','Remarks':'remarks'};
-    const r=loaded||{title:'Report results',columns:schemas[f.type]||{'PO No.':'reportPo','Supplier':'supplier','Item':'name','Ordered Qty':'orderedQty','Outstanding Qty':'outstandingQty'},rows:[],labels:{},summary:{}};
+    schemas.payables={'Supplier Name':'supplier','PO No.':'reportPo','Receipt Date':'date','Product Name':'name','Missing Qty':'missingQty','Damaged Qty':'damagedQty','Stock Unit':'unit','Unit Cost (₱)':'unitCost','Supplier Balance (₱)':'balance','Status':'status','Remarks':'remarks'};
+    const r=loaded||{title:'Report results',columns:schemas[f.type]||{'PO No.':'reportPo','Supplier':'supplier','Product Name':'name','Ordered Qty':'orderedQty','Outstanding Qty':'outstandingQty'},rows:[],labels:{},summary:{}};
     const supplierReport=['supplier_book','payables'].includes(resultType);
     const displayColumns=supplierReport?schemas[resultType]:r.columns;
     const appliedLabels=Object.entries(r?.labels||{}).filter(([key])=>key!=='Type').map(([key,value])=>key+': '+value).join(', ');
@@ -3492,7 +3493,7 @@ this.setState({role,authStep:"in",screen:d,authenticatedUser:user,cashShift:null
           h('label',{className:'report-status-filter report-type-filter'},['Report Type',h('select',{'aria-label':'Report type',value:f.type,onChange:e=>this.setReportFilter('type',e.target.value)},reportGroups.map(([group,reports])=>h('optgroup',{key:group,label:group},reports.map(([value,label])=>h('option',{key:value,value},label)))))]),
           f.type!=='inventory'?filterButton('date','Date Range: '+(f.from||f.to?((f.from||'Any')+' to '+(f.to||'Any')):'All time'),f.from||f.to):null,
           ...facets.filter(([key])=>['category','subcategoryId'].includes(key)).map(([key,label])=>filterButton(key,label+': '+(f[key]?labelFor(facets.find(item=>item[0]===key)[2],f[key]):'All'),!!f[key],key==='subcategoryId'&&!f.category)),
-          ['sales','inventory'].includes(f.type)?h('label',{className:'report-status-filter'},['Status',h('select',{'aria-label':'Report status',value:f.status||'',onChange:e=>this.setReportFilter('status',e.target.value)},['',...(f.type==='sales'?['Completed','Paid','Pending Payment','Partially Refunded','Refunded','Voided','Cancelled','Payment Failed']:f.type==='inventory'?['Active','Inactive']:['Fully Received','Partially Received','Received with Discrepancy'])].map(value=>h('option',{key:value,value},value?statusLabel(value):'All Statuses')))]):null,
+          ['sales','inventory'].includes(f.type)?h('label',{className:'report-status-filter'},['Status',h('select',{'aria-label':'Report status',value:f.status||'',onChange:e=>this.setReportFilter('status',e.target.value)},['',...(f.type==='sales'?['Completed','Paid','Pending Payment','Partially Refunded','Refunded','Voided','Exchanged','Cancelled','Payment Failed']:f.type==='inventory'?['Active','Inactive']:['Fully Received','Partially Received','Received with Discrepancy'])].map(value=>h('option',{key:value,value},value?statusLabel(value):'All Statuses')))]):null,
           f.type==='receiving'?h('label',{className:'report-status-filter'},['Discrepancy Audit',h('select',{'aria-label':'Report discrepancy',value:f.audit||'',onChange:e=>this.setReportFilter('audit',e.target.value)},[['','All'],['missing','Missing'],['damaged','Damaged'],['flagged','Other discrepancies'],['none','No discrepancy']].map(([value,label])=>h('option',{key:value,value},label)))]):null,
           filterButton('more','More Filters',!!(f.brandId||f.supplierId||f.productId||f.lowStock||f.expiryStatus)),
           activeCount?h('button',{type:'button',className:'report-clear',onClick:this.resetReportFilters},'Clear All'):null,
@@ -3523,7 +3524,7 @@ this.setState({role,authStep:"in",screen:d,authenticatedUser:user,cashShift:null
         h('p',{className:'report-filter-hint'},Object.entries(r.labels||{}).map(([key,value])=>key+': '+value).join(' | ')),
         h('div',{className:'report-summary'},Object.entries(r.summary||{}).map(([label,value])=>h('div',{key:label,className:'report-metric'},[h('span',null,label),h('strong',null,value)]))),
         loaded&&(s.reportAppliedFilters?.type||f.type)==='sales'?this.buildReportCharts(r.rows):null,
-        resultType==='general'?this.generalReportSections(r.sections||[]):this.recordTable('generated-report',[...Object.keys(displayColumns),...(['purchase_orders','supplier_book','payables'].includes(resultType)?['Actions']:[])],r.rows.map((row,i)=>tr([...Object.values(displayColumns).map(key=>td(row[key]==null?'-':supplierReport&&key==='remarks'?h('span',{className:'supplier-record-remarks',title:row[key]},row[key]):['reportPo','poId'].includes(key)?(['purchase_orders','supplier_book','payables'].includes(resultType)?row[key]:this.purchaseReportLink(row[key])):key==='status'?(resultType==='expiry'?h('span',{className:'expiry-status expiry-status--'+String(row[key]).toLowerCase()},row[key]):badge(row[key])):(r.moneyKeys||[]).includes(key)?Number(row[key]).toLocaleString('en-PH',{minimumFractionDigits:2,maximumFractionDigits:2}):row[key],{...((r.numericKeys||[]).includes(key)?{textAlign:'right',fontVariantNumeric:'tabular-nums'}:{}),...(supplierReport&&['reportPo','receiptId','date'].includes(key)?{whiteSpace:'nowrap'}:{})})),...(['purchase_orders','supplier_book','payables'].includes(resultType)?[td(btn('View Record Details',()=>this.setState(supplierReport?{supplierRecordDetail:row}:{reportReceiptDetail:row})),{textAlign:'center'})]:[])],i)),{emptyMessage,externalSearch:true}),
+        resultType==='general'?this.generalReportSections(r.sections||[]):this.recordTable('generated-report',[...Object.keys(displayColumns),...(['purchase_orders','supplier_book','payables'].includes(resultType)?['Actions']:[])],r.rows.map((row,i)=>tr([...Object.values(displayColumns).map(key=>td(row[key]==null?'-':supplierReport&&key==='remarks'?h('span',{className:'supplier-record-remarks',title:row[key]},row[key]):['reportPo','poId'].includes(key)?(['purchase_orders','supplier_book','payables'].includes(resultType)?row[key]:React.cloneElement(this.purchaseReportLink(row[key]),{},row[key])):key==='status'?(resultType==='expiry'?h('span',{className:'expiry-status expiry-status--'+String(row[key]).toLowerCase()},row[key]):badge(row[key])):(r.moneyKeys||[]).includes(key)?Number(row[key]).toLocaleString('en-PH',{minimumFractionDigits:2,maximumFractionDigits:2}):row[key],{...((r.numericKeys||[]).includes(key)?{textAlign:'right',fontVariantNumeric:'tabular-nums'}:{}),...(supplierReport&&['reportPo','receiptId','date'].includes(key)?{whiteSpace:'nowrap'}:{})})),...(['purchase_orders','supplier_book','payables'].includes(resultType)?[td(btn('View Record Details',()=>this.setState(supplierReport?{supplierRecordDetail:row}:{reportReceiptDetail:row})),{textAlign:'center'})]:[])],i)),{emptyMessage,externalSearch:true}),
         !r.rows.length&&activeCount?h('div',{className:'action-group'},[h('span',null,'Try removing a filter to see more records.'),btn('Clear All Filters',this.resetReportFilters)]):null,
 
         h('p',{className:'report-filter-hint'},r.note)

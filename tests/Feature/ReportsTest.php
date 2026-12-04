@@ -146,7 +146,7 @@ class ReportsTest extends TestCase
         DB::table('transaction_lines')->where('transaction_uuid', 'sale-1')->update(['created_at' => '2026-10-06 14:30:00', 'refundedAmount' => 3]);
         $this->getJson('/reports/data?type=sales&from=2026-10-06&to=2026-10-06')
             ->assertOk()->assertJsonPath('rows.0.time', '14:30')
-            ->assertJsonPath('summary.Recorded less refunds (PHP)', '7.00');
+            ->assertJsonPath('summary.Recorded less refunds (₱)', '7.00');
     }
 
     public function test_chart_time_converts_storage_timezone_and_uses_one_time_per_transaction(): void
@@ -165,7 +165,7 @@ class ReportsTest extends TestCase
         $this->assertSame($number, TransactionNumber::assign('sale-1', '2026-10-07'));
         $this->assertDatabaseCount('transaction_numbers', 3);
         $query = '/reports/data?type=sales&from=2026-10-06&to=2026-10-06';
-        $this->getJson($query)->assertJsonPath('rows.0.reference', $number)->assertJsonPath('summary.Transactions', '1')->assertJsonPath('summary.Recorded line totals (PHP)', '10.00');
+        $this->getJson($query)->assertJsonPath('rows.0.reference', $number)->assertJsonPath('summary.Transactions', '1')->assertJsonPath('summary.Recorded line totals (₱)', '10.00');
         $this->get($query.'&format=print')->assertOk()->assertSee($number)->assertSee('PREPARED BY')->assertSee('10.00');
         $this->assertStringContainsString($number, $this->get($query.'&format=csv')->streamedContent());
         $this->insertFixture('stock_movements', ['productId' => 1, 'quantityChange' => -1, 'quantityBefore' => 2, 'quantityAfter' => 1, 'referenceType' => 'checkout', 'referenceId' => 'sale-1', 'created_at' => '2026-10-08 12:00:00']);

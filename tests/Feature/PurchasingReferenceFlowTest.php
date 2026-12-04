@@ -63,9 +63,9 @@ class PurchasingReferenceFlowTest extends TestCase
         $this->assertDatabaseCount('supplier_settlements',0);
         $this->assertDatabaseHas('purchase_orders',['id'=>$this->po,'status'=>'Fully Received']);
         $this->assertDatabaseHas('products',['id'=>$this->product,'stock'=>100]);
-        $this->getJson('/reports/data?type=payables')->assertOk()->assertJsonPath('summary.Supplier balance (PHP)','0.00');
+        $this->getJson('/reports/data?type=payables')->assertOk()->assertJsonPath('summary.Supplier balance (₱)','0.00');
         $this->getJson('/reports/data?type=outstanding_orders')->assertOk()->assertJsonCount(0,'rows');
-        $this->getJson('/reports/data?type=supplier_book')->assertOk()->assertJsonCount(2,'rows')->assertJsonPath('summary.Period purchases (PHP)','2,000.00');
+        $this->getJson('/reports/data?type=supplier_book')->assertOk()->assertJsonCount(2,'rows')->assertJsonPath('summary.Period purchases (₱)','2,000.00');
         $this->get('/receipts/'.$first.'/report')->assertOk()->assertSee('35 missing')->assertDontSee($second);
         foreach (['purchase_orders','outstanding_orders','purchases','supplier_book','payables'] as $type) {
             $this->get('/reports/data?type='.$type.'&format=csv')->assertOk();
