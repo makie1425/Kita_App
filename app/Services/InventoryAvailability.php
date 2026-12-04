@@ -88,7 +88,7 @@ class InventoryAvailability
             $active = ($product['status'] ?? 'Active') === 'Active' && empty($product['archivedAt']) && in_array($product['category'] ?? '', $categories, true);
             $product['needsReorder'] = $active && ! $product['stockMismatch'] && $product['sellableStock'] <= (int) ($product['minStock'] ?? 0);
             $product['reorderShortfall'] = max(0, (int) ($product['minStock'] ?? 0) - $product['sellableStock']);
-            $product['stockCondition'] = ! $active ? 'Inactive' : ($product['stockMismatch'] ? 'Review balance' : ($product['stockOnHand'] === 0 ? 'Out of stock' : ($product['sellableStock'] === 0 ? 'Unavailable' : ($product['needsReorder'] ? 'Reorder level reached' : 'In stock'))));
+            $product['stockCondition'] = ! $active ? 'Inactive' : ($product['stockMismatch'] ? 'Review balance' : ($product['stockOnHand'] === 0 ? 'Out of Stock' : ($product['sellableStock'] === 0 ? 'Unavailable' : ($product['needsReorder'] ? 'Low Stock' : 'In Stock'))));
             $product['inventoryValue'] = round($balance ? (float) $balance->inventoryValue : $product['stockOnHand'] * (float) ($product['unitPrice'] ?? 0), 2);
             $product['valuationBasis'] = $balance ? 'Recorded batch costs' : 'Estimated opening cost';
 

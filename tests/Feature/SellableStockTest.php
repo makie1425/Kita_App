@@ -191,7 +191,7 @@ class SellableStockTest extends TestCase
         DB::table('products')->where('id', 1)->update(['minStock'=>3, 'unitPrice'=>999]);
         $this->getJson('/api/inventory/availability')->assertOk()
             ->assertJsonPath('products.0.stockOnHand', 10)->assertJsonPath('products.0.sellableStock', 2)
-            ->assertJsonPath('products.0.needsReorder', true)->assertJsonPath('products.0.stockCondition', 'Reorder level reached')
+            ->assertJsonPath('products.0.needsReorder', true)->assertJsonPath('products.0.stockCondition', 'Low Stock')
             ->assertJsonPath('products.0.inventoryValue', 120)->assertJsonPath('products.0.reorderShortfall', 1);
         $this->getJson('/api/inventory-history?lowStock=1')->assertOk()->assertJsonCount(1, 'products')->assertJsonPath('products.0.inventoryValue', 120);
         $this->getJson('/reports/data?type=inventory&lowStock=1')->assertOk()->assertJsonCount(1, 'rows')->assertJsonPath('rows.0.inventoryValue', 120);

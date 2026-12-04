@@ -74,7 +74,7 @@ class ReportController extends Controller
         if ($type === 'inventory') {
             $title = 'Current Inventory';
             $note .= ' This is current stock, not a historical balance. Date filters do not apply.';
-            $columns += ['Product Code' => 'id', 'Barcode' => 'barcode', 'Stock Unit' => 'unit', 'Qty on Hand' => 'stockOnHand', 'Available Qty' => 'sellableStock', 'Expired Qty' => 'expiredStock', 'Recalled Qty' => 'recalledStock', 'Reserved Qty' => 'reservedStock', 'Availability Remarks' => 'exclusionReason', 'Reorder Level' => 'minimum', 'Stock Condition'=>'stockCondition', 'Inventory Value (₱)'=>'inventoryValue', 'Valuation Basis'=>'valuationBasis', 'Selling Price (₱)' => 'price', 'Item Status' => 'status'];
+            $columns += ['Product Code' => 'id', 'Barcode' => 'barcode', 'Stock Unit' => 'unit', 'Qty on Hand' => 'stockOnHand', 'Available Qty' => 'sellableStock', 'Expired Qty' => 'expiredStock', 'Recalled Qty' => 'recalledStock', 'Reserved Qty' => 'reservedStock', 'Availability Remarks' => 'exclusionReason', 'Minimum Stock' => 'minimum', 'Stock Condition'=>'stockCondition', 'Inventory Value (₱)'=>'inventoryValue', 'Valuation Basis'=>'valuationBasis', 'Selling Price (₱)' => 'price', 'Item Status' => 'status'];
             $select = array_merge($select, ['p.id', 'p.barcode', 'p.stockUnit as unit', 'p.stock', 'p.expiry', 'p.minStock', 'p.minStock as minimum', 'p.unitPrice', 'p.price', 'p.status', 'p.archivedAt']);
             $note .= ' On-hand stock includes expired units awaiting disposal; sellable quantities exclude expired and recalled batches.';
         } elseif ($type === 'sales') {
@@ -161,7 +161,7 @@ class ReportController extends Controller
         }
         if ($request->boolean('lowStock') && $type !== 'inventory') {
             $query->whereColumn('p.stock', '<=', 'p.minStock');
-            $note .= ' Restricted to products currently at or below their reorder level.';
+            $note .= ' Restricted to products currently at or below their minimum stock.';
         }
         if ($type === 'inventory') {
             $query->orderByDesc('p.created_at');
@@ -218,7 +218,7 @@ class ReportController extends Controller
             $rows = collect(\App\Services\InventoryAvailability::products($rows->map(fn ($row) => (array) $row)->all()))->map(fn ($row) => (object) $row);
             if ($request->boolean('lowStock')) {
                 $rows = $rows->where('needsReorder', true)->values();
-                $note .= ' Restricted to active items whose available quantity is at or below the reorder level.';
+                $note .= ' Restricted to active items whose available quantity is at or below the minimum stock.';
             }
             foreach ($rows as $row) $row->exclusionReason = implode('; ', $row->exclusionReasons) ?: 'Eligible';
         }
@@ -259,7 +259,7 @@ class ReportController extends Controller
             $summary['Recorded customer discounts (₱)']=number_format($rows->sum('customerDiscount'),2);
             $summary['Recorded price override discounts (₱)']=number_format($rows->sum('overrideDiscount'),2);
         } elseif ($type === 'inventory') {
-            $summary += ['Items at reorder level' => number_format($rows->where('needsReorder', true)->count()), 'Inventory value (₱)'=>number_format($rows->sum('inventoryValue'), 2)];
+            $summary += ['Low Stock Items' => number_format($rows->where('stockCondition', 'Low Stock')->count()), 'Inventory value (₱)'=>number_format($rows->sum('inventoryValue'), 2)];
         } elseif (in_array($type, ['receipts', 'batches'])) {
             $summary += ['Received value (₱)' => number_format($rows->sum(fn ($row) => round($row->quantity * $row->cost, 2)), 2)];
         }
