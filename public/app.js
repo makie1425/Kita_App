@@ -3097,10 +3097,10 @@ this.setState({role,authStep:"in",screen:d,authenticatedUser:user,cashShift:null
     const pct=parseFloat(promoDiscountPct)||0;
     const selectedProducts = promoType==="Category-Wide" ? data.PRODUCTS.filter(p=>p.category===promoCategory) : promoSelectedItems.map(id=>data.PRODUCTS.find(p=>p.id===id)).filter(Boolean);
     const types=[
-      ["Near-Expiry","Near-Expiry Clearance","⏳","Shows available stock expiring within 30 days"],
-      ["Seasonal","Seasonal/Event Promotion","🎉","For planned occasions like Christmas or Back-to-School"],
-      ["Slow-Moving","Slow-Moving Clearance","📉","For items that aren't selling well"],
-      ["Category-Wide","Category-Wide Promotion","🗂","Applies one discount across a whole category"],
+      ["Near-Expiry","Near-Expiry Clearance"],
+      ["Seasonal","Seasonal/Event Promotion"],
+      ["Slow-Moving","Slow-Moving Clearance"],
+      ["Category-Wide","Category-Wide Promotion"],
     ];
     const today=this.state.data?.BUSINESS_DATE||new Date().toISOString().slice(0,10);
     const activeCount=promotionsLocal.filter(p=>this.promoStatus(p)==="Active").length;
@@ -3128,7 +3128,14 @@ this.setState({role,authStep:"in",screen:d,authenticatedUser:user,cashShift:null
       React.createElement("div",{style:{display:"grid",gridTemplateColumns:"minmax(0,1.85fr) minmax(0,1fr)",gap:20,alignItems:"start"}},[
         card([
           React.createElement("div",{key:"t",style:{fontSize:20,fontWeight:800,marginBottom:20}},"Create Promotion"),
-          stepHeader(1,"Select Item(s)"),
+          stepHeader(1,"Choose Promotion Type"),
+          React.createElement("div",{key:"type-step",style:{paddingLeft:44,marginBottom:24}},[
+            React.createElement("div",{key:"types",style:{display:"grid",gridTemplateColumns:"repeat(2,minmax(0,1fr))",gap:12,marginBottom:16}},types.map(([k,l])=>
+              React.createElement("button",{key:k,type:"button",onClick:this.setPromoType(k),"aria-pressed":promoType===k,style:{padding:"14px 16px",borderRadius:10,cursor:"pointer",textAlign:"left",fontSize:15,fontWeight:800,color:promoType===k?"#fff":COLORS.text,border:"2px solid "+(promoType===k?COLORS.brand:COLORS.border),background:promoType===k?COLORS.brand:"#fff"}},l)
+            )),
+            promoType==="Seasonal"?React.createElement("input",{key:"occ",value:promoOccasionName,onChange:this.setPromoOccasionName,placeholder:"Occasion Name (e.g. Christmas)","aria-label":"Occasion name",style:{width:320,padding:12,border:"1px solid "+COLORS.border,borderRadius:8,fontSize:14}}):null,
+          ]),
+          stepHeader(2,"Select Item(s)"),
           promoType!=="Category-Wide"?React.createElement("div",{key:"s1",style:{marginBottom:24,paddingLeft:44}},[
             React.createElement("button",{key:"b",onClick:this.openPromoPicker,style:{padding:"14px 22px",background:COLORS.brand,color:"#fff",border:"none",borderRadius:10,fontWeight:800,fontSize:15,cursor:"pointer"}},"+ Select Items"),
             React.createElement("div",{key:"chips",style:{display:"flex",gap:10,flexWrap:"wrap",marginTop:14}},promoSelectedItems.map(id=>{ const p=data.PRODUCTS.find(pp=>pp.id===id); if(!p) return null;
@@ -3140,7 +3147,7 @@ this.setState({role,authStep:"in",screen:d,authenticatedUser:user,cashShift:null
               ]);
             })),
           ]):React.createElement("div",{key:"s1",style:{marginBottom:24,paddingLeft:44}},React.createElement("select",{value:promoCategory,onChange:this.setPromoCategory,style:{width:320,padding:12,border:"1px solid "+COLORS.border,borderRadius:8,fontSize:14}},[React.createElement("option",{key:"-",value:""},"Select category…"),...data.CATEGORIES.filter(c=>c.status==="Active").map(c=>React.createElement("option",{key:c.name,value:c.name},c.name))])),
-          stepHeader(2,"Select Date Range"),
+          stepHeader(3,"Select Date Range"),
           React.createElement("div",{key:"s2",style:{marginBottom:24,paddingLeft:44,display:"flex",alignItems:"center",gap:16,flexWrap:"wrap"}},[
             React.createElement("div",{key:"picker",style:{display:"flex",alignItems:"center",gap:10,border:"1px solid "+COLORS.border,borderRadius:10,padding:"10px 16px",background:"#fff"}},[
               React.createElement("input",{key:"f",type:"date",min:"2026-07-24",value:promoStartDate,onChange:this.setPromoStartDate,style:{border:"none",fontSize:15,fontWeight:600,outline:"none"}}),
@@ -3149,16 +3156,8 @@ this.setState({role,authStep:"in",screen:d,authenticatedUser:user,cashShift:null
             ]),
             durationDays!=null?React.createElement("span",{key:"dur",style:{fontSize:13,fontWeight:700,color:COLORS.brandDark,background:COLORS.brandBg,padding:"6px 12px",borderRadius:20}},durationDays+" day"+(durationDays===1?"":"s")):null,
           ]),
-          stepHeader(3,"Choose Promotion Type & Discount"),
-          React.createElement("div",{key:"s3",style:{paddingLeft:44}},[
-            React.createElement("div",{key:"types",style:{display:"grid",gridTemplateColumns:"repeat(2,minmax(0,1fr))",gap:12,marginBottom:16}},types.map(([k,l,icon,desc])=>
-              React.createElement("div",{key:k,onClick:this.setPromoType(k),style:{padding:16,borderRadius:12,cursor:"pointer",border:"2px solid "+(promoType===k?COLORS.brand:COLORS.border),background:promoType===k?COLORS.brandBg:"#fff"}},[
-                React.createElement("div",{key:"i",style:{fontSize:22,marginBottom:6}},icon),
-                React.createElement("div",{key:"l",style:{fontSize:15,fontWeight:800,color:promoType===k?COLORS.brandDark:COLORS.text}},l),
-                React.createElement("div",{key:"d",style:{fontSize:12,color:COLORS.textSoft,marginTop:4}},desc),
-              ])
-            )),
-            promoType==="Seasonal"?React.createElement("input",{key:"occ",value:promoOccasionName,onChange:this.setPromoOccasionName,placeholder:"Occasion Name (e.g. Christmas)",style:{width:320,padding:12,border:"1px solid "+COLORS.border,borderRadius:8,marginBottom:16,fontSize:14}}):null,
+          stepHeader(4,"Discount Percentage"),
+          React.createElement("div",{key:"s4",style:{paddingLeft:44}},[
             React.createElement("div",{key:"pctrow",style:{marginBottom:16}},[
               React.createElement("label",{key:"l",style:{fontSize:13,fontWeight:700,color:COLORS.textSoft,display:"block",marginBottom:6}},"Discount Percentage"),
               React.createElement("input",{key:"pct",type:"number",value:promoDiscountPct,onChange:this.setPromoDiscountPct,placeholder:"e.g. 20",style:{width:180,padding:"14px 16px",border:"1px solid "+COLORS.border,borderRadius:10,fontSize:22,fontWeight:800}}),
