@@ -3498,7 +3498,7 @@ this.setState({role,authStep:"in",screen:d,authenticatedUser:user,cashShift:null
   buildAdmNotifications(){
     return React.createElement('div',null,[moduleTitle('Your Notifications'),btn('Refresh',this.retryNotifications),
       this.state.notificationError?React.createElement('p',{role:'alert'},this.state.notificationError):null,
-      this.recordTable('notifications',['Time','Event','Message','Status'],(this.state.mgrNotificationsLocal||[]).map(n=>tr([td(n.created_at),td(n.type),td(n.message),td(n.read_at?'Read':'Unread')],n.id))),
+      this.recordTable('notifications',['Time','Event','Message'],(this.state.mgrNotificationsLocal||[]).map(n=>tr([td(n.created_at),td(n.type),td(n.message)],n.id))),
       this.state.notificationNext?btn('Load older notifications',this.loadMoreNotifications):null]);
   }
 
