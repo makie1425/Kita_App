@@ -2198,3 +2198,17 @@ button[data-action-tone="outline"] { border: 1px solid #8fa8f0 !important; }
 input[aria-invalid="true"],select[aria-invalid="true"],textarea[aria-invalid="true"],button[aria-invalid="true"]{border:2px solid #dc2626!important;outline-color:#dc2626}
 [data-error]::after{content:attr(data-error);display:block;color:#dc2626;font-size:12px;font-weight:600;margin-top:4px}
 .edit-product-dialog{width:min(900px,calc(100vw - 32px))}
+
+/* Phones: show each cart line as a card, and keep popup titles on one line. */
+@media (max-width: 600px) {
+  .pos-layout .table-scroll table { display: block; min-width: 0 !important; width: 100% !important; }
+  .pos-layout .table-scroll thead { display: none; }
+  .pos-layout .table-scroll tbody, .pos-layout .table-scroll tr { display: block; width: 100%; }
+  .pos-layout .table-scroll tr { border-bottom: 1px solid #dce6f7; padding: 8px 0; }
+  .pos-layout .table-scroll td { display: flex; justify-content: space-between; align-items: center; gap: 12px; width: 100% !important; box-sizing: border-box; border: 0 !important; padding: 5px 10px !important; white-space: normal; }
+  .pos-layout .table-scroll td:nth-child(2)::before { content: "Qty"; }
+  .pos-layout .table-scroll td:nth-child(3)::before { content: "Selling Price"; }
+  .pos-layout .table-scroll td:nth-child(4)::before { content: "Line Total"; }
+  .pos-layout .table-scroll td:nth-child(5) { justify-content: flex-end; }
+  .po-dialog-header h2 { flex: 1 0 100%; overflow-wrap: anywhere; }
+}

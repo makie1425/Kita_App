@@ -1766,7 +1766,7 @@ this.setState({role,authStep:"in",screen:d,authenticatedUser:user,cashShift:null
     const h=React.createElement;
     return h("div",{className:"dashboard-sales-filter"},[
       h("div",{key:"buttons",className:"dashboard-period-tabs",role:"group","aria-label":"Sales Period"},["daily","weekly","monthly","yearly"].map(value=>h("button",{key:value,type:"button","aria-pressed":this.state.dashboardPeriod===value,onClick:()=>this.setState({dashboardPeriod:value})},value[0].toUpperCase()+value.slice(1)))),
-      h("label",{key:"period",className:"dashboard-period-select"},["Sales period ",h("select",{value:this.state.dashboardPeriod,onChange:e=>this.setState({dashboardPeriod:e.target.value})},
+      h("label",{key:"period",className:"dashboard-period-select"},["Sales Period ",h("select",{value:this.state.dashboardPeriod,onChange:e=>this.setState({dashboardPeriod:e.target.value})},
         ["daily","weekly","monthly","yearly"].map(value=>h("option",{key:value,value},value[0].toUpperCase()+value.slice(1))))]),
       h("label",{key:"date"},["Date in Period ",h("input",{type:"date",value:this.state.dashboardDate||this.state.data.BUSINESS_DATE||"",onChange:e=>this.setState({dashboardDate:e.target.value})})]),
       h("span",{key:"range",role:"status"},dashboardRangeLabel(sales.range)+(this.state.dashboardPeriod==="weekly"?" (Monday–Sunday)":"")),
