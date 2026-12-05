@@ -2314,3 +2314,7 @@ dialog .dialog-actions, dialog footer, .kita-modal-overlay .dialog-actions { jus
 .purchase-requests-page .table-scroll th, .purchase-requests-page .table-scroll td { padding-left: 7px !important; padding-right: 7px !important; }
 .purchase-requests-page .table-scroll td { font-size: 12px !important; } .purchase-requests-page .table-scroll td button { padding-left: 10px; padding-right: 10px; }
 .purchase-requests-page .table-scroll table { min-width: 0 !important; } .purchase-requests-page .table-scroll th, .purchase-requests-page .table-scroll td { width: auto !important; min-width: 0 !important; white-space: normal !important; }
+.reports-page .report-summary.report-summary--sales { grid-template-columns:repeat(4,minmax(0,1fr)); }
+.reports-page .report-summary--sales .report-metric:last-child { border-color:#dce6f7; }
+.reports-page .report-summary--sales .report-metric:last-child strong { color:#102349; }
+@media(max-width:760px) { .reports-page .report-summary.report-summary--sales { grid-template-columns:repeat(2,minmax(0,1fr)); } }

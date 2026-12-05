@@ -253,11 +253,12 @@ class ReportController extends Controller
         $numericKeys = array_merge($moneyKeys, ['stock', 'stockOnHand', 'sellableStock', 'expiredStock', 'recalledStock', 'reservedStock', 'minimum', 'quantity', 'remaining', 'change', 'before', 'after']);
         $summary = $type === 'expiry' ? [] : ['Records' => number_format($rows->count())];
         if ($type === 'sales') {
-            $summary += ['Transactions' => number_format($rows->pluck('reference')->unique()->count()), 'Recorded line totals (₱)' => number_format($rows->sum('amount'), 2), 'Cumulative refunds (₱)' => number_format($rows->sum('refunded'), 2)];
-            $summary['Recorded less refunds (₱)'] = number_format($rows->sum('amount') - $rows->sum('refunded'), 2);
-            $summary['Recorded promotion discounts (₱)']=number_format($rows->sum('promotionDiscount'),2);
-            $summary['Recorded customer discounts (₱)']=number_format($rows->sum('customerDiscount'),2);
-            $summary['Recorded price override discounts (₱)']=number_format($rows->sum('overrideDiscount'),2);
+            $summary = [
+                'Transactions' => number_format($rows->pluck('reference')->unique()->count()),
+                'Net sales (₱)' => number_format($rows->sum('amount') - $rows->sum('refunded'), 2),
+                'Refunds (₱)' => number_format($rows->sum('refunded'), 2),
+                'Total discounts (₱)' => number_format($rows->sum('promotionDiscount') + $rows->sum('customerDiscount') + $rows->sum('overrideDiscount'), 2),
+            ];
         } elseif ($type === 'inventory') {
             $summary += ['Low Stock Items' => number_format($rows->where('needsReorder', true)->count()), 'Inventory value (₱)'=>number_format($rows->sum('inventoryValue'), 2)];
         } elseif (in_array($type, ['receipts', 'batches'])) {
