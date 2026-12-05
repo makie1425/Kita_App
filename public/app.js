@@ -3292,39 +3292,34 @@ this.setState({role,authStep:"in",screen:d,authenticatedUser:user,cashShift:null
     const today=this.state.data?.BUSINESS_DATE||new Date().toISOString().slice(0,10);
     const activeCount=promotionsLocal.filter(p=>this.promoStatus(p)==="Active").length;
     const itemsOnPromo=new Set(promotionsLocal.filter(p=>this.promoStatus(p)==="Active").flatMap(p=>p.productIds)).size;
-    const activePromos=promotionsLocal.filter(p=>this.promoStatus(p)==="Active");
-    const avgDiscount=activePromos.length?Math.round(activePromos.reduce((s,p)=>s+p.discountPct,0)/activePromos.length):0;
-    const endingThisWeek=promotionsLocal.filter(p=>{ const d=Math.round((new Date(p.endDate)-new Date(today))/86400000); return this.promoStatus(p)==="Active" && d>=0 && d<=7; }).length;
     const durationDays = (promoStartDate&&promoEndDate) ? Math.round((new Date(promoEndDate)-new Date(promoStartDate))/86400000)+1 : null;
     const nearExpiry=this.nearExpiryPromotionProducts();
     const byProduct={}; data.SALES_LOG.forEach(t=>{ byProduct[t.productId]=(byProduct[t.productId]||0)+Number(t.amount); });
     const leastSales=Object.entries(byProduct).map(([id,rev])=>({p:data.PRODUCTS.find(p=>p.id===Number(id)),rev})).filter(x=>x.p).sort((a,b)=>a.rev-b.rev).slice(0,5);
-    const stepHeader=(n,label)=>React.createElement("div",{style:{display:"flex",alignItems:"center",gap:12,marginBottom:14}},[
-      React.createElement("div",{key:"n",style:{width:32,height:32,borderRadius:"50%",background:COLORS.brand,color:"#fff",display:"flex",alignItems:"center",justifyContent:"center",fontWeight:800,fontSize:15,flexShrink:0}},n),
-      React.createElement("div",{key:"l",style:{fontSize:18,fontWeight:800}},label),
+    const stepHeader=(n,label)=>React.createElement("div",{style:{display:"flex",alignItems:"center",gap:10,marginBottom:10}},[
+      React.createElement("div",{key:"n",style:{width:24,height:24,borderRadius:"50%",background:COLORS.brand,color:"#fff",display:"flex",alignItems:"center",justifyContent:"center",fontWeight:700,fontSize:12,flexShrink:0}},n),
+      React.createElement("div",{key:"l",style:{fontSize:14,fontWeight:700}},label),
     ]);
     return React.createElement("div",null,[
       React.createElement("div",{style:{display:"grid",gap:16,marginBottom:20}},[
-        React.createElement("div",{key:"kpis",className:"inventory-summary",style:{marginBottom:0}},[
+        React.createElement("div",{key:"kpis",className:"inventory-summary promotion-summary",style:{marginBottom:0}},[
           kpi("Active Promotions",activeCount,null,COLORS.green),
           kpi("Items Currently on Promo",itemsOnPromo,null,COLORS.brand),
-          kpi("Avg. Discount",avgDiscount+"%"),
-          kpi("Ending This Week",endingThisWeek,null,endingThisWeek>0?COLORS.amber:undefined),
         ]),
       ]),
       React.createElement("div",{style:{display:"grid",gridTemplateColumns:"minmax(0,1.85fr) minmax(0,1fr)",gap:20,alignItems:"start"}},[
         card([
-          React.createElement("div",{key:"t",style:{fontSize:20,fontWeight:800,marginBottom:20}},"Create Promotion"),
+          React.createElement("div",{key:"t",style:{fontSize:16,fontWeight:800,marginBottom:16}},"Create Promotion"),
           stepHeader(1,"Choose Promotion Type"),
-          React.createElement("div",{key:"type-step",style:{paddingLeft:44,marginBottom:24}},[
-            React.createElement("div",{key:"types",style:{display:"grid",gridTemplateColumns:"repeat(2,minmax(0,1fr))",gap:12,marginBottom:16}},types.map(([k,l])=>
-              React.createElement("button",{key:k,type:"button",onClick:this.setPromoType(k),"aria-pressed":promoType===k,style:{padding:"14px 16px",borderRadius:10,cursor:"pointer",textAlign:"left",fontSize:15,fontWeight:800,color:promoType===k?"#fff":COLORS.text,border:"2px solid "+(promoType===k?COLORS.brand:COLORS.border),background:promoType===k?COLORS.brand:"#fff"}},l)
+          React.createElement("div",{key:"type-step",style:{paddingLeft:34,marginBottom:18}},[
+            React.createElement("div",{key:"types",className:"promotion-types"},types.map(([k,l])=>
+              React.createElement("button",{key:k,type:"button",onClick:this.setPromoType(k),"aria-pressed":promoType===k,className:"promotion-type"},l)
             )),
             promoType==="Seasonal"?React.createElement("input",{key:"occ",value:promoOccasionName,onChange:this.setPromoOccasionName,placeholder:"Occasion Name (e.g. Christmas)","aria-label":"Occasion name",style:{width:320,padding:12,border:"1px solid "+COLORS.border,borderRadius:8,fontSize:14}}):null,
           ]),
           stepHeader(2,"Select Item(s)"),
-          promoType!=="Category-Wide"?React.createElement("div",{key:"s1",style:{marginBottom:24,paddingLeft:44}},[
-            React.createElement("button",{key:"b","data-field":"promoItems",onClick:this.openPromoPicker,style:{padding:"14px 22px",background:COLORS.brand,color:"#fff",border:"none",borderRadius:10,fontWeight:800,fontSize:15,cursor:"pointer"}},"+ Select Items"),
+          promoType!=="Category-Wide"?React.createElement("div",{key:"s1",style:{marginBottom:18,paddingLeft:34}},[
+            React.createElement("button",{key:"b",type:"button","data-field":"promoItems",onClick:this.openPromoPicker,className:"kita-button kita-button--primary","data-action-tone":"blue"},"+ Select Items"),
             React.createElement("div",{key:"chips",style:{display:"flex",gap:10,flexWrap:"wrap",marginTop:14}},promoSelectedItems.map(id=>{ const p=data.PRODUCTS.find(pp=>pp.id===id); if(!p) return null;
               return React.createElement("div",{key:id,style:{width:150,border:"1px solid "+COLORS.border,borderRadius:10,padding:12,background:"#f8faff",position:"relative"}},[
                 React.createElement("span",{key:"x",onClick:this.removePromoSelectedItem(id),style:{position:"absolute",top:6,right:8,cursor:"pointer",color:COLORS.textMuted,fontWeight:700}},"✕"),
@@ -3333,21 +3328,21 @@ this.setState({role,authStep:"in",screen:d,authenticatedUser:user,cashShift:null
                 promoType==="Near-Expiry"?this.promotionExpiryDetails(p):null,
               ]);
             })),
-          ]):React.createElement("div",{key:"s1",style:{marginBottom:24,paddingLeft:44}},React.createElement("select",{"data-field":"promoCategory","aria-label":"Promotion category",value:promoCategory,onChange:this.setPromoCategory,style:{width:320,padding:12,border:"1px solid "+COLORS.border,borderRadius:8,fontSize:14}},[React.createElement("option",{key:"-",value:""},"Select category…"),...data.CATEGORIES.filter(c=>c.status==="Active").map(c=>React.createElement("option",{key:c.name,value:c.name},c.name))])),
+          ]):React.createElement("div",{key:"s1",style:{marginBottom:18,paddingLeft:34}},React.createElement("select",{"data-field":"promoCategory","aria-label":"Promotion category",value:promoCategory,onChange:this.setPromoCategory,style:{width:320,padding:12,border:"1px solid "+COLORS.border,borderRadius:8,fontSize:14}},[React.createElement("option",{key:"-",value:""},"Select category…"),...data.CATEGORIES.filter(c=>c.status==="Active").map(c=>React.createElement("option",{key:c.name,value:c.name},c.name))])),
           stepHeader(3,"Select Date Range"),
-          React.createElement("div",{key:"s2",style:{marginBottom:24,paddingLeft:44,display:"flex",alignItems:"center",gap:16,flexWrap:"wrap"}},[
-            React.createElement("div",{key:"picker",style:{display:"flex",alignItems:"center",gap:10,border:"1px solid "+COLORS.border,borderRadius:10,padding:"10px 16px",background:"#fff"}},[
-              React.createElement("label",{key:"f",style:{display:"grid",gap:4,fontSize:12,fontWeight:700}},"Start Date",React.createElement("input",{key:"f",type:"date",min:today,"data-field":"promoStart","aria-label":"Promotion start date",value:promoStartDate,onChange:this.setPromoStartDate,style:{border:"none",fontSize:15,fontWeight:600,outline:"none"}})),
+          React.createElement("div",{key:"s2",style:{marginBottom:18,paddingLeft:34,display:"flex",alignItems:"center",gap:16,flexWrap:"wrap"}},[
+            React.createElement("div",{key:"picker",style:{display:"flex",alignItems:"center",gap:10,border:"1px solid "+COLORS.border,borderRadius:10,padding:"6px 12px",background:"#fff"}},[
+              React.createElement("label",{key:"f",style:{display:"grid",gap:4,fontSize:12,fontWeight:700}},"Start Date",React.createElement("input",{key:"f",type:"date",min:today,"data-field":"promoStart","aria-label":"Promotion start date",value:promoStartDate,onChange:this.setPromoStartDate,style:{border:"none",fontSize:13,fontWeight:500,outline:"none"}})),
               React.createElement("span",{key:"dash",style:{color:COLORS.textMuted,fontWeight:700}},"—"),
-              React.createElement("label",{key:"t",style:{display:"grid",gap:4,fontSize:12,fontWeight:700}},"End Date",React.createElement("input",{key:"t",type:"date",min:promoStartDate||today,"data-field":"promoEnd","aria-label":"Promotion end date",value:promoEndDate,onChange:this.setPromoEndDate,style:{border:"none",fontSize:15,fontWeight:600,outline:"none"}})),
+              React.createElement("label",{key:"t",style:{display:"grid",gap:4,fontSize:12,fontWeight:700}},"End Date",React.createElement("input",{key:"t",type:"date",min:promoStartDate||today,"data-field":"promoEnd","aria-label":"Promotion end date",value:promoEndDate,onChange:this.setPromoEndDate,style:{border:"none",fontSize:13,fontWeight:500,outline:"none"}})),
             ]),
             durationDays>0?React.createElement("span",{key:"dur",style:{fontSize:13,fontWeight:700,color:COLORS.brandDark,background:COLORS.brandBg,padding:"6px 12px",borderRadius:20}},durationDays+" day"+(durationDays===1?"":"s")):null,
           ]),
           stepHeader(4,"Discount Percentage"),
-          React.createElement("div",{key:"s4",style:{paddingLeft:44}},[
+          React.createElement("div",{key:"s4",style:{paddingLeft:34}},[
             React.createElement("div",{key:"pctrow",style:{marginBottom:16}},[
               React.createElement("label",{key:"l",style:{fontSize:13,fontWeight:700,color:COLORS.textSoft,display:"block",marginBottom:6}},"Discount (%)"),
-              React.createElement("input",{key:"pct",type:"number","data-field":"promoPct","aria-label":"Discount percent",value:promoDiscountPct,onChange:this.setPromoDiscountPct,placeholder:"e.g. 20",style:{width:180,padding:"14px 16px",border:"1px solid "+COLORS.border,borderRadius:10,fontSize:22,fontWeight:800}}),
+              React.createElement("input",{key:"pct",type:"number","data-field":"promoPct","aria-label":"Discount percent",value:promoDiscountPct,onChange:this.setPromoDiscountPct,placeholder:"e.g. 20",className:"promotion-discount"}),
             ]),
             selectedProducts.length?React.createElement("div",{key:"preview",style:{marginBottom:20,border:"1px solid "+COLORS.border,borderRadius:10,padding:14,background:"#f8faff"}},selectedProducts.map(p=>{ const promoPrice=p.price*(1-pct/100); const belowCost=pct>0 && promoPrice<Number(p.unitPrice??p.cost);
               return React.createElement("div",{key:p.id,style:{display:"flex",justifyContent:"space-between",alignItems:"center",padding:"8px 0",borderBottom:"1px solid #e6ebe9",fontSize:14}},[
@@ -3360,9 +3355,9 @@ this.setState({role,authStep:"in",screen:d,authenticatedUser:user,cashShift:null
                 ]),
               ]);
             })):null,
-            React.createElement("button",{key:"save",onClick:this.savePromotion,style:{width:"100%",padding:16,background:COLORS.brand,color:"#fff",border:"none",borderRadius:10,fontWeight:800,fontSize:16,cursor:"pointer"}},"Save Promotion"),
+            React.createElement("div",{key:"save",className:"promotion-save"},btn("Save Promotion",this.savePromotion,"primary")),
           ]),
-        ],{padding:28}),
+        ],{padding:22}),
         React.createElement("div",{key:"side",style:{display:"flex",flexDirection:"column",gap:16,position:"sticky",top:0}},[
           card([
             React.createElement("div",{key:"t",style:{fontSize:16,fontWeight:800,marginBottom:12}},"Near-Expiry Items"),
