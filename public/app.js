@@ -257,7 +257,7 @@ function recordText(node){
   if(node==null||typeof node==="boolean")return "";
   if(typeof node==="string"||typeof node==="number")return String(node);
   if(Array.isArray(node))return node.map(recordText).join(" ");
-  if(["button","input","select","svg"].includes(node.type)&&node.props?.className!=="inventory-item-link")return "";
+  if(["button","input","select","svg"].includes(node.type))return "";
   return recordText(node.props?.children??node.children);
 }
 function rankedSales(rows, onPromo){
@@ -2727,7 +2727,7 @@ this.setState({role,authStep:"in",screen:d,authenticatedUser:user,cashShift:null
       ]),
       h('div',{className:'receiving-card-metrics'},[kpi('Items',list.length,'Matching products'),kpi('Low Stock Items',list.filter(p=>this.isLowStock(p)).length,'At or below minimum stock'),kpi('Unavailable Items',list.filter(p=>Number(p.unavailableStock||0)>0).length,'Cannot be sold'),kpi('Inventory Value',peso(list.reduce((n,p)=>n+Number(p.inventoryValue||0),0)),'At batch costs; may include estimates')]),
       this.recordTable('inventory-balance',headers,list.map(p=>tr([
-        td(h('input',{type:'checkbox','aria-label':'Select '+p.name,checked:!!s.invSelected?.[p.id],onChange:this.toggleInvSelect(p.id)})),td(p.id),td(h('button',{className:'inventory-item-link',title:'View stock history',onClick:()=>this.openInventoryView('movements',p.id)},this.productLabel(p))),td([p.size?Number(p.size):null,p.sizeUnit].filter(Boolean).join(' ')||'—'),td(p.stockUnit||p.unit||'Not set'),td(p.stockOnHand??p.stock),td(p.reservedStock||0),td(this.sellableStock(p)),td(p.minStock||0),td(React.createElement('span',{className:this.inventoryCondition(p).toLowerCase()==='out of stock'?'stock-condition-out':''},badge(this.inventoryCondition(p)))),td(peso(p.inventoryValue||0)),td(p.category),td((d.BRANDS||[]).find(b=>String(b.id)===String(p.brandId))?.name||'—'),td(p.barcode||'—'),td(this.purchaseSupplier(p.supplierId)),td(p.expiredStock||0),td(p.recalledStock||0),td(p.unavailableStock||0),td((p.exclusionReasons||[]).join('; ')||'Available for sale'),td(peso(p.unitPrice)),td(peso(p.price)),
+        td(h('input',{type:'checkbox','aria-label':'Select '+p.name,checked:!!s.invSelected?.[p.id],onChange:this.toggleInvSelect(p.id)})),td(p.id),td(h('span',{className:'inventory-item-name'},this.productLabel(p))),td([p.size?Number(p.size):null,p.sizeUnit].filter(Boolean).join(' ')||'—'),td(p.stockUnit||p.unit||'Not set'),td(p.stockOnHand??p.stock),td(p.reservedStock||0),td(this.sellableStock(p)),td(p.minStock||0),td(React.createElement('span',{className:this.inventoryCondition(p).toLowerCase()==='out of stock'?'stock-condition-out':''},badge(this.inventoryCondition(p)))),td(peso(p.inventoryValue||0)),td(p.category),td((d.BRANDS||[]).find(b=>String(b.id)===String(p.brandId))?.name||'—'),td(p.barcode||'—'),td(this.purchaseSupplier(p.supplierId)),td(p.expiredStock||0),td(p.recalledStock||0),td(p.unavailableStock||0),td((p.exclusionReasons||[]).join('; ')||'Available for sale'),td(peso(p.unitPrice)),td(peso(p.price)),
         td(h('div',{className:'inventory-row-actions'},[btn('View',()=>this.setState({viewStockProductId:p.id}))]))
       ],p.id)),{columnPicker:true,defaultHidden:['Specification','Reserved Qty','Minimum Stock','Inventory Value','Category','Brand','Barcode','Supplier','Expired Qty','Recalled Qty','Unavailable Qty','Availability Remarks','Unit Cost (₱)','Selling Price'],toolbarActions:btn('Export / Print',()=>this.openInventoryView('products'))}),
       this.buildStockProductDialog(list.find(p=>p.id===s.viewStockProductId)),
@@ -2801,7 +2801,7 @@ this.setState({role,authStep:"in",screen:d,authenticatedUser:user,cashShift:null
     return h('dialog',{key:'stock-view-'+p.id,className:'purchase-details-dialog','aria-label':'Product Details',ref:n=>{if(n&&!n.open)n.showModal();},onCancel:e=>{e.preventDefault();close();}},[
       h('h2',{key:'title'},this.productLabel(p)),
       h('div',{key:'details'},table(['Field','Details'],rows.map(([label,value])=>tr([td(label),td(value)],label)))),
-      h('footer',{key:'actions',className:'dialog-actions'},[btn('Edit',act(()=>this.editProductMaster(p))),btn('Minimum Stock',act(()=>this.setState({minimumStockProduct:p,minimumStockValue:String(p.minStock||0),minimumStockError:''}))),btn('Archive',act(()=>this.archiveAction('archive','products',[String(p.id)])),'danger'),btn('Close',close)])
+      h('footer',{key:'actions',className:'dialog-actions'},[btn('Stock History',act(()=>this.openInventoryView('movements',p.id))),btn('Edit',act(()=>this.editProductMaster(p))),btn('Minimum Stock',act(()=>this.setState({minimumStockProduct:p,minimumStockValue:String(p.minStock||0),minimumStockError:''}))),btn('Archive',act(()=>this.archiveAction('archive','products',[String(p.id)])),'danger'),btn('Close',close)])
     ]);
   }
   buildMinimumStockDialog(){
