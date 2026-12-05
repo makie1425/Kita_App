@@ -1720,7 +1720,7 @@ this.setState({role,authStep:"in",screen:d,authenticatedUser:user,cashShift:null
       if(asPrompt&&s.cashShiftPromptDismissed)return card([h('p',null,'Open a cash drawer shift before checkout.'),btn('Open Cash Drawer Shift',()=>this.setState({cashShiftPromptDismissed:false}),'primary')]);
       const closePrompt=()=>this.setState({cashShiftPromptDismissed:true});
       const form=card([h('h2',null,'Open Cash Drawer Shift'),h('p',null,'Count the starting cash before checkout.'),field('Starting Cash (₱) *',s.openingCash,e=>this.setState({openingCash:e.target.value}),{required:true,'data-field':'openingCash'}),btn('Open Shift',this.openCashShift,'primary')]);
-      return asPrompt?h('div',{style:{position:'fixed',inset:0,background:'rgba(15,31,74,0.38)',display:'flex',alignItems:'center',justifyContent:'center',zIndex:50,padding:16}},h('div',{role:'dialog','aria-modal':true,'aria-label':'Open Cash Drawer Shift',onKeyDown:e=>{if(e.key==='Escape'){e.preventDefault();closePrompt();}},style:{position:'relative',width:460,maxWidth:'100%',background:'#fff',padding:20}},[
+      return asPrompt?h('div',{style:{position:'fixed',inset:0,background:'rgba(15,31,74,0.38)',display:'flex',alignItems:'center',justifyContent:'center',zIndex:50,padding:16}},h('div',{role:'dialog','aria-modal':true,'aria-label':'Open Cash Drawer Shift',className:'shift-prompt',onKeyDown:e=>{if(e.key==='Escape'){e.preventDefault();closePrompt();}},style:{position:'relative',width:460,maxWidth:'100%',background:'#fff',padding:20}},[
         h('button',{type:'button','aria-label':'Close starting cash popup',title:'Close',autoFocus:true,onClick:closePrompt,style:{position:'absolute',top:8,right:8,width:36,height:36,display:'flex',alignItems:'center',justifyContent:'center',border:0,borderRadius:8,background:'#fff',color:COLORS.text,fontSize:26,cursor:'pointer'}},'\u00d7'),form
       ])):form;
     }
@@ -1730,9 +1730,17 @@ this.setState({role,authStep:"in",screen:d,authenticatedUser:user,cashShift:null
       card([h('h3',null,'Close Shift'),field('Cash Counted (₱) *',s.countedCash,e=>this.setState({countedCash:e.target.value}),{'data-field':'countedCash'}),s.countedCash!==''?h('p',null,'Difference: '+peso(difference)):null,s.countedCash!==''&&Math.round(difference*100)!==0?h('label',{className:'field-group'},['Explain shortage or excess *',h('input',{'data-field':'differenceReason',value:s.differenceReason,onChange:e=>this.setState({differenceReason:e.target.value})})]):null,btn('Close Shift',this.closeCashShift,'primary')]),
       (s.cashShiftEntries||[]).length?this.recordTable('cash-shift-entries',['Time','Type','Amount','Reference','Reason'],s.cashShiftEntries.map(e=>tr([td(e.created_at),td(String(e.type||'').replace(/_/g,' ').replace(/^./,c=>c.toUpperCase())),td(peso(e.amount)),td(['added','removed'].includes(e.type)?'':e.transactionNumber||String(e.reference||'').replace(/^return-(\d+)$/,'Return #$1')),td(e.reason||'')],e.id))):null]);
   };
+  cashShiftTable(key,shifts){
+    return this.recordTable(key,['Shift','Cashier','Opened','Closed','Expected Cash','Counted Cash','Difference','Actions'],shifts.map(x=>{
+      const closed=x.closed_at||'Open',expected=x.expected_cash===null?'Open':peso(x.expected_cash),counted=x.counted_cash===null?'Pending':peso(x.counted_cash),difference=x.counted_cash===null?'':peso(Number(x.counted_cash)-Number(x.expected_cash));
+      return tr([td(x.id),td(x.cashier_name),td(x.opened_at),td(closed),td(expected),td(counted),td(difference),td(this.viewButton(key+'-'+x.id,'Cash Drawer Shift '+x.id,
+        [['Cashier',x.cashier_name],['Opened',x.opened_at],['Closed',closed],['Starting Cash',peso(x.opening_cash)],['Expected Cash',expected],['Counted Cash',counted],['Difference',difference||'Pending'],['Difference Reason',x.difference_reason||'None']],
+        [['Print Shift Summary',()=>window.open('/api/cashier-shifts/'+x.id+'/report','_blank','noopener'),'primary']]))],x.id);
+    }));
+  }
   buildCashDrawerHistory(){
     const h=React.createElement,rows=this.state.cashShiftHistory||[];
-    return h('div',null,[moduleTitle('Cash Drawer Shifts'),this.state.cashShift?this.buildCashShift():h('p',null,'You have no open cash drawer shift. Open one from Checkout.'),btn('Refresh Shifts',this.loadCashShiftHistory,'primary'),rows.length?this.recordTable('drawer-history',['Shift','Cashier','Opened','Closed','Starting Cash','Expected Cash','Counted Cash','Difference','Difference Reason','Report'],rows.map(x=>tr([td(x.id),td(x.cashier_name),td(x.opened_at),td(x.closed_at||'Open'),td(peso(x.opening_cash)),td(x.expected_cash===null?'Open':peso(x.expected_cash)),td(x.counted_cash===null?'Pending':peso(x.counted_cash)),td(x.counted_cash===null?'':peso(Number(x.counted_cash)-Number(x.expected_cash))),td(x.difference_reason||''),td(btn('Print Shift Summary',()=>window.open('/api/cashier-shifts/'+x.id+'/report','_blank','noopener')))],x.id))):h('p',null,'No cash drawer shifts yet.')]);
+    return h('div',null,[moduleTitle('Cash Drawer Shifts'),this.state.cashShift?this.buildCashShift():h('p',null,'You have no open cash drawer shift. Open one from Checkout.'),btn('Refresh Shifts',this.loadCashShiftHistory,'primary'),rows.length?this.cashShiftTable('drawer-history',rows):h('p',null,'No cash drawer shifts yet.')]);
   }
   buildShift(){
     const {data}=this.state;
@@ -1747,7 +1755,7 @@ this.setState({role,authStep:"in",screen:d,authenticatedUser:user,cashShift:null
       moduleTitle("My Shift Transactions",`${me.name} · Today, ${today||""}`),
       this.buildCashShift(),
       React.createElement("div",{key:"past",className:"action-group"},[btn("View Past Shifts",this.loadCashShiftHistory)]),
-      (this.state.cashShiftHistory||[]).length?this.recordTable("cash-shift-history",["Shift","Cashier","Opened","Closed","Starting Cash","Expected Cash","Counted Cash","Difference","Difference Reason","Report"],this.state.cashShiftHistory.map(x=>tr([td(x.id),td(x.cashier_name),td(x.opened_at),td(x.closed_at||"Open"),td(peso(x.opening_cash)),td(x.expected_cash===null?"Open":peso(x.expected_cash)),td(x.counted_cash===null?"Pending":peso(x.counted_cash)),td(x.counted_cash===null?"":peso(Number(x.counted_cash)-Number(x.expected_cash))),td(x.difference_reason||""),td(btn("Print Shift Summary",()=>window.open("/api/cashier-shifts/"+x.id+"/report","_blank","noopener")))],x.id))):null,
+      (this.state.cashShiftHistory||[]).length?this.cashShiftTable('cash-shift-history',this.state.cashShiftHistory):null,
       btn("Refresh Transactions",()=>this.reloadCatalog().catch(()=>this.toast("Could not refresh shift transactions.","error"))),
       React.createElement("div",{style:{display:"flex",gap:14,marginTop:16,marginBottom:16}},[
         kpi("Transactions Today",transactions.length),kpi("Completed Sales",sales.length),kpi("Total Sales",peso(total),null,COLORS.green),
@@ -1943,8 +1951,8 @@ this.setState({role,authStep:"in",screen:d,authenticatedUser:user,cashShift:null
     if(tab==='history')return this.buildPurchaseHistory();
     if(tab==='view'){
       const state=this.purchasingState();if(state)return state;
-      return h('div',null,[moduleTitle('Purchase Requests'),this.purchaseFilters(),
-        this.recordTable('purchase-requests',['PO No.','Request Date','Supplier','Items','Received Batches','Status','Admin Notes / Rejection Reason','Actions'],this.pendingRequestsFirst(this.filterPurchases(s.purchaseData.requests)).map(r=>tr([td(r.id),td(r.requested_at||r.dateRequested),td(r.supplierName||this.purchaseSupplier(r.lines[0]?.supplierId)),td(r.lines.length),td(this.purchaseBatchSummary(r.poId||r.id)),td(badge(r.status)),td(r.disapprovalReason||r.adminNote||''),td(this.purchaseRequestActions(r))],r.id))),
+      return h('div',{className:'purchase-requests-page'},[moduleTitle('Purchase Requests'),this.purchaseFilters(),
+        this.recordTable('purchase-requests',['PO No.','Request Date','Supplier','Items','Status','Admin Notes / Rejection Reason','Actions'],this.pendingRequestsFirst(this.filterPurchases(s.purchaseData.requests)).map(r=>tr([td(r.id),td(r.requested_at||r.dateRequested),td(r.supplierName||this.purchaseSupplier(r.lines[0]?.supplierId)),td(r.lines.length),td(badge(r.status)),td(r.disapprovalReason||r.adminNote||''),td(this.purchaseRequestActions(r))],r.id))),
         this.purchaseRequestDetails(),this.purchaseReviewDetails()
       ]);
     }
@@ -2057,7 +2065,7 @@ this.setState({role,authStep:"in",screen:d,authenticatedUser:user,cashShift:null
   buildPurchaseReview(){
     const h=React.createElement,state=this.purchasingState();if(state)return state;
     const requests=this.pendingRequestsFirst(this.filterPurchases(this.state.purchaseData.requests));
-    return h('div',null,[moduleTitle('Purchase Requests'),this.purchaseFilters(),this.buildReceivingBudgetReviews(),this.buildStockReceiptHistory(true),
+    return h('div',{className:'purchase-requests-page'},[moduleTitle('Purchase Requests'),this.purchaseFilters(),this.buildReceivingBudgetReviews(),this.buildStockReceiptHistory(true),
       this.recordTable('purchase-review',['PO No.','Request Date','Supplier','Requested By','Items','Total Cost','Status','Actions'],requests.map(r=>tr([td(r.id),td(r.requested_at||r.dateRequested),td(r.supplierName||this.purchaseSupplier(r.lines[0]?.supplierId)),td(r.requestedBy),td(r.lines.length),td(peso(r.lines.reduce((sum,l)=>sum+Number(l.confirmedQty??l.qty)*Number(l.unitCost||0),0))),td(badge(r.status)),td(this.purchaseRequestActions(r))],r.id))),this.purchaseRequestDetails(),this.purchaseReviewDetails()
     ]);
   }
@@ -2703,7 +2711,7 @@ this.setState({role,authStep:"in",screen:d,authenticatedUser:user,cashShift:null
     const headers=['','Product ID','Product Name','Specification','Stock Unit','Qty on Hand','Reserved Qty','Available Qty','Minimum Stock','Stock Condition','Inventory Value','Category','Brand','Barcode','Supplier','Expired Qty','Recalled Qty','Unavailable Qty','Availability Remarks','Unit Cost (₱)','Selling Price','Actions'];
     return h('div',{className:'inventory-workspace'},[
       h('div',{className:'purchase-filters'},[
-        h('label',null,['Category',h('select',{value:s.inventoryCategory||'',onChange:e=>this.setState({inventoryCategory:e.target.value,inventorySubcategoryId:'',tableViews:{...s.tableViews,'inventory-balance':{...s.tableViews?.['inventory-balance'],page:1}}})},[h('option',{value:''},'All categories'),...d.CATEGORIES.map(c=>h('option',{key:c.name,value:c.name},c.name))])]),
+        h('label',null,['Category',h('select',{value:s.inventoryCategory||'',onChange:e=>this.setState({inventoryCategory:e.target.value,inventorySubcategoryId:'',tableViews:{...s.tableViews,'inventory-balance':{...s.tableViews?.['inventory-balance'],page:1}}})},[h('option',{value:''},'All categories'),...d.CATEGORIES.filter(c=>!c.archivedAt).map(c=>h('option',{key:c.name,value:c.name},c.name))])]),
         this.buildSubcategorySelect(s.inventoryCategory,s.inventorySubcategoryId,e=>{this.setState({inventorySubcategoryId:e.target.value});this.setTableView('inventory-balance',{page:1});},{includeInactive:true}),
         h('label',null,['Supplier',h('select',{'aria-label':'Inventory supplier',value:s.inventorySupplierId||'',onChange:e=>{this.setState({inventorySupplierId:e.target.value});this.setTableView('inventory-balance',{page:1});}},[h('option',{value:''},'All suppliers'),...(d.SUPPLIERS||[]).filter(v=>v.status==='Active'&&!v.archivedAt).map(v=>h('option',{key:v.id,value:v.id},v.name))])]),
         h('label',null,['Stock Filter',h('select',{value:s.inventoryStockFilter||'',onChange:e=>{this.setState({inventoryStockFilter:e.target.value});this.setTableView('inventory-balance',{page:1});}},[['','All Items'],['in','In Stock'],['reorder','Low Stock'],['out','Out of Stock']].map(([value,label])=>h('option',{value,key:value},label)))]),
@@ -2715,7 +2723,7 @@ this.setState({role,authStep:"in",screen:d,authenticatedUser:user,cashShift:null
       this.recordTable('inventory-balance',headers,list.map(p=>tr([
         td(h('input',{type:'checkbox','aria-label':'Select '+p.name,checked:!!s.invSelected?.[p.id],onChange:this.toggleInvSelect(p.id)})),td(p.id),td(h('button',{className:'inventory-item-link',title:'View stock history',onClick:()=>this.openInventoryView('movements',p.id)},this.productLabel(p))),td([p.size?Number(p.size):null,p.sizeUnit].filter(Boolean).join(' ')||'—'),td(p.stockUnit||p.unit||'Not set'),td(p.stockOnHand??p.stock),td(p.reservedStock||0),td(this.sellableStock(p)),td(p.minStock||0),td(React.createElement('span',{className:this.inventoryCondition(p).toLowerCase()==='out of stock'?'stock-condition-out':''},badge(this.inventoryCondition(p)))),td(peso(p.inventoryValue||0)),td(p.category),td((d.BRANDS||[]).find(b=>String(b.id)===String(p.brandId))?.name||'—'),td(p.barcode||'—'),td(this.purchaseSupplier(p.supplierId)),td(p.expiredStock||0),td(p.recalledStock||0),td(p.unavailableStock||0),td((p.exclusionReasons||[]).join('; ')||'Available for sale'),td(peso(p.unitPrice)),td(peso(p.price)),
         td(h('div',{className:'inventory-row-actions'},[btn('View',()=>this.setState({viewStockProductId:p.id}))]))
-      ],p.id)),{columnPicker:true,defaultHidden:['Category','Brand','Barcode','Supplier','Expired Qty','Recalled Qty','Unavailable Qty','Availability Remarks','Unit Cost (₱)','Selling Price'],toolbarActions:btn('Export / Print',()=>this.openInventoryView('products'))}),
+      ],p.id)),{columnPicker:true,defaultHidden:['Specification','Reserved Qty','Minimum Stock','Inventory Value','Category','Brand','Barcode','Supplier','Expired Qty','Recalled Qty','Unavailable Qty','Availability Remarks','Unit Cost (₱)','Selling Price'],toolbarActions:btn('Export / Print',()=>this.openInventoryView('products'))}),
       this.buildStockProductDialog(list.find(p=>p.id===s.viewStockProductId)),
       this.buildEditProductDialog(),
       h('p',{className:'inventory-help'},s.stockCheckedAt?'Balances checked '+new Date(s.stockCheckedAt).toLocaleString()+'.':'Refresh to load current stock.')
@@ -3256,13 +3264,11 @@ this.setState({role,authStep:"in",screen:d,authenticatedUser:user,cashShift:null
         supMgrModalOpen?this.buildMgrSupplierModal():null,
       ]);
     }
-    const q=supMgrSearch.toLowerCase();
-    const list=suppliersLocal.filter(sp=>sp.status==="Active"&&searchMatches(sp.name,q));
+    const list=suppliersLocal.filter(sp=>sp.status==="Active");
     const selCount=Object.values(supMgrSelected).filter(Boolean).length;
     return React.createElement("div",null,[
       React.createElement("div",{style:{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:16}},[moduleTitle("Supplier"),btn("+ Add Supplier",this.openSupMgrModal(null),"primary")]),
       React.createElement("div",{style:{display:"flex",gap:10,alignItems:"center",marginBottom:12}},[
-        React.createElement("input",{value:supMgrSearch,onChange:this.setSupMgrSearch,placeholder:"Search suppliers…",style:{padding:8,border:"1px solid "+COLORS.border,borderRadius:7,width:260}}),
         selCount>0?btn(`Move to Archive (${selCount})`,this.moveSupMgrSelectedToArchive,"danger"):null,
       ]),
       this.recordTable("suppliers",["","Supplier Name","Contact Person","Contact Number","Status","Product Count","Actions"],list.map(sp=>tr([
