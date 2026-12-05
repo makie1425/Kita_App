@@ -2310,3 +2310,7 @@ dialog .dialog-actions, dialog footer, .kita-modal-overlay .dialog-actions { jus
 .promotion-types > .promotion-type { grid-column: auto !important; grid-row: auto !important; margin: 0 !important; min-width: 0; white-space: normal; }
 .promotion-types > .action-group { display: contents !important; }
 .promotion-types .promotion-type { white-space: normal !important; font-size: 12px; padding: 6px !important; text-align: center; }
+
+.purchase-requests-page .table-scroll th, .purchase-requests-page .table-scroll td { padding-left: 7px !important; padding-right: 7px !important; }
+.purchase-requests-page .table-scroll td { font-size: 12px !important; } .purchase-requests-page .table-scroll td button { padding-left: 10px; padding-right: 10px; }
+.purchase-requests-page .table-scroll table { min-width: 0 !important; } .purchase-requests-page .table-scroll th, .purchase-requests-page .table-scroll td { width: auto !important; min-width: 0 !important; white-space: normal !important; }

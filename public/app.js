@@ -352,7 +352,7 @@ function loadingStatus(label){
 class Component extends DCLogic {
   state = {
     data: null,
-    dashboardPeriod:"daily", dashboardDate:"",
+    dashboardPeriod:"monthly", dashboardDate:"",
     authStep:"login", loginPending:false, loginUsername:"", loginPassword:"", otpCode:"", otpEmail:"", loginError:"", loginTries:0, loginLocked:false, pendingRole:null,
     role:null, screen:null, toasts:[], sidebarOpen:false,tableViews:{},
     barcodeInput:"", cart:[], scannerConnected:true, manualLookupOpen:false, manualSearch:"",
@@ -1899,11 +1899,11 @@ this.setState({role,authStep:"in",screen:d,authenticatedUser:user,cashShift:null
   purchaseReportLink=id=>React.createElement('a',{className:'kita-button',href:`/purchase-orders/${encodeURIComponent(id)}/report`,target:'_blank',rel:'noopener'},'View / Print Report');
   purchaseSupplier=id=>(this.state.data?.SUPPLIERS||[]).find(s=>String(s.id)===String(id))?.name||'Not recorded';
   purchaseUnit=line=>line.unit||(this.state.data?.PRODUCTS||[]).find(p=>p.id===line.productId)?.stockUnit||(this.state.data?.PRODUCTS||[]).find(p=>p.id===line.productId)?.unit||'Not recorded';
-  purchaseFilters(receiving=false){
+  purchaseFilters(receiving=false,hideStatus=false){
     const h=React.createElement;
     return h('div',{className:'purchase-filters'},[
       h('label',null,['Supplier',h('select',{value:this.state.purchaseSupplierFilter||'',onChange:e=>this.setState({purchaseSupplierFilter:e.target.value})},[h('option',{value:''},'All suppliers'),...(this.state.data?.SUPPLIERS||[]).map(s=>h('option',{key:s.id,value:s.id},s.name))])]),
-      !receiving?h('label',null,['Status',h('select',{value:this.state.purchaseStatusFilter||'',onChange:e=>this.setState({purchaseStatusFilter:e.target.value})},['','Pending Approval','Approved / Waiting for Delivery','Declined','Completed','Partially Received','Fully Received','Received with Discrepancy','Draft','Closed'].map(s=>h('option',{key:s,value:s},s?statusLabel(s):'All Statuses')))]):null,
+      !receiving&&!hideStatus?h('label',null,['Status',h('select',{value:this.state.purchaseStatusFilter||'',onChange:e=>this.setState({purchaseStatusFilter:e.target.value})},['','Pending Approval','Approved / Waiting for Delivery','Declined','Completed','Partially Received','Fully Received','Received with Discrepancy','Draft','Closed'].map(s=>h('option',{key:s,value:s},s?statusLabel(s):'All Statuses')))]):null,
       h('label',null,['PO Date From',h('input',{type:'date',value:this.state.purchaseFrom||'',onChange:e=>this.setState({purchaseFrom:e.target.value})})]),
       h('label',null,['PO Date To',h('input',{type:'date',value:this.state.purchaseTo||'',onChange:e=>this.setState({purchaseTo:e.target.value})})]),
       receiving?this.buildReceivingAuditFilter():null,
@@ -1977,8 +1977,6 @@ this.setState({role,authStep:"in",screen:d,authenticatedUser:user,cashShift:null
   purchaseRequestDetails(){
     const h=React.createElement,r=this.state.purchaseData?.requests.find(r=>r.id===this.state.purchaseRequestDetail);if(!r)return null;
     const close=()=>this.setState({purchaseRequestDetail:null});
-    const units=[...new Set(r.lines.map(l=>this.requestUnitLabel(l)))],mixed=units.length>1;
-    const unitHeading=units.join(' / ')||'Pieces';
     return h('dialog',{className:'purchase-details-dialog po-order-dialog','aria-labelledby':'purchase-details-title',
       ref:node=>{if(node&&!node.open)node.showModal();},
       onCancel:e=>{e.preventDefault();close();},
@@ -1987,7 +1985,8 @@ this.setState({role,authStep:"in",screen:d,authenticatedUser:user,cashShift:null
       h('div',{className:'po-dialog-body'},[this.purchaseSummary([['Supplier',r.supplierName||this.purchaseSupplier(r.lines[0]?.supplierId)],['PO Date',String(r.requested_at||r.dateRequested||'').slice(0,10)],['Requested By',r.requestedBy]]),
         this.buildPurchaseTracking(r),
         r.poId?this.purchaseSummary([['Received Batches',this.purchaseBatchSummary(r.poId)],['Reviewed by',r.approvedBy]]):null,
-        h('div',{className:'purchase-details-table'},table(['Product Name','Category','Reviewed Quantity','Quantity in '+unitHeading],r.lines.map(l=>tr([td(l.name),td(l.category),td(l.confirmedQty??l.qty),td(this.requestUnitSummary(l,mixed))],l.id))))]),
+        h('div',{className:'purchase-details-table'},table(['Product Name','Category','Quantity','Unit','Unit Cost (₱)','Total (₱)'],r.lines.map(l=>tr([td(l.name),td(l.category),td(this.requestUsesPackage(l)&&Number(l.piecesPerBox)>0?this.requestUnitSummary(l,true):l.confirmedQty??l.qty),td(this.purchaseUnit(l)),td(peso(l.unitCost)),td(peso(Number(l.confirmedQty??l.qty)*Number(l.unitCost||0)))],l.id)))),
+        h('p',{className:'po-cart-total'},'Total: '+peso(r.lines.reduce((sum,l)=>sum+Number(l.confirmedQty??l.qty)*Number(l.unitCost||0),0)))]),
       h('footer',{className:'dialog-actions'},[...this.purchaseReviewActions(r),r.poId?h('a',{className:'kita-button',href:'/purchase-orders/'+encodeURIComponent(r.poId)+'/order',target:'_blank',rel:'noopener'},'Print Supplier PO'):null,r.poId?this.purchaseReportLink(r.poId):null])]);
   }
   requestUnitLabel=line=>{const unit=line.orderUnit||this.purchaseUnit(line);return ['piece','pieces'].includes(unit.toLowerCase())?'Pieces':unit;};
@@ -2047,12 +2046,14 @@ this.setState({role,authStep:"in",screen:d,authenticatedUser:user,cashShift:null
     const h=React.createElement,r=this.state.purchaseData?.requests.find(r=>r.id===this.state.purchaseReviewRecord);
     if(!r||!this.canReviewPurchase(r))return null;
     const mode=this.state.purchaseReviewMode,editing=mode==='edit';
+    const reviewing=this.state.purchaseReviewId===r.id,lines=reviewing?this.state.purchaseReviewLines:r.lines;
     const close=()=>{if(!this.state.purchaseReviewSaving)this.setState({purchaseReviewRecord:null,purchaseReviewId:null,purchaseReviewLines:[]});};
     return h('dialog',{className:'purchase-details-dialog','aria-labelledby':'purchase-review-title',ref:node=>{if(node&&!node.open)node.showModal();},onCancel:e=>{e.preventDefault();close();}},[
       h('h2',{id:'purchase-review-title'},(editing?'Edit':mode==='approved'?'Approve':'Reject')+' Purchase Request'),
       h('fieldset',{className:'sa-panel purchase-review',disabled:!!this.state.purchaseReviewSaving},[
         h('h2',null,r.id),h('p',null,`${r.supplierName||this.purchaseSupplier(r.lines[0]?.supplierId)} | ${r.requestedBy} | ${r.requested_at||r.dateRequested}`),h('p',null,r.notes||''),
-        table(['Product Name','Category','Requested','Review Quantity','Stock Unit','Unit Cost (₱)','Actions'],(this.state.purchaseReviewId===r.id?this.state.purchaseReviewLines:r.lines).map((l,i)=>tr([td(l.name),td(l.category),td(l.qty),td(this.state.purchaseReviewId===r.id?h('input',{'aria-label':'Review quantity for '+l.name,type:'number',min:1,step:1,value:l.confirmedQty??l.qty,onChange:e=>this.setState(s=>({purchaseReviewLines:s.purchaseReviewLines.map((line,n)=>n===i?{...line,confirmedQty:e.target.value}:line)}))}):l.confirmedQty??l.qty),td(this.purchaseUnit(l)),td(peso(l.unitCost)),td(this.state.purchaseReviewId===r.id?btn('Remove',()=>this.setState(s=>({purchaseReviewLines:s.purchaseReviewLines.filter((_,n)=>n!==i)}))):'')],l.id))),
+        table(['Product Name','Category','Requested','Review Quantity','Stock Unit','Unit Cost (₱)','Total (₱)',...(reviewing?['Actions']:[])],lines.map((l,i)=>tr([td(l.name),td(l.category),td(l.qty),td(this.state.purchaseReviewId===r.id?h('input',{'aria-label':'Review quantity for '+l.name,type:'number',min:1,step:1,value:l.confirmedQty??l.qty,onChange:e=>this.setState(s=>({purchaseReviewLines:s.purchaseReviewLines.map((line,n)=>n===i?{...line,confirmedQty:e.target.value}:line)}))}):l.confirmedQty??l.qty),td(this.purchaseUnit(l)),td(peso(l.unitCost)),td(peso(Number(l.confirmedQty??l.qty)*Number(l.unitCost||0))),...(reviewing?[td(btn('Remove',()=>this.setState(s=>({purchaseReviewLines:s.purchaseReviewLines.filter((_,n)=>n!==i)})),'danger'))]:[])],l.id))),
+        h('p',{className:'po-cart-total'},'Total: '+peso(lines.reduce((sum,l)=>sum+Number(l.confirmedQty??l.qty)*Number(l.unitCost||0),0))),
         h('label',{className:'purchase-notes'},['Review reason (required when changing quantities, removing items, or rejecting)',h('textarea',{maxLength:2000,'data-field':'reviewReason',placeholder:'Explain why this request needs to change',value:this.state.approvalNoteDraft[r.id]||'',onChange:this.setApprovalNote(r.id)})]),
         this.state.purchaseReviewError?h('p',{className:'form-error',role:'alert'},this.state.purchaseReviewError):null,
         h('div',{className:'purchase-actions','aria-busy':!!this.state.purchaseReviewSaving},[
@@ -2544,8 +2545,8 @@ this.setState({role,authStep:"in",screen:d,authenticatedUser:user,cashShift:null
   }
   buildPurchaseStatusList(declined=false){
     const h=React.createElement,state=this.purchasingState();if(state)return state;
-    const records=this.filterPurchases(this.state.purchaseData.requests).filter(r=>declined?['Declined','Disapproved'].includes(r.status):!!r.poId);
-    return h('div',null,[moduleTitle(declined?'Rejected Purchase Requests':'Approved Purchase Requests'),this.purchaseFilters(),this.recordTable('purchase-status',['PO No.','Supplier','PO Date','Received Batches','Status',declined?'Rejection Reason':'Reviewed By','Actions'],records.map(r=>{
+    const records=this.filterPurchases(this.state.purchaseData.requests,true).filter(r=>declined?['Declined','Disapproved'].includes(r.status):!!r.poId);
+    return h('div',null,[moduleTitle(declined?'Rejected Purchase Requests':'Approved Purchase Requests'),this.purchaseFilters(false,true),this.recordTable('purchase-status',['PO No.','Supplier','PO Date','Received Batches','Status',declined?'Rejection Reason':'Reviewed By','Actions'],records.map(r=>{
       const batches=String(this.purchaseBatchSummary(r.poId||r.id)).split(', ');
       return tr([td(r.poId||r.id),td(r.supplierName||this.purchaseSupplier(r.lines[0]?.supplierId)),td(this.purchaseDate(r.requested_at||r.dateRequested)),td(batches.length>1?batches[0]+' +'+(batches.length-1)+' more':batches[0]),td(badge(r.status)),td(declined?r.disapprovalReason||r.adminNote||'Not recorded':r.approvedBy||'Not recorded'),td(this.purchaseRequestActions(r))],r.id);
     })),this.purchaseRequestDetails()]);
@@ -2673,7 +2674,7 @@ this.setState({role,authStep:"in",screen:d,authenticatedUser:user,cashShift:null
     if(!d)return h('div',null,[...common,h('p',null,'Load inventory records to continue.')]);
     if(tab==='expiry'){
       const days=Number(s.expiryDays??s.data?.EXPIRY_ALERT_DAYS??30),batches=d.batches.filter(b=>b.expiryDate&&Math.ceil((new Date(b.expiryDate)-new Date(d.today))/86400000)<=days).sort((a,b)=>a.expiryDate.localeCompare(b.expiryDate));
-      return h('div',null,[...common,h('a',{className:'kita-button',href:'/reports/data?type=expiry&format=print&to='+new Date(new Date(d.today+'T00:00:00Z').getTime()+days*86400000).toISOString().slice(0,10),target:'_blank',rel:'noopener'},'Print Expiration Report'),this.buildExpirySettings(),h('label',null,['Show expiry within days (including expired stock)',h('input',{type:'number',min:0,max:3650,value:days,onChange:e=>this.setState({expiryDays:Math.max(0,Number(e.target.value)||0)})})]),this.recordTable('live-expiry',['Product ID','Product Name','Category','Manufacturer','Batch','Expiration Date','Days Left','Remaining','Unit','Status','Actions'],batches.map(b=>tr([td(b.productId),td(b.name),td(b.category||'Not recorded'),td(b.manufacturer||'Not recorded'),td(b.batchNumber||'No batch label'),td(b.expiryDate),td(Math.ceil((new Date(b.expiryDate)-new Date(d.today))/86400000)),td(b.quantityRemaining),td(b.stockUnit),td(b.expiryDate<=d.today?'Expired - blocked':Math.ceil((new Date(b.expiryDate)-new Date(d.today))/86400000)<=Number(s.data?.EXPIRY_ALERT_DAYS??30)?'Near Expiry':'Good'),td(btn('Pull Out',()=>this.setState({invTab:'writeoffs',workflowKey:null,workflowForm:{type:'Disposal',batchId:b.id,quantity:b.quantityRemaining,reason:b.expiryDate<=d.today?'Expired stock':'Short shelf life - manual pull-out'}})))],b.id)))]);
+      return h('div',null,[...common,h('a',{className:'kita-button',href:'/reports/data?type=expiry&format=print&to='+new Date(new Date(d.today+'T00:00:00Z').getTime()+days*86400000).toISOString().slice(0,10),target:'_blank',rel:'noopener'},'Print Expiration Report'),this.buildExpirySettings(),h('label',null,['Show expiry within days (including expired stock)',h('input',{type:'number',min:0,max:3650,value:days,onChange:e=>this.setState({expiryDays:Math.max(0,Number(e.target.value)||0)})})]),this.recordTable('live-expiry',['Product ID','Product Name','Category','Manufacturer','Batch','Expiration Date','Days Left','Remaining','Unit','Status','Actions'],batches.map(b=>tr([td(b.productId),td(b.name),td(b.category||'Not recorded'),td(b.manufacturer||'Not recorded'),td(b.batchNumber||'No batch label'),td(b.expiryDate),td(Math.ceil((new Date(b.expiryDate)-new Date(d.today))/86400000)),td(b.quantityRemaining),td(b.stockUnit),td(b.expiryDate<=d.today?'Expired - blocked':Math.ceil((new Date(b.expiryDate)-new Date(d.today))/86400000)<=Number(s.data?.EXPIRY_ALERT_DAYS??30)?'Near Expiry':'Good'),td(btn('Pull Out',()=>this.setState({invTab:'writeoffs',workflowKey:null,workflowForm:{type:'Disposal',batchId:b.id,quantity:b.quantityRemaining,reason:b.expiryDate<=d.today?'Expired stock':'Short shelf life - manual pull-out'}})))],b.id)),{columnPicker:true,defaultHidden:['Product ID','Category','Manufacturer']})]);
     }
     if(tab==='reconciliation'){
       return h('div',null,[...common,null,
@@ -2690,7 +2691,7 @@ this.setState({role,authStep:"in",screen:d,authenticatedUser:user,cashShift:null
         td(b.name),td(supplierLotLabel(b.lotNumber)),td(b.stockOnHand??b.quantityRemaining),td(b.stockUnit),td(b.expiryDate||'No expiration'),td(b.recalled?'Recalled':b.eligibility||'Available'),
         td(btn(b.recalled?'Release recall':'Recall batch',async()=>{const reason=String(this.state.recallReason||'').trim();if(!reason){this.toast('Enter the recall reason first.','error');this.setState({viewingBatch:null},()=>markFields([['recallReason','Recall reason is required.']]));return;}if(!await this.requestConfirmation((b.recalled?'Release recall for ':'Recall ')+(b.batchNumber||b.id)+'? Physical stock is unchanged.'))return;await this.saveInventoryWorkflow('events',{requestKey:crypto.randomUUID(),type:b.recalled?'Release recall':'Recall',batchId:Number(b.id),quantity:Number(b.quantityRemaining||0),reason,destination:null});this.setState({recallReason:''});},b.recalled?'primary':'danger'))
       ],b.id)):null,
-      recall?null:this.recordTable('inventory-events-'+tab,['Reference','Date','Product Name','Batch','Type','Quantity Affected','Destination','Reason','Recorded By'],d.events.filter(e=>!['Recall','Release recall'].includes(e.type)).map(e=>tr([td('INV-'+e.id),td(e.created_at),td(e.name),td(e.batchNumber||'Batch #'+e.batchId),td(e.type),td(e.quantity),td(e.destination||'-'),td(e.reason),td(e.actor)],e.id)))]);
+      recall?null:this.recordTable('inventory-events-'+tab,['Reference','Date','Product Name','Batch','Type','Quantity Affected','Destination','Reason','Recorded By'],d.events.filter(e=>!['Recall','Release recall'].includes(e.type)).map(e=>tr([td('INV-'+e.id),td(e.created_at),td(e.name),td(e.batchNumber||'Batch #'+e.batchId),td(e.type),td(e.quantity),td(e.destination||'-'),td(e.reason),td(e.actor)],e.id)),{columnPicker:true,defaultHidden:['Destination']})]);
   }
   inventoryCondition=p=>p.stockCondition||(p.status!=='Active'?'Inactive':Number(p.stockOnHand??p.stock)===0?'Out of Stock':this.sellableStock(p)===0?'Unavailable':this.sellableStock(p)<=Number(p.minStock||0)?'Low Stock':'In Stock');
   openInventoryView=(view='products',productId)=>{
