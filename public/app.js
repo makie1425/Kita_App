@@ -2064,10 +2064,14 @@ this.setState({role,authStep:"in",screen:d,authenticatedUser:user,cashShift:null
       ])
     ]);
   }
+  buildAdminRequestTabs(){
+    return React.createElement('div',{className:'inventory-view-tabs','aria-label':'Purchase request views'},[['admPurchasedOrders','All Requests'],['admForwarded','Approved'],['admDisapproved','Rejected']].map(([key,label])=>
+      React.createElement('button',{key,type:'button',className:'kita-button kita-button--'+(this.state.screen===key?'primary':'ghost'),'data-action-tone':this.state.screen===key?'blue':'outline','aria-pressed':this.state.screen===key,onClick:this.goScreen(key)},label)));
+  }
   buildPurchaseReview(){
     const h=React.createElement,state=this.purchasingState();if(state)return state;
     const requests=this.pendingRequestsFirst(this.filterPurchases(this.state.purchaseData.requests));
-    return h('div',{className:'purchase-requests-page'},[moduleTitle('Purchase Requests'),this.purchaseFilters(),this.buildReceivingBudgetReviews(),this.buildStockReceiptHistory(true),
+    return h('div',{className:'purchase-requests-page'},[moduleTitle('Purchase Requests'),this.buildAdminRequestTabs(),this.purchaseFilters(),this.buildReceivingBudgetReviews(),this.buildStockReceiptHistory(true),
       this.recordTable('purchase-review',['PO No.','Request Date','Supplier','Requested By','Items','Total Cost','Status','Actions'],requests.map(r=>tr([td(r.id),td(r.requested_at||r.dateRequested),td(r.supplierName||this.purchaseSupplier(r.lines[0]?.supplierId)),td(r.requestedBy),td(r.lines.length),td(peso(r.lines.reduce((sum,l)=>sum+Number(l.confirmedQty??l.qty)*Number(l.unitCost||0),0))),td(badge(r.status)),td(this.purchaseRequestActions(r))],r.id))),this.purchaseRequestDetails(),this.purchaseReviewDetails()
     ]);
   }
@@ -2546,7 +2550,7 @@ this.setState({role,authStep:"in",screen:d,authenticatedUser:user,cashShift:null
   buildPurchaseStatusList(declined=false){
     const h=React.createElement,state=this.purchasingState();if(state)return state;
     const records=this.filterPurchases(this.state.purchaseData.requests,true).filter(r=>declined?['Declined','Disapproved'].includes(r.status):!!r.poId);
-    return h('div',null,[moduleTitle(declined?'Rejected Purchase Requests':'Approved Purchase Requests'),this.purchaseFilters(false,true),this.recordTable('purchase-status',['PO No.','Supplier','PO Date','Received Batches','Status',declined?'Rejection Reason':'Reviewed By','Actions'],records.map(r=>{
+    return h('div',null,[moduleTitle(declined?'Rejected Purchase Requests':'Approved Purchase Requests'),this.buildAdminRequestTabs(),this.purchaseFilters(false,true),this.recordTable('purchase-status',['PO No.','Supplier','PO Date','Received Batches','Status',declined?'Rejection Reason':'Reviewed By','Actions'],records.map(r=>{
       const batches=String(this.purchaseBatchSummary(r.poId||r.id)).split(', ');
       return tr([td(r.poId||r.id),td(r.supplierName||this.purchaseSupplier(r.lines[0]?.supplierId)),td(this.purchaseDate(r.requested_at||r.dateRequested)),td(batches.length>1?batches[0]+' +'+(batches.length-1)+' more':batches[0]),td(badge(r.status)),td(declined?r.disapprovalReason||r.adminNote||'Not recorded':r.approvedBy||'Not recorded'),td(this.purchaseRequestActions(r))],r.id);
     })),this.purchaseRequestDetails()]);
@@ -3867,16 +3871,17 @@ A password reset code will be emailed to ${account.email}.`))return;
         {label:"REPORTS",items:[{key:"admReports",label:"Reports"}]},
         {label:"TEAM & PROMOTIONS",items:[{key:"mgrCashiers",label:"Cashier Accounts"},{key:"mgrPromotions",label:"Promotions"},{key:"mgrSupplier",label:"Suppliers"}]}],
       admin:[{label:null,items:[{key:"admDashboard",label:"Dashboard"}]},
-        {label:"PURCHASING",items:[{key:"admPurchasedOrders",label:"Purchase Requests"},{key:"admForwarded",label:"Approved Purchase Requests"},{key:"admDisapproved",label:"Rejected Purchase Requests"},{key:"admReceivingApprovals",label:"Receiving History"}]},
+        {label:"PURCHASING",items:[{key:"admPurchasedOrders",label:"Purchase Requests"},{key:"admReceivingApprovals",label:"Receiving History"}]},
         {label:"CONTROLS",items:[{key:"mgrCategories",label:"Categories / Brands"},{key:"mgrRegistration",label:"Product Registration"},{key:"mgrInventory",label:"Inventory"},{key:"admInventoryApprovals",label:"Inventory Adjustment Approvals"},{key:"admSuppliers",label:"Suppliers"},{key:"purchaseOrders",label:"Purchase Orders"},{key:"admReports",label:"Reports"},{key:"archive",label:"Archive"}]},
         {label:"ADMIN",items:[{key:"admManagers",label:"Account Management"},{key:"admNotifications",label:"Notifications"}]}],
       superadmin:[{label:null,items:[{key:"saDashboard",label:"Dashboard"},{key:"saAdmins",label:"Account Management"},{key:"saRoles",label:"Roles & Permissions"},{key:"saBackup",label:"Database Backup"},{key:"saAudit",label:"Audit Logs"}]}],
     };
-    const navGroups=(navMap[s.role]||[]).map(g=>({label:g.label,items:g.items.map(it=>({key:it.key,label:it.label,icon:navigationIcon(it.key),go:this.goScreen(it.key),className:s.screen===it.key?"nav-item nav-item--active":"nav-item",current:s.screen===it.key?"page":undefined,
-      style:{padding:"9px 12px",borderRadius:8,fontSize:13,fontWeight:600,cursor:"pointer",marginBottom:2,background:s.screen===it.key?"rgba(255,255,255,0.14)":"transparent"}}))}));
+    const navScreen=['admForwarded','admDisapproved'].includes(s.screen)?'admPurchasedOrders':s.screen;
+    const navGroups=(navMap[s.role]||[]).map(g=>({label:g.label,items:g.items.map(it=>({key:it.key,label:it.label,icon:navigationIcon(it.key),go:this.goScreen(it.key),className:navScreen===it.key?"nav-item nav-item--active":"nav-item",current:navScreen===it.key?"page":undefined,
+      style:{padding:"9px 12px",borderRadius:8,fontSize:13,fontWeight:600,cursor:"pointer",marginBottom:2,background:navScreen===it.key?"rgba(255,255,255,0.14)":"transparent"}}))}));
     const titles={purchaseOrders:"Purchase Orders",supplierAccounts:"Supplier Balances",pos:"Checkout",refunds:"Refunds, Exchanges & Voids",shift:"My Shift Transactions",mgrDashboard:"Dashboard",mgrRequest:"Create Purchase Request",mgrRequestView:"Purchase Requests",mgrPurchaseHistory:"Receiving History",mgrPO:"Stock Receiving",
       cashDrawers:"Cash Drawer Shifts",mgrInventory:"Inventory",mgrCategories:"Categories / Brands",mgrRegistration:"Product Registration",mgrCashiers:"Cashier Accounts",mgrPromotions:"Promotions",mgrSupplier:"Suppliers",archive:"Archive",
-      admDashboard:"Dashboard",admPurchasedOrders:"Purchase Requests",admForwarded:"Approved Purchase Requests",admDisapproved:"Rejected Purchase Requests",
+      admDashboard:"Dashboard",admPurchasedOrders:"Purchase Requests",admForwarded:"Purchase Requests",admDisapproved:"Purchase Requests",
       admReceivingApprovals:"Receiving History",admInventoryApprovals:"Inventory Adjustment Approvals",admSuppliers:"Suppliers",admReports:"Reports",admManagers:"Account Management",admNotifications:"Notifications",
       saDashboard:"Dashboard",saAdmins:"Account Management",saRoles:"Roles & Permissions",saBackup:"Database Backup",saAudit:"Audit Logs"};
     let activeScreen=null;
@@ -3902,7 +3907,7 @@ A password reset code will be emailed to ${account.email}.`))return;
       appShellClass:s.sidebarOpen&&s.compactNavigation?"app-shell app-shell--drawer-open":"app-shell",
       navigationInert:s.sidebarOpen&&s.compactNavigation?"":undefined,
       navigationHidden:s.sidebarOpen&&s.compactNavigation?true:undefined,
-      role:s.role,currentUserName:this.currentUser().name,roleIcon:(portalMeta[s.role]||portalMeta.cashier).icon,roleLabel:(portalMeta[s.role]||portalMeta.cashier).label,logout:this.logout,navGroups,screenTitle:titles[s.screen]||"",screenGroup:(navGroups.find(g=>g.items.some(item=>item.key===s.screen))?.label)||"Workspace",
+      role:s.role,currentUserName:this.currentUser().name,roleIcon:(portalMeta[s.role]||portalMeta.cashier).icon,roleLabel:(portalMeta[s.role]||portalMeta.cashier).label,logout:this.logout,navGroups,screenTitle:titles[s.screen]||"",screenGroup:(navGroups.find(g=>g.items.some(item=>item.key===navScreen))?.label)||"Workspace",
       showMgrBell:!!s.role, toggleMgrNotif:this.toggleMgrNotif, mgrNotifOpen:s.mgrNotifOpen,
       mgrNotifUnreadCount: s.notificationUnread || null,
       mgrNotifEmpty: !s.notificationLoading&&!s.notificationError&&(s.mgrNotificationsLocal||[]).length===0,
