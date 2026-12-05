@@ -136,7 +136,7 @@ class ProductMasterController extends Controller
         if ($request->boolean('activeOnly')) $products->where('p.status','Active')->whereNull('p.archivedAt');
         $current = collect(\App\Services\InventoryAvailability::products($products->orderByDesc('p.created_at')->orderByDesc('p.id')->get(['p.*'])->map(fn ($p) => (array) $p)->all()));
         if ($request->filled('stockCondition')) $current=$current->filter(fn ($p)=>match ($request->input('stockCondition')) {
-            'in'=>$p['stockCondition']==='In Stock', 'reorder'=>$p['stockCondition']==='Low Stock', 'out'=>$p['stockCondition']==='Out of Stock', 'unavailable'=>(int)$p['unavailableStock']>0, default=>true
+            'in'=>$p['stockCondition']==='In Stock', 'reorder'=>$p['needsReorder'], 'out'=>$p['stockCondition']==='Out of Stock', 'unavailable'=>(int)$p['unavailableStock']>0, default=>true
         })->values();
         if ($request->boolean('lowStock')) $current = $current->where('needsReorder', true)->values();
         $movementCount = (clone $movements)->count();

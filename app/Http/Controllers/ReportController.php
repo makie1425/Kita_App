@@ -259,7 +259,7 @@ class ReportController extends Controller
             $summary['Recorded customer discounts (₱)']=number_format($rows->sum('customerDiscount'),2);
             $summary['Recorded price override discounts (₱)']=number_format($rows->sum('overrideDiscount'),2);
         } elseif ($type === 'inventory') {
-            $summary += ['Low Stock Items' => number_format($rows->where('stockCondition', 'Low Stock')->count()), 'Inventory value (₱)'=>number_format($rows->sum('inventoryValue'), 2)];
+            $summary += ['Low Stock Items' => number_format($rows->where('needsReorder', true)->count()), 'Inventory value (₱)'=>number_format($rows->sum('inventoryValue'), 2)];
         } elseif (in_array($type, ['receipts', 'batches'])) {
             $summary += ['Received value (₱)' => number_format($rows->sum(fn ($row) => round($row->quantity * $row->cost, 2)), 2)];
         }
