@@ -102,7 +102,7 @@ function auditChanges(before, after, products) {
 }
 function statusStyle(status) {
   const s = String(status||"").toLowerCase().replace(/[_-]+/g," ");
-  if (/\b(rejected|disapproved|failed|blocked|quarantine|discrepancy|damaged|declined|void|voided|expired|timeout)\b|timed out/.test(s)) return {bg:COLORS.redBg,fg:"#b91c1c"};
+  if (/\b(rejected|disapproved|failed|overdue|blocked|quarantine|discrepancy|damaged|declined|void|voided|expired|timeout)\b|timed out/.test(s)) return {bg:COLORS.redBg,fg:"#b91c1c"};
   if (/\b(cancelled|canceled|closed|inactive|ended)\b/.test(s)) return {bg:"#eef0f4",fg:COLORS.textSoft};
   if (/\b(partial|partially)\b/.test(s)&&!/refund/.test(s)) return {bg:COLORS.blueBg,fg:"#1d4ed8"};
   if (/\b(released|release|refunded|refund|reversed)\b/.test(s)) return {bg:COLORS.blueBg,fg:"#1d4ed8"};
@@ -1456,8 +1456,8 @@ this.setState({role,authStep:"in",screen:d,authenticatedUser:user,cashShift:null
     const packaged=this.requestUsesPackage(line),factor=line.stockUnitsPerOrder??line.piecesPerBox??'';
     return h('div',{className:'request-unit-control'},[
       h('select',{'aria-label':'Purchase Unit for '+line.name,value:unit,onChange:e=>this.setRequestUnitField(index,'orderUnit',e.target.value)},options.map(value=>h('option',{key:value,value},value))),
-      packaged?h('label',null,['Pieces inside each '+unit,h('input',{'aria-label':'Pieces inside each '+unit+' for '+line.name,'data-field':'cart-pieces-'+index,type:'number',min:1,max:1000000,step:1,required:true,value:factor,onChange:e=>this.setRequestUnitField(index,'stockUnitsPerOrder',e.target.value)})]):null,
-      packaged&&Number(factor)>0?h('small',null,Number(line.qty)*Number(factor)+' '+stockUnit+' total'):null
+      packaged?h('label',null,['Per '+unit,h('input',{'aria-label':'Pieces inside each '+unit+' for '+line.name,'data-field':'cart-pieces-'+index,type:'number',min:1,max:1000000,step:1,required:true,value:factor,onChange:e=>this.setRequestUnitField(index,'stockUnitsPerOrder',e.target.value)})]):null,
+      packaged&&Number(factor)>0?h('small',null,line.qty+' '+unit+' × '+factor+' = '+Number(line.qty)*Number(factor)+' '+stockUnit):null
     ]);
   }
   toggleRolePerm=(mi,ri)=>()=>this.setState(s=>{ const grid=s.rolesMatrix.grid.map((row,i)=>i===mi?{...row,cells:row.cells.map((c,j)=>j===ri?(c?0:1):c)}:row); return {rolesMatrix:{...s.rolesMatrix,grid}}; });
@@ -1952,14 +1952,13 @@ this.setState({role,authStep:"in",screen:d,authenticatedUser:user,cashShift:null
     return h('div',{className:'purchase-create-page'},[
       h('header',{className:'purchase-create-header'},[moduleTitle('Create Purchase Request')]),
       h('section',{className:'po-cart-panel'},[
-        h('div',{className:'po-cart-toolbar'},[h('input',{type:'search','aria-label':'Search Order Items',placeholder:'Search items by name, category, or supplier...',value:s.purchaseCartSearch||'',onChange:e=>this.setState({purchaseCartSearch:e.target.value})}),btn('+ Add Items',this.openItemPicker,'primary')]),
-        this.recordTable('purchase-cart',['Product Name','Supplier','Category','Quantity','Purchase Unit','Unit Cost (₱)','Subtotal (₱)','Actions'],s.newReqCart.map((l,i)=>({l,i})).filter(({l})=>searchMatches(l.name+' '+l.category+' '+this.purchaseSupplier(s.newReqSupplier),s.purchaseCartSearch||'')).map(({l,i})=>tr([
+        h('div',{className:'po-cart-toolbar'},[h('h3',null,'Items'),btn('+ Add Items',this.openItemPicker,'primary')]),
+        table(['Product Name','Supplier','Category','Quantity','Purchase Unit','Cost per Stock Unit (₱)','Subtotal (₱)','Actions'],s.newReqCart.map((l,i)=>tr([
           td(l.name),td(this.purchaseSupplier(s.newReqSupplier)),td(l.category),td(h('input',{'aria-label':'Quantity for '+l.name,'data-field':'cart-qty-'+i,type:'number',min:1,step:1,value:l.qty,onChange:this.setReqCartQty(i)})),td(this.buildRequestUnit(l,i)),
           td(h('input',{'aria-label':'Cost per stock unit for '+l.name,'data-field':'cart-cost-'+i,type:'number',min:0,step:'0.01',value:l.unitCost??(s.data.PRODUCTS.find(p=>p.id===l.productId)?.unitPrice||0),onChange:e=>this.setState({newReqCart:s.newReqCart.map((line,n)=>n===i?{...line,unitCost:e.target.value}:line)})})),
-          td(peso(Number(l.qty)*(this.requestUsesPackage(l)?Number(l.stockUnitsPerOrder??l.piecesPerBox)||0:1)*Number(l.unitCost??s.data.PRODUCTS.find(p=>p.id===l.productId)?.unitPrice??0))),td(btn('Remove',this.removeReqLine(i)))
-        ],i)),{externalSearch:true,emptyMessage:s.newReqCart.length?'No matching items.':'No items added yet.'}),
-        !s.newReqCart.length?h('div',{className:'po-cart-empty'},[h('p',null,'Start building your purchase request by adding inventory or supply items.'),btn('+ Add First Item',this.openItemPicker)]):null,
-        h('label',{className:'po-page-size'},['Rows per Page ',h('select',{value:s.tableViews['purchase-cart']?.size||20,onChange:e=>this.setTableView('purchase-cart',{size:Number(e.target.value),page:1})},[10,20,50,100].map(v=>h('option',{value:v,key:v},v)))])
+          td(peso(Number(l.qty)*(this.requestUsesPackage(l)?Number(l.stockUnitsPerOrder??l.piecesPerBox)||0:1)*Number(l.unitCost??s.data.PRODUCTS.find(p=>p.id===l.productId)?.unitPrice??0))),td(btn('Remove',this.removeReqLine(i),'danger'))
+        ],i)),'No items yet. Use Add Items to start.'),
+        s.newReqCart.length?h('p',{className:'po-cart-total'},'Total: '+peso(s.newReqCart.reduce((sum,l)=>sum+(Number(l.qty)*(this.requestUsesPackage(l)?Number(l.stockUnitsPerOrder??l.piecesPerBox)||0:1)*Number(l.unitCost??s.data.PRODUCTS.find(p=>p.id===l.productId)?.unitPrice??0)),0))):null
       ]),
       h('label',{className:'purchase-notes'},['Purchase Notes',h('textarea',{value:s.purchaseNotes||'',placeholder:'Add special instructions, delivery terms, or internal notes for this order...',maxLength:2000,onChange:e=>this.setState({purchaseNotes:e.target.value})})]),
       h('footer',{className:'purchase-create-footer'},[btn('Clear Form',()=>{this.purchaseSubmissionKey=null;this.setState({newReqCart:[],newReqSupplier:'',purchaseNotes:'',purchaseExpectedDate:'',purchaseCartSearch:''});}),btn('Submit Purchase Request',this.submitPurchase,'primary')]),
@@ -2354,6 +2353,10 @@ this.setState({role,authStep:"in",screen:d,authenticatedUser:user,cashShift:null
     if(!this.validAmount(price)||Number(price)<=0){this.toast('Enter a unit price greater than zero before registering the barcode.','error');return;}
     this.authPost('/api/products/'+productId+'/barcode',{barcode,receiptId,price:Number(price)}).then(()=>this.reloadCatalog()).then(()=>this.setState(s=>({receivingBarcodeDrafts:{...(s.receivingBarcodeDrafts||{}),[productId]:''},receivingPriceDrafts:{...(s.receivingPriceDrafts||{}),[productId]:undefined}}))).then(()=>this.toast('Barcode and unit price saved.')).catch(error=>this.toast(error.message,'error'));
   };
+  deliveryOverdue(order){
+    const expected=String(order.expectedDeliveryDate||'').slice(0,10),today=this.state.data?.BUSINESS_DATE;
+    return !!expected&&!!today&&expected<today;
+  }
   buildPurchaseReceiving(){
     const h=React.createElement,state=this.purchasingState();if(state)return state;
     const orders=this.state.purchaseData.orders,tab=['active','history'].includes(this.state.receivingTab)?this.state.receivingTab:'active';
@@ -2377,15 +2380,12 @@ this.setState({role,authStep:"in",screen:d,authenticatedUser:user,cashShift:null
           null,
           h('input',{className:'receiving-card-search',type:'search','aria-label':'Search purchase orders',placeholder:'Search purchase order, supplier, or product...',value:query,onChange:e=>this.setState({receivingCardSearch:e.target.value})}),
           h('details',{className:'receiving-card-filters'},[h('summary',null,'Filter Purchase Orders'),this.purchaseFilters(true)]),
-          h('div',{className:'receiving-card-list'},selected.length?selected.map(o=>{
+          this.recordTable('receiving-pending',['PO No.','Supplier','Order Date','Expected Delivery','Items','Quantity','Status','Actions'],selected.slice().sort((x,y)=>Number(this.deliveryOverdue(y))-Number(this.deliveryOverdue(x))).map(o=>{
             const lines=o.lines.filter(l=>this.carryoverAvailable(l)>0);
-            return h('article',{className:'receiving-record-card',key:o.id},[
-              h('div',{className:'receiving-card-row'},[h('strong',null,o.id),badge(o.receipts?.length?'Partially Received':'Awaiting Delivery')]),
-              h('p',{className:'receiving-card-meta'},(o.supplierName||this.purchaseSupplier(o.supplierId))+' · '+String(o.created||'').slice(0,10)),
-              h('div',{className:'receiving-card-row'},[h('span',null,lines.map(l=>l.name).join(', ')+' · '+lines.length+' item'+(lines.length===1?'':'s')),h('strong',null,this.receivingQuantityLabel(lines,l=>this.carryoverAvailable(l)))]),
-              h('div',{className:'receiving-card-actions'},[h('button',{type:'button',className:'primary-button',onClick:()=>this.openPurchaseReceiving(o)},'Receive Delivery')])
-            ]);
-          }):h('p',{className:'record-empty',role:'status'},'No purchase orders match these filters.'))
+            return tr([td(o.id),td(o.supplierName||this.purchaseSupplier(o.supplierId)),td(String(o.created||'').slice(0,10)),td(String(o.expectedDeliveryDate||'').slice(0,10)||'Not scheduled'),td(lines.map(l=>l.name).join(', ')),td(this.receivingQuantityLabel(lines,l=>this.carryoverAvailable(l))),
+              td(badge(this.deliveryOverdue(o)?'Overdue':o.receipts?.length?'Partially Received':'Awaiting Delivery')),
+              td(h('button',{type:'button',className:'kita-button kita-button--primary','data-action-tone':'blue',onClick:()=>this.openPurchaseReceiving(o)},'Receive Delivery'))],o.id);
+          }),{externalSearch:true,emptyMessage:'No purchase orders match these filters.'})
         ])
       ]),order?this.buildInspectionPopup(order,close):null
     ]);

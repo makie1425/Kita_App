@@ -2258,3 +2258,38 @@ dialog .dialog-actions, dialog footer, .kita-modal-overlay .dialog-actions { jus
 .status-badge, .reports-page .status-badge, .sa-status { display: inline-block !important; align-self: flex-start; height: auto !important; white-space: nowrap !important; border-radius: 20px !important; font-size: 11px !important; line-height: 1.4; padding: 4px 10px !important; }
 .delivery-schedule .purchase-filters > .field-group { max-width: 300px; }
 .row-view-dialog h2:focus { outline: none; }
+
+/* Full-width purchasing screens and a compact request cart. */
+.purchase-create-page, .receiving-workspace { max-width: none; margin: 0; }
+.po-cart-toolbar h3 { margin: 0; font-size: 15px; }
+.po-cart-panel .table-scroll { border: 0; }
+.po-cart-total { margin: 0; padding: 14px 20px; text-align: right; font-weight: 700; border-top: 1px solid #e7edf5; }
+.purchase-create-page .request-unit-control { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.purchase-create-page .request-unit-control label { display: flex; align-items: center; gap: 6px; margin: 0; font-size: 12px; white-space: nowrap; }
+.purchase-create-page .request-unit-control small { flex-basis: 100%; }
+.receiving-card-panel .record-list th, .receiving-card-panel .record-list td { padding-left: 10px; padding-right: 10px; }
+.receiving-card-panel .record-list td:nth-child(1), .receiving-card-panel .record-list td:nth-child(3), .receiving-card-panel .record-list td:nth-child(4) { white-space: nowrap; font-size: 12px; }
+.receiving-card-panel .record-list th { white-space: normal; }
+.receiving-card-panel .record-list table { min-width: 0 !important; }
+.receiving-card-panel .record-list th, .receiving-card-panel .record-list td { padding-left: 7px !important; padding-right: 7px !important; }
+.receiving-card-panel .record-list td button { padding-left: 10px; padding-right: 10px; white-space: nowrap; }
+.receiving-card-panel .record-list td:nth-child(6) { white-space: nowrap; }
+.purchase-create-page .request-unit-control { display: grid; grid-template-columns: max-content max-content; align-items: center; gap: 6px 8px; }
+.purchase-create-page .request-unit-control > select { min-width: 80px; width: 90px; }
+.purchase-create-page .request-unit-control label { flex-direction: row; }
+.purchase-create-page .request-unit-control label > input { width: 70px; }
+.purchase-create-page .request-unit-control small { grid-column: 1 / -1; }
+.purchase-create-page table { min-width: 0 !important; width: 100%; }
+.purchase-create-page th, .purchase-create-page td { padding-left: 7px !important; padding-right: 7px !important; white-space: normal !important; }
+.purchase-create-page td input[type=number] { width: 80px !important; min-width: 0 !important; }
+.purchase-create-page .request-unit-control label > input { width: 64px !important; }
+.purchase-create-page .request-unit-control > select { width: 80px !important; min-width: 0; }
+.purchase-create-page th, .purchase-create-page td { padding-left: 4px !important; padding-right: 4px !important; }
+.purchase-create-page td:first-child, .purchase-create-page th:first-child { padding-left: 12px !important; }
+.purchase-create-page td button { padding-left: 10px; padding-right: 10px; }
+.purchase-create-page th, .purchase-create-page td { width: auto !important; }
+.purchase-create-page th:first-child, .purchase-create-page td:first-child { width: 17% !important; }
+.purchase-create-page .request-unit-control > select { min-width: 80px !important; }
+.purchase-create-page td input[type=number] { width: 68px !important; }
+.purchase-create-page .request-unit-control label > input { width: 56px !important; }
+.purchase-create-page td:first-child, .purchase-create-page th:first-child { padding-left: 9px !important; }
