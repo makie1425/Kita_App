@@ -342,7 +342,7 @@ function salesHistoryChart(sales,period,businessDate){
 }
 const PRODUCT_STOCK_UNITS=["Piece","Pair","Set","Dozen","Pack","Packet","Pouch","Bag","Box","Case","Carton","Sack","Tray","Bottle","Can","Jar","Tub","Cup","Tube","Roll","Sheet","Bundle","Bunch","Bar","Stick","Sachet","Strip","Blister pack","Tablet","Capsule","Vial","Ampoule","Drum","Bucket","Pail","Crate","Pallet","Kg","g","Liter","mL","m"];
 function btn(label,onClick,variant){ const styles={primary:{background:COLORS.brand,color:"#fff",border:"none"},ghost:{background:"#fff",color:COLORS.text,border:"1px solid "+COLORS.border},danger:{background:COLORS.redBg,color:COLORS.red,border:"1px solid #f5c6c6"},green:{background:COLORS.greenBg,color:COLORS.green,border:"1px solid #bfe8d3"},amber:{background:COLORS.amberBg,color:COLORS.amber,border:"1px solid #f3e0ac"}};
-  return React.createElement("button",{type:"button",className:"kita-button kita-button--"+(variant||"ghost"),onClick,style:Object.assign({padding:"8px 14px",borderRadius:8,fontSize:12,fontWeight:700,cursor:"pointer"},styles[variant||"ghost"])},label); }
+  return React.createElement("button",{type:"button",className:"kita-button kita-button--"+(variant||"ghost")+(/^Refresh/.test(String(label))?" refresh-action":""),onClick,style:Object.assign({padding:"8px 14px",borderRadius:8,fontSize:12,fontWeight:700,cursor:"pointer"},styles[variant||"ghost"])},label); }
 function loadingStatus(label){
   return React.createElement("span",{className:"loading-status",role:"status"},[
     React.createElement("span",{key:"spinner",className:"loading-spinner","aria-hidden":true}),
@@ -1831,7 +1831,7 @@ this.setState({role,authStep:"in",screen:d,authenticatedUser:user,cashShift:null
       h('header',{key:'header',className:'dashboard-header'},[
         moduleTitle('Analytics Overview'),
         this.buildDashboardSalesFilter(sales),
-        h('button',{type:'button',className:'kita-button',disabled:!!this.state.pendingLoads,onClick:()=>this.reloadCatalog().catch(error=>this.toast(error.message,'error'))},this.state.pendingLoads?'Refreshing...':'Refresh Dashboard'),
+        h('button',{type:'button',className:'kita-button refresh-action',disabled:!!this.state.pendingLoads,onClick:()=>this.reloadCatalog().catch(error=>this.toast(error.message,'error'))},this.state.pendingLoads?'Refreshing...':'Refresh Dashboard'),
       ]),
       h('div',{key:'metrics',className:'dashboard-metrics'},[
         kpi('Recorded Sales',peso(sales.total),dashboardRangeLabel(sales.range),COLORS.brand),
@@ -1908,7 +1908,7 @@ this.setState({role,authStep:"in",screen:d,authenticatedUser:user,cashShift:null
       h('label',null,['PO Date To',h('input',{type:'date',value:this.state.purchaseTo||'',onChange:e=>this.setState({purchaseTo:e.target.value})})]),
       receiving?this.buildReceivingAuditFilter():null,
       btn('Clear Filters',()=>this.setState({purchaseSupplierFilter:'',purchaseStatusFilter:'',purchaseFrom:'',purchaseTo:'',receivingAudit:''})),
-      h('button',{className:'kita-button',disabled:!!this.state.purchaseLoading,'aria-busy':!!this.state.purchaseLoading,onClick:()=>this.reloadPurchasing().catch(()=>{})},this.state.purchaseLoading?'Refreshing...':'Refresh')
+      h('button',{className:'kita-button refresh-action',disabled:!!this.state.purchaseLoading,'aria-busy':!!this.state.purchaseLoading,onClick:()=>this.reloadPurchasing().catch(()=>{})},this.state.purchaseLoading?'Refreshing...':'Refresh')
     ]);
   }
   filterPurchases=(records,ignoreStatus=false)=>records.filter(r=>{
@@ -3636,7 +3636,7 @@ this.setState({role,authStep:"in",screen:d,authenticatedUser:user,cashShift:null
           f.type==='receiving'?h('label',{className:'report-status-filter'},['Discrepancy Audit',h('select',{'aria-label':'Report discrepancy',value:f.audit||'',onChange:e=>this.setReportFilter('audit',e.target.value)},[['','All'],['missing','Missing'],['damaged','Damaged'],['flagged','Other discrepancies'],['none','No discrepancy']].map(([value,label])=>h('option',{key:value,value},label)))]):null,
           filterButton('more','More Filters',!!(f.brandId||f.supplierId||f.productId||f.lowStock||f.expiryStatus)),
           activeCount?h('button',{type:'button',className:'report-clear',onClick:this.resetReportFilters},'Clear All'):null,
-          h('button',{type:'button',className:'kita-button kita-button--primary',disabled:!!s.reportLoading,onClick:this.generateReport},s.reportLoading?'Refreshing...':'Refresh'),
+          h('button',{type:'button',className:'kita-button kita-button--primary refresh-action',disabled:!!s.reportLoading,onClick:this.generateReport},s.reportLoading?'Refreshing...':'Refresh'),
           f.type==='sales'?null:h('label',{className:'report-search'},[h('span',{className:'sr-only'},'Search Report Records'),h('input',{type:'search',placeholder:'Search transaction, product, category...',value:s.tableViews['generated-report']?.query||'',onChange:e=>this.setTableView('generated-report',{query:e.target.value,page:1})})])
         ]),
         open?h('div',{id:'report-filter-options',className:'report-filter-options',onKeyDown:e=>{if(e.key==='Escape'){this.setState({reportFilterOpen:null});e.currentTarget.parentElement.querySelector('[aria-expanded="true"]')?.focus();}}},[

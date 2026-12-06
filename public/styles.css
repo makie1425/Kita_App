@@ -2323,3 +2323,9 @@ dialog .dialog-actions, dialog footer, .kita-modal-overlay .dialog-actions { jus
 .inventory-more-filters > div { padding:8px 0 0; }
 
 .registration-page .form-section > legend { font-size: 15px; font-weight: 700; }
+
+/* Refresh buttons always sit on the right of their toolbar or page. */
+.refresh-action, .kita-button.refresh-action, .primary-button.refresh-action { margin-left: auto !important; float: right; order: 99; }
+.monitor-toolbar { justify-content: flex-end; }
+.purchase-filters > .action-group:has(> .refresh-action) { margin-left: auto; }
+.report-filter-actions > .refresh-action { grid-column: -2 / -1; justify-self: end; float: none; }
