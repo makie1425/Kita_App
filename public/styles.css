@@ -2329,3 +2329,10 @@ dialog .dialog-actions, dialog footer, .kita-modal-overlay .dialog-actions { jus
 .monitor-toolbar { justify-content: flex-end; }
 .purchase-filters > .action-group:has(> .refresh-action) { margin-left: auto; }
 .report-filter-actions > .refresh-action { grid-column: -2 / -1; justify-self: end; float: none; }
+.archive-tabs > button.refresh-action { margin-left: auto !important; float: none; }
+.archive-tabs { width: 100%; }
+.content-area .archive-tabs > button.kita-button.refresh-action { margin-left: auto !important; float: none !important; }
+.archive-tabs > .action-group:has(.refresh-action) { margin-left: auto; }
+.archive-tabs .refresh-action { float: none !important; }
+.archive-tabs > .action-group:has(.refresh-action) { margin-left: 0; flex: 1 1 100%; }
+.archive-tabs .action-group > .refresh-action { margin-left: auto !important; }
