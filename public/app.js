@@ -3327,9 +3327,9 @@ this.setState({role,authStep:"in",screen:d,authenticatedUser:user,cashShift:null
       ?nearExpiry.slice(0,5).map(p=>h("div",{key:p.id,className:"promotion-side-row"},[h("div",{key:"i"},[h("strong",null,p.name),this.promotionExpiryDetails(p)]),h("button",{key:"b",type:"button",className:"promotion-use-item",onClick:this.quickPromoFromNearExpiry(p.id)},"Use item")]))
       :leastSales.map(x=>h("div",{key:x.p.id,className:"promotion-side-row"},[h("div",{key:"i"},[h("strong",null,x.p.name),h("small",null,peso(x.rev)+" sold")]),h("button",{key:"b",type:"button",className:"promotion-use-item",onClick:this.quickPromoFromLeastSales(x.p.id)},"Use item")]));
     return h("div",null,[
-      h("div",{key:"kpis",className:"promotion-kpis"},[
-        h("div",{key:"a",className:"promotion-kpi"},[h("span",null,"Active promotions"),h("strong",{style:{color:COLORS.green}},activeCount)]),
-        h("div",{key:"b",className:"promotion-kpi"},[h("span",null,"Items currently on promo"),h("strong",{style:{color:COLORS.brand}},itemsOnPromo)]),
+      h("div",{key:"kpis",className:"dashboard-metrics promotion-metrics"},[
+        kpi("Active Promotions",activeCount,"Running today",COLORS.green),
+        kpi("Items Currently on Promo",itemsOnPromo,"Across active promotions",COLORS.brand),
       ]),
       h("div",{className:"promotion-layout"},[
         card([

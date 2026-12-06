@@ -2372,3 +2372,7 @@ dialog .dialog-actions, dialog footer, .kita-modal-overlay .dialog-actions { jus
 .promotion-use-item { font-size: 12px !important; }
 @media (max-width: 900px) { .promotion-layout, .promotion-kpis, .promotion-grid { grid-template-columns: minmax(0,1fr); } }
 .promotion-item-row > button.promotion-remove { background: none !important; color: #b91c1c !important; border: 0 !important; min-height: 0 !important; padding: 6px 8px !important; box-shadow: none !important; width: auto !important; font-size: 12px !important; }
+.promotion-metrics { grid-template-columns: repeat(3, minmax(0,1fr)); margin-bottom: 20px; }
+.promotion-metrics .kpi-card { min-height: 106px; padding: 16px; border-radius: 9px; }
+.promotion-metrics .kpi-value { font-size: 27px; }
+@media (max-width: 900px) { .promotion-metrics { grid-template-columns: minmax(0,1fr); } }
