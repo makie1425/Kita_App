@@ -1106,7 +1106,7 @@ this.setState({role,authStep:"in",screen:d,authenticatedUser:user,cashShift:null
   };
 
   // ---- Manager/Admin generic ----
-  setInvTab=tab=>()=>{this.setState({invTab:tab,inventoryHistoryOpen:false});if(['writeoffs','recall','reconciliation','expiry'].includes(tab))this.loadInventoryWorkflows();};
+  setInvTab=tab=>()=>{if(tab==='ledger'){this.openInventoryView('movements');return;}this.setState({invTab:tab,inventoryHistoryOpen:false});if(['writeoffs','recall','reconciliation','expiry'].includes(tab))this.loadInventoryWorkflows();};
   openSupplierDetail=id=>()=>this.setState({supplierDetailId:id,supplierDetailTab:'performance',supplierBalanceDetail:null});
   closeSupplierDetail=()=>this.setState({supplierDetailId:null});
   approveAdjustment=id=>async()=>{ const a=(this.state.adjustmentsLocal||[]).find(x=>x.id===id),p=(this.state.data?.PRODUCTS||[]).find(x=>String(x.id)===String(a?.productId)),stock=Number(p?.stockOnHand??p?.stock); if(!await this.requestConfirmation('Approve this adjustment'+(p?' for '+this.productLabel(p)+'? Stock on hand will change from '+stock+' to '+(stock+Number(a.qtyChange))+'.':'? Stock will change immediately.'),{title:'Approve Adjustment'}))return; this.authPost(`/api/inventory/adjustments/${encodeURIComponent(id)}`,{status:"Approved"},"PATCH").then(()=>{ this.setState(s=>({adjustmentsLocal:s.adjustmentsLocal.map(a=>a.id===id?{...a,status:"Approved"}:a)})); this.reloadCatalog().catch(()=>{}); this.pushMgrNotification("Adjustment Approved",`Inventory Adjustment ${id} was Approved by Admin`,"Standard",null); }).catch(error=>this.toast("Adjustment approval could not be saved: "+error.message,"error")); };
@@ -2742,7 +2742,7 @@ this.setState({role,authStep:"in",screen:d,authenticatedUser:user,cashShift:null
   buildMgrInventory(){
     if(this.state.inventoryHistoryOpen)return this.buildInventoryHistory();
     const {data,invTab,adjustmentsLocal}=this.state; if(!data) return null;
-    const tabs=[["table","Stock Balance"],["adjustments","Stock Adjustments"],["writeoffs","Stock Issues / Returns"],["recall","Batch Recall"],["reconciliation","Stock Count"],["expiry","Expiry Monitoring"],["categories","Product List"],["unregistered","Unregistered Products"]];
+    const tabs=[["table","Stock Balance"],["adjustments","Stock Adjustments"],["writeoffs","Stock Issues / Returns"],["recall","Batch Recall"],["reconciliation","Stock Count"],["expiry","Expiry Monitoring"],["categories","Product List"],["unregistered","Unregistered Products"],["ledger","Inventory Ledger"]];
     let body;
     if(invTab==="adjustments"){
       const {newAdjForm}=this.state;
@@ -2805,7 +2805,7 @@ this.setState({role,authStep:"in",screen:d,authenticatedUser:user,cashShift:null
     return h('dialog',{key:'stock-view-'+p.id,className:'purchase-details-dialog','aria-label':'Product Details',ref:n=>{if(n&&!n.open)n.showModal();},onCancel:e=>{e.preventDefault();close();}},[
       h('h2',{key:'title'},this.productLabel(p)),
       h('div',{key:'details'},table(['Field','Details'],rows.map(([label,value])=>tr([td(label),td(value)],label)))),
-      h('footer',{key:'actions',className:'dialog-actions'},[btn('Stock History',act(()=>this.openInventoryView('movements',p.id))),btn('Edit',act(()=>this.editProductMaster(p))),btn('Minimum Stock',act(()=>this.setState({minimumStockProduct:p,minimumStockValue:String(p.minStock||0),minimumStockError:''}))),btn('Archive',act(()=>this.archiveAction('archive','products',[String(p.id)])),'danger'),btn('Close',close)])
+      h('footer',{key:'actions',className:'dialog-actions'},[btn('Edit',act(()=>this.editProductMaster(p))),btn('Minimum Stock',act(()=>this.setState({minimumStockProduct:p,minimumStockValue:String(p.minStock||0),minimumStockError:''}))),btn('Archive',act(()=>this.archiveAction('archive','products',[String(p.id)])),'danger'),btn('Close',close)])
     ]);
   }
   buildMinimumStockDialog(){
@@ -3040,7 +3040,7 @@ this.setState({role,authStep:"in",screen:d,authenticatedUser:user,cashShift:null
     const actions=h('div',{key:'export',className:'inventory-export-actions'},[h('button',{key:'csv',type:'button',className:'kita-button',disabled:blocked,onClick:this.exportInventoryHistory(kind)},'Download CSV'),h('button',{key:'print',type:'button',className:'kita-button',disabled:blocked,onClick:this.printInventoryHistory(kind)},'Print Inventory Report')]);
     return h('div',{className:'inventory-workspace'},[
       !embedded?moduleTitle('Inventory'):null,
-      !embedded?this.buildInventoryTabBar([["table","Stock Balance"],["adjustments","Stock Adjustments"],["writeoffs","Stock Issues / Returns"],["recall","Batch Recall"],["reconciliation","Stock Count"],["expiry","Expiry Monitoring"],["categories","Product List"],["unregistered","Unregistered Products"]],null,titles[kind]):null,
+      !embedded?this.buildInventoryTabBar([["table","Stock Balance"],["adjustments","Stock Adjustments"],["writeoffs","Stock Issues / Returns"],["recall","Batch Recall"],["reconciliation","Stock Count"],["expiry","Expiry Monitoring"],["categories","Product List"],["unregistered","Unregistered Products"],["ledger","Inventory Ledger"]],kind==='movements'?'ledger':null,kind==='movements'?null:titles[kind]):null,
       embedded?sectionTitle(titles[kind]):null,
       item?h('p',{key:'item',className:'inventory-help'},item.name+' · Product ID '+item.id):null,
       h('div',{className:'purchase-filters'},[...main,h('button',{key:'clear',type:'button',className:'kita-button',onClick:()=>{this.setState({inventoryFilters:{},inventoryAppliedFilters:{}});this.loadInventoryHistory({});}},'Clear Filters'),h('button',{key:'refresh',type:'button',className:'kita-button',disabled:busy,onClick:this.applyInventoryFilters},busy?'Refreshing...':'Refresh')]),
