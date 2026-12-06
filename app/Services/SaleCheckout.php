@@ -60,7 +60,10 @@ class SaleCheckout
                 throw ValidationException::withMessages([$itemsKey => 'A cart product has an invalid selling price.']);
             }
             $unitPrice = self::cents($product->price);
-            if ($unitPrice < 0 || $unitPrice > 9999999999) {
+            if ($unitPrice <= 0) {
+                throw ValidationException::withMessages([$itemsKey => ($product->name ?? 'A cart product').' has no selling price yet and cannot be sold.']);
+            }
+            if ($unitPrice > 9999999999) {
                 throw ValidationException::withMessages([$itemsKey => 'A cart product has an invalid selling price.']);
             }
             $base = $unitPrice * $item['qty'];

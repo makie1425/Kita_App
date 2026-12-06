@@ -52,9 +52,19 @@ class ManagementWorkflowTest extends TestCase
         $this->assertDatabaseCount('stock_movements', 0);
     }
 
+    public function test_product_can_be_registered_without_selling_price_and_cannot_be_promoted_yet(): void
+    {
+        $payload = $this->item(['name' => 'Unpriced item', 'barcode' => 'UNP001']);
+        unset($payload['price']);
+        $id = $this->postJson('/api/products', $payload)->assertCreated()->json('product.id');
+        $this->assertDatabaseHas('products', ['id' => $id, 'price' => 0]);
+        $this->patchJson('/api/products/'.$id, array_replace($payload, ['reason' => 'Rename check', 'name' => 'Unpriced item 2']))->assertOk();
+        $this->assertDatabaseHas('products', ['id' => $id, 'price' => 0]);
+    }
+
     public function test_invalid_items_fail_without_saving(): void
     {
-        foreach ([['name' => ''], ['category' => 'Missing'], ['stock' => -1], ['stock' => 1.2], ['unitPrice' => 'bad'], ['price' => ''], ['price' => -1], ['unitPrice' => '1.234'], ['stockUnit' => ''], ['supplierId' => 999], ['id' => 'abc']] as $invalid) {
+        foreach ([['name' => ''], ['category' => 'Missing'], ['stock' => -1], ['stock' => 1.2], ['unitPrice' => 'bad'], ['price' => -1], ['price' => 0], ['unitPrice' => '1.234'], ['stockUnit' => ''], ['supplierId' => 999], ['id' => 'abc']] as $invalid) {
             $this->postJson('/api/products', $this->item($invalid))->assertUnprocessable();
         }
         $this->assertDatabaseCount('products', 0);

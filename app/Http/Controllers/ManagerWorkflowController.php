@@ -42,6 +42,7 @@ class ManagerWorkflowController extends Controller
                 }
                 $reason=\App\Services\PromotionEligibility::reason($availability->get($product->id)??(array)$product,$d['type'],$promotionDate);
                 if($reason)throw \Illuminate\Validation\ValidationException::withMessages(['productIds'=>$product->name.': '.$reason]);
+                abort_if((float) $product->price <= 0, 422, $product->name.' has no selling price yet and cannot be promoted.');
                 abort_if(round($product->price * (1 - $d['discountPct'] / 100), 2) < (float) $product->unitPrice, 422, 'Promotion would sell '.$product->name.' below cost.');
                 foreach ($overlaps as $promo) {
                     abort_if(($promo->type === 'Category-Wide' && $promo->category === $product->category) || ($links->get($promo->id)?->contains('productId', $product->id) ?? false), 422, 'An overlapping promotion already applies to '.$product->name.'.');

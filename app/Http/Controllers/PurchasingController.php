@@ -194,6 +194,7 @@ class PurchasingController extends Controller
                 FifoInventory::opening($product->id, (int) $product->stock);
                 foreach ($lots as $lot) FifoInventory::receive($product->id, $lot['quantity'], $cost, $data['receivedDate'], $receiptId, $order->supplierId, 'purchase_receiving', $lot['batchNumber'], $lot['expiryDate'] ?? null, $lot['manufacturedDate'] ?? null, $lot['supplierLot'] ?? null, $lot['physicalLotId'] ?? null);
                 $sellingPrice = (float) ($line['sellingPrice'] ?? $product->price);
+                abort_if($sellingPrice <= 0, 422, 'Enter a selling price greater than zero for '.$product->name.'.');
                 WorkspaceRead::table('products')->where('id', $product->id)->update(['stock' => $after, 'unitPrice' => $cost, 'price' => $sellingPrice]);
                 if ((float) $product->price !== $sellingPrice || (float) $product->unitPrice !== $cost) {
                     InventoryRules::audit($request->user()->name, 'Prices set on receipt', (string) $product->id,

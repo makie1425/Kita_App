@@ -1328,7 +1328,7 @@ this.setState({role,authStep:"in",screen:d,authenticatedUser:user,cashShift:null
   };
   saveRegistration=()=>{
     if(this.registrationBusy)return;
-    const requiredFields={regProductName:'Product Name',regCategory:'Category',regBrandId:'Brand',regSize:'Size',regSizeUnit:'Size Unit',regStockUnit:'Stock Unit',regUnitPrice:'Unit Cost',regRetailPrice:'Selling Price',...(this.state.regParentId?{regVariantLabel:'Variant label'}:{}),...(this.state.regEditing?{regEditReason:'Reason for changes'}:{})};
+    const requiredFields={regProductName:'Product Name',regCategory:'Category',regBrandId:'Brand',regSize:'Size',regSizeUnit:'Size Unit',regStockUnit:'Stock Unit',regUnitPrice:'Unit Cost',...(this.state.regParentId?{regVariantLabel:'Variant label'}:{}),...(this.state.regEditing?{regEditReason:'Reason for changes'}:{})};
     const missing=Object.entries(requiredFields).filter(([key])=>this.state[key]==null||String(this.state[key]).trim()==='').map(([,label])=>label);
     const value=key=>String(this.state[key]??'').trim(),size_=value('regSize');
     markFields(Object.entries(requiredFields).map(([key,label])=>[key,!value(key)?label+' is required.'
@@ -1345,9 +1345,9 @@ this.setState({role,authStep:"in",screen:d,authenticatedUser:user,cashShift:null
     const qty=this.state.regEditing?(productsLocal||data.PRODUCTS).find(p=>p.id===this.state.regEditing).stock:0;
     const unitPrice=regUnitPrice;
     const retailPrice=regRetailPrice;
-    const price=Number(retailPrice);
-    if(!this.validAmount(retailPrice)){ this.toast("Enter a valid selling price with at most two decimal places.","error"); return; }
-    if(price<=0){ this.toast("Selling price must be greater than zero.","error"); return; }
+    const hasPrice=this.state.regEditing&&String(retailPrice??'').trim()!==''&&Number(retailPrice)>0;
+    const price=hasPrice?Number(retailPrice):0;
+    if(this.state.regEditing&&String(retailPrice??'').trim()!==''&&Number(retailPrice)>0&&!this.validAmount(retailPrice)){ this.toast("Enter a valid selling price with at most two decimal places.","error"); return; }
     if(!this.validAmount(unitPrice)){this.toast("Enter a valid unit price with at most two decimal places.","error");return;}
     const calculatedCost="0";
     if(calculatedCost===""){ this.toast("Enter a valid unit price to calculate cost price.","error"); return; }
@@ -1366,7 +1366,7 @@ this.setState({role,authStep:"in",screen:d,authenticatedUser:user,cashShift:null
     const supplier=(data.SUPPLIERS||[]).find(s=>s.name===regSupplier);
     const product={id:nextId,name,category:regCategory,vatClass:"VAT-Exempt",price,cost,stock:qty,minStock:0,unit:regStockUnit||"Piece",status:regStatus||"Active",batch:regBatch||"",lot:regLot||"",expiry:regExpiry||"",barcode,supplierId:supplier?supplier.id:regSupplier,parentId:null,variantLabel:"",purchaseUnit,stockUnit:regStockUnit||"Piece",conversionFactor,barcodeStatus:barcode?"Scanned":"Pending receiving",archivedAt:null,archivedBy:null,unitPrice:Number(unitPrice)};
     const editing=!!this.state.regEditing;this.registrationBusy=true;this.setState({registrationSaving:true,registrationError:"",registrationNotice:null});
-    this.authPost("/api/products"+(this.state.regEditing?"/"+this.state.regEditing:""),{parentId:this.state.regParentId?Number(this.state.regParentId):null,variantLabel:this.state.regVariantLabel||'',reason:this.state.regEditReason||null,manufacturer:this.state.regManufacturer||null,description:this.state.regDescription||null,unitPrice:Number(unitPrice),brandId:this.state.regBrandId||null,subcategoryId:this.state.regSubcategoryId||null,size:this.state.regSize||null,sizeUnit:this.state.regSizeUnit||null,name,category:regCategory,vatClass:"VAT-Exempt",price,cost,stock:qty,purchaseUnit,stockUnit:regStockUnit,conversionFactor},this.state.regEditing?"PATCH":"POST").then(response=>{
+    this.authPost("/api/products"+(this.state.regEditing?"/"+this.state.regEditing:""),{parentId:this.state.regParentId?Number(this.state.regParentId):null,variantLabel:this.state.regVariantLabel||'',reason:this.state.regEditReason||null,manufacturer:this.state.regManufacturer||null,description:this.state.regDescription||null,unitPrice:Number(unitPrice),brandId:this.state.regBrandId||null,subcategoryId:this.state.regSubcategoryId||null,size:this.state.regSize||null,sizeUnit:this.state.regSizeUnit||null,name,category:regCategory,vatClass:"VAT-Exempt",...(hasPrice?{price}:{}),cost,stock:qty,purchaseUnit,stockUnit:regStockUnit,conversionFactor},this.state.regEditing?"PATCH":"POST").then(response=>{
       const savedProduct={...product,...response.product};
       this.setState({productsLocal:[...catalog.filter(p=>p.id!==savedProduct.id),savedProduct],regSaved:true,regSavedEdit:editing,regSku:String(response.product.id),regBarcode:barcode,regRegisteredQty:qty});
       if(editing&&this.state.regEditDialog)this.setState({...this.blankRegistration(),regEditDialog:false});
@@ -2100,7 +2100,7 @@ this.setState({role,authStep:"in",screen:d,authenticatedUser:user,cashShift:null
     const order=this.state.purchaseData.orders.find(o=>o.id===this.state.purchaseReceivingId),orders=this.receivingDeliveryOrders(),lines=orders.flatMap(o=>o.lines);
     if(!lines.length){this.setState({receiveError:'Enter accepted or damaged quantities for at least one product.'});return;}
     if(lines.some(l=>!Number.isInteger(l.qty)||l.qty<0||!Number.isInteger(l.damagedQty)||l.damagedQty<0)){this.setState({receiveError:'Quantities must be non-negative whole numbers.'});return;}
-    if(lines.some(l=>!this.validAmount(l.unitCost)||!this.validAmount(l.sellingPrice))){this.setState({receiveError:'Enter valid cost and selling prices for all included items.'});return;}
+    if(lines.some(l=>!this.validAmount(l.unitCost)||!this.validAmount(l.sellingPrice)||Number(l.sellingPrice)<=0)){this.setState({receiveError:'Enter valid cost and selling prices (greater than zero) for all included items.'});return;}
     if(!await this.requestConfirmation('Confirm this delivery for '+orders.length+' PO(s)? All entered items share one receiving Batch. Each item stays under its original PO. Updated selling prices apply to remaining stock; previous batch costs stay unchanged.'))return;
     this.receivingBusy=true;this.setState({receivingSaving:true,receiveError:''});
     try{
@@ -2780,7 +2780,7 @@ this.setState({role,authStep:"in",screen:d,authenticatedUser:user,cashShift:null
       const list=(this.state.productsLocal||data.PRODUCTS).filter(p=>p.status!=="Inactive"&&!p.archivedAt&&this.sellableStock(p)>0);
       body=this.recordTable("inventory-products-list",["Product ID","Product Name","Category","Stock Unit","Stock Qty","Selling Price","Actions"],list.map(p=>tr([
         td(p.id),td(this.productLabel(p)),td(p.category||"—"),td(p.stockUnit||p.unit||"Not set"),
-        td(this.sellableStock(p)),td(peso(p.price)),td(btn('Edit Selling Price',this.setPriceEditTarget(p.id,'price')))
+        td(this.sellableStock(p)),td(Number(p.price)>0?peso(p.price):'Price not set'),td(btn('Edit Selling Price',this.setPriceEditTarget(p.id,'price')))
       ],p.id)));
     } else {
       body=this.buildStockBalance();
@@ -2801,7 +2801,7 @@ this.setState({role,authStep:"in",screen:d,authenticatedUser:user,cashShift:null
   buildStockProductDialog(p){
     if(!p)return null;
     const h=React.createElement,d=this.state.data||{},close=()=>this.setState({viewStockProductId:null}),act=run=>()=>{close();run();};
-    const rows=[['Product ID',p.id],['Category',p.category||'—'],['Brand',(d.BRANDS||[]).find(b=>String(b.id)===String(p.brandId))?.name||'—'],['Barcode',p.barcode||'—'],['Supplier',this.purchaseSupplier(p.supplierId)],['Stock Unit',p.stockUnit||p.unit||'Not set'],['Qty on Hand',p.stockOnHand??p.stock],['Reserved Qty',p.reservedStock||0],['Available Qty',this.sellableStock(p)],['Minimum Stock',p.minStock||0],['Stock Condition',this.inventoryCondition(p)],['Unit Cost',peso(p.unitPrice)],['Selling Price',peso(p.price)],['Inventory Value',peso(p.inventoryValue||0)]];
+    const rows=[['Product ID',p.id],['Category',p.category||'—'],['Brand',(d.BRANDS||[]).find(b=>String(b.id)===String(p.brandId))?.name||'—'],['Barcode',p.barcode||'—'],['Supplier',this.purchaseSupplier(p.supplierId)],['Stock Unit',p.stockUnit||p.unit||'Not set'],['Qty on Hand',p.stockOnHand??p.stock],['Reserved Qty',p.reservedStock||0],['Available Qty',this.sellableStock(p)],['Minimum Stock',p.minStock||0],['Stock Condition',this.inventoryCondition(p)],['Unit Cost',peso(p.unitPrice)],['Selling Price',Number(p.price)>0?peso(p.price):'Price not set'],['Inventory Value',peso(p.inventoryValue||0)]];
     return h('dialog',{key:'stock-view-'+p.id,className:'purchase-details-dialog','aria-label':'Product Details',ref:n=>{if(n&&!n.open)n.showModal();},onCancel:e=>{e.preventDefault();close();}},[
       h('h2',{key:'title'},this.productLabel(p)),
       h('div',{key:'details'},table(['Field','Details'],rows.map(([label,value])=>tr([td(label),td(value)],label)))),
@@ -3141,26 +3141,27 @@ this.setState({role,authStep:"in",screen:d,authenticatedUser:user,cashShift:null
       ]),
       h("datalist",{key:"names",id:"reg-product-options"},[...new Set(products.map(p=>p.name))].filter(name=>searchMatches(name,s.regProductName)).map(name=>h("option",{key:name,value:name}))),
       (s.registrationError||(!s.regSaved&&this.registrationDuplicate()))?h('p',{role:'alert',className:'alert'},s.registrationError||'This product already exists in inventory (Product ID '+this.registrationDuplicate().id+'). Use the existing product or choose a different brand or size.'):null,
-      group("01","Product Details","",[
-        field("regProductName","Product Name",{required:true,placeholder:"e.g. Organic Almond Milk 1L"}),
-        h('div',{key:'brand',className:'field-group'},[h('label',{htmlFor:'registration-regBrandId'},['Brand',h('span',{className:'required-marker','aria-hidden':true},' *')]),h("select",{id:'registration-regBrandId','data-field':'regBrandId',required:true,"aria-required":true,value:s.regBrandId||"",onChange:this.setRegField("regBrandId")},[h("option",{value:""},"Select brand"),...(data.BRANDS||[]).filter(b=>b.status==="Active").map(b=>h("option",{value:b.id,key:b.id},b.name))])]),
-        select("regCategory","Category",data.CATEGORIES.filter(c=>c.status==="Active").map(c=>c.name),true),
-        this.buildSubcategorySelect(s.regCategory,s.regSubcategoryId,this.setRegField("regSubcategoryId"),{registration:true}),
-        field("regSize","Size",{type:"number",step:"0.001",placeholder:'e.g. 500'}),
-        measurement,
-        field("regManufacturer","Manufacturer (Optional)",{required:false,placeholder:"e.g. Pure Harvest Ltd.",help:"Company that makes the product; separate from brand and supplier."}),
-        field("regDescription","Description (Optional)",{required:false,placeholder:"Describe the product"}),
-        s.regParentId?field('regVariantLabel','Variant Label',{required:true,help:'For example: Red, Vanilla or Family pack. Each variant has its own barcode and stock.'}):null,
-        s.regEditing?field("regStockId","Product ID",{type:"number",step:1,readOnly:true}):null,
+      h("fieldset",{className:"form-section",key:"details"},[
+        h("legend",null,"Product details"),
+        h("div",{className:"form-grid"},[
+          field("regProductName","Product name",{required:true,placeholder:"e.g. Organic Almond Milk 1L"}),
+          h('div',{key:'brand',className:'field-group'},[h('label',{htmlFor:'registration-regBrandId'},['Brand',h('span',{className:'required-marker','aria-hidden':true},' *')]),h("select",{id:'registration-regBrandId','data-field':'regBrandId',required:true,"aria-required":true,value:s.regBrandId||"",onChange:this.setRegField("regBrandId")},[h("option",{value:""},"Select brand"),...(data.BRANDS||[]).filter(b=>b.status==="Active").map(b=>h("option",{value:b.id,key:b.id},b.name))])]),
+          select("regCategory","Category",data.CATEGORIES.filter(c=>c.status==="Active").map(c=>c.name),true),
+          this.buildSubcategorySelect(s.regCategory,s.regSubcategoryId,this.setRegField("regSubcategoryId"),{registration:true}),
+          field("regSize","Size",{type:"number",step:"0.001",placeholder:'e.g. 500'}),
+          measurement,
+          select("regStockUnit","Stock unit",units,true),
+          field("regUnitPrice","Unit cost (₱)",{type:"number",required:true}),
+          s.regEditing?field("regRetailPrice","Selling price (₱)",{type:"number",required:false,help:Number(s.regRetailPrice)>0?"Prices are normally set when stock is received.":"Not set yet. It is set when stock is received."}):null,
+          field("regManufacturer","Manufacturer (optional)",{required:false,placeholder:"e.g. Pure Harvest Ltd."}),
+          field("regDescription","Description (optional)",{required:false,placeholder:"Describe the product"}),
+          s.regParentId?field('regVariantLabel','Variant label',{required:true,help:'For example: Red, Vanilla or Family pack.'}):null,
+          s.regEditing?field("regStockId","Product ID",{type:"number",step:1,readOnly:true}):null,
+        ]),
       ]),
-      group("02","Stock and Pricing","",[
-        h('div',{key:'stock-unit',className:'registration-stock-unit'},[select("regStockUnit","Stock Unit",units,true),h("small",null,"The unit counted or sold, such as Bottle, Piece, or Ream.")]),
-        field("regUnitPrice","Unit Cost (₱)",{type:"number",required:true}),
-        field("regRetailPrice","Selling Price (₱)",{type:"number",help:"Enter the selling price for one stock unit."}),
-      ]),
-      s.regEditing?field("regEditReason","Reason for Changes"):null,
+      s.regEditing?field("regEditReason","Reason for changes"):null,
       h("div",{key:"save",className:"form-actions"},[
-        h("span",{className:"form-action-note"},"* Required. Suppliers, minimum stock, and new units are set in their own pages."),
+        h("span",{className:"form-action-note"},"* Required. The selling price is set when stock is received."),
         s.regEditDialog?h("button",{type:"button",className:"kita-button",disabled:!!s.registrationSaving,onClick:this.closeEditProduct},"Cancel"):null,
         h("button",{type:"button",className:"primary-button",disabled:!!s.registrationSaving,"aria-busy":!!s.registrationSaving,onClick:this.saveRegistration},s.registrationSaving?"Saving product...":s.regSaved?(s.regSavedEdit?"Changes saved":"Product registered"):s.regEditing?"Save Changes":"Save Product Registration"),
       ]),

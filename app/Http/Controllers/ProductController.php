@@ -76,6 +76,8 @@ class ProductController extends Controller
                 }
                 $validated['stock'] = (int) $existing->stock;
                 $values = $this->productValues($validated);
+                // A blank price on edit keeps the current price; registration starts unpriced until stock is received.
+                $values['price'] = $validated['price'] ?? $existing->price;
                 foreach (['manufacturer', 'brandId', 'subcategoryId', 'size', 'sizeUnit', 'minStock', 'parentId', 'variantLabel'] as $field) {
                     if (! array_key_exists($field, $validated)) {
                         $values[$field] = $existing->{$field};
@@ -204,7 +206,7 @@ class ProductController extends Controller
             'variantLabel' => ['required_with:parentId', 'nullable', 'string', 'max:80'],
             'category' => ['required', 'string', Rule::exists('categories', 'name')->where('status', 'Active')->whereNull('archivedAt')->where(fn ($query) => \App\Services\WorkspaceWrite::scopeValidation($query))],
             'vatClass' => ['nullable', Rule::in(['VATable', 'VAT-Exempt', 'Zero-Rated'])],
-            'price' => [...InventoryRules::moneyRules(), 'gt:0'],
+            'price' => ['nullable', 'numeric', 'decimal:0,2', 'gt:0', 'max:99999999.99'],
             'unitPrice' => InventoryRules::moneyRules(),
             'stock' => ['sometimes', 'integer', 'min:0', $id === null ? 'max:0' : 'max:2147483647'],
             'brandId' => ['required', 'integer', Rule::exists('brands', 'id')->where('status', 'Active')->where(fn ($query) => \App\Services\WorkspaceWrite::scopeValidation($query))],
@@ -245,7 +247,7 @@ class ProductController extends Controller
             'description' => $validated['description'] ?? null,
             'name' => $validated['name'], 'category' => $validated['category'], 'vatClass' => $validated['vatClass'],
             'parentId' => $validated['parentId'] ?? null, 'variantLabel' => trim($validated['variantLabel'] ?? ''),
-            'price' => $validated['price'], 'unitPrice' => $validated['unitPrice'], 'cost' => $validated['cost'],
+            'price' => $validated['price'] ?? 0, 'unitPrice' => $validated['unitPrice'], 'cost' => $validated['cost'],
             'stock' => $validated['stock'] ?? 0,
             'brandId' => $validated['brandId'] ?? null, 'subcategoryId' => $validated['subcategoryId'] ?? null,
             'size' => $validated['size'] ?? null, 'sizeUnit' => $validated['sizeUnit'] ?? null, 'minStock' => $validated['minStock'] ?? 0, 'unit' => trim($validated['stockUnit']), 'status' => $validated['status'] ?? 'Active',
