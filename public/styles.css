@@ -2318,3 +2318,6 @@ dialog .dialog-actions, dialog footer, .kita-modal-overlay .dialog-actions { jus
 .reports-page .report-summary--sales .report-metric:last-child { border-color:#dce6f7; }
 .reports-page .report-summary--sales .report-metric:last-child strong { color:#102349; }
 @media(max-width:760px) { .reports-page .report-summary.report-summary--sales { grid-template-columns:repeat(2,minmax(0,1fr)); } }
+.inventory-workspace .purchase-filters :is(select,input[type=date]) { height:44px; min-height:44px; box-sizing:border-box; }
+.inventory-more-filters { border:0; background:transparent; padding:0; margin:0 0 8px; }
+.inventory-more-filters > div { padding:8px 0 0; }

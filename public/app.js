@@ -1106,7 +1106,7 @@ this.setState({role,authStep:"in",screen:d,authenticatedUser:user,cashShift:null
   };
 
   // ---- Manager/Admin generic ----
-  setInvTab=tab=>()=>{this.setState({invTab:tab});if(['writeoffs','recall','reconciliation','expiry'].includes(tab))this.loadInventoryWorkflows();};
+  setInvTab=tab=>()=>{this.setState({invTab:tab,inventoryHistoryOpen:false});if(['writeoffs','recall','reconciliation','expiry'].includes(tab))this.loadInventoryWorkflows();};
   openSupplierDetail=id=>()=>this.setState({supplierDetailId:id,supplierDetailTab:'performance',supplierBalanceDetail:null});
   closeSupplierDetail=()=>this.setState({supplierDetailId:null});
   approveAdjustment=id=>async()=>{ const a=(this.state.adjustmentsLocal||[]).find(x=>x.id===id),p=(this.state.data?.PRODUCTS||[]).find(x=>String(x.id)===String(a?.productId)),stock=Number(p?.stockOnHand??p?.stock); if(!await this.requestConfirmation('Approve this adjustment'+(p?' for '+this.productLabel(p)+'? Stock on hand will change from '+stock+' to '+(stock+Number(a.qtyChange))+'.':'? Stock will change immediately.'),{title:'Approve Adjustment'}))return; this.authPost(`/api/inventory/adjustments/${encodeURIComponent(id)}`,{status:"Approved"},"PATCH").then(()=>{ this.setState(s=>({adjustmentsLocal:s.adjustmentsLocal.map(a=>a.id===id?{...a,status:"Approved"}:a)})); this.reloadCatalog().catch(()=>{}); this.pushMgrNotification("Adjustment Approved",`Inventory Adjustment ${id} was Approved by Admin`,"Standard",null); }).catch(error=>this.toast("Adjustment approval could not be saved: "+error.message,"error")); };
@@ -2735,6 +2735,10 @@ this.setState({role,authStep:"in",screen:d,authenticatedUser:user,cashShift:null
       h('p',{className:'inventory-help'},s.stockCheckedAt?'Balances checked '+new Date(s.stockCheckedAt).toLocaleString()+'.':'Refresh to load current stock.')
     ]);
   }
+  buildInventoryTabBar(tabs,active,extra){
+    const h=React.createElement,style=on=>({padding:"8px 14px",borderRadius:8,fontSize:12,fontWeight:700,cursor:"pointer",background:on?COLORS.brand:"#fff",color:on?"#fff":COLORS.text,border:"1px solid "+(on?COLORS.brand:COLORS.border)});
+    return h("div",{style:{display:"flex",gap:6,marginBottom:14,flexWrap:"wrap"}},[...tabs.map(([k,l])=>h("button",{key:k,onClick:this.setInvTab(k),style:style(active===k)},l)),extra?h("button",{key:"current",type:"button",style:style(true),"aria-current":"page"},extra):null]);
+  }
   buildMgrInventory(){
     if(this.state.inventoryHistoryOpen)return this.buildInventoryHistory();
     const {data,invTab,adjustmentsLocal}=this.state; if(!data) return null;
@@ -2786,7 +2790,7 @@ this.setState({role,authStep:"in",screen:d,authenticatedUser:user,cashShift:null
         this.state.stockAvailabilityError?React.createElement("p",{role:"alert"},"Live stock update failed: "+this.state.stockAvailabilityError):null,
         moduleTitle("Inventory"),
       ]),
-      React.createElement("div",{style:{display:"flex",gap:6,marginBottom:14,flexWrap:"wrap"}},tabs.map(([k,l])=>React.createElement("button",{key:k,onClick:this.setInvTab(k),style:{padding:"8px 14px",borderRadius:8,fontSize:12,fontWeight:700,cursor:"pointer",background:invTab===k?COLORS.brand:"#fff",color:invTab===k?"#fff":COLORS.text,border:"1px solid "+(invTab===k?COLORS.brand:COLORS.border)}},l))),
+      this.buildInventoryTabBar(tabs,invTab),
       body, 
       this.buildMinimumStockDialog(),this.state.priceEditOpen?this.buildPriceEditModal():null,
       this.state.addDamageOpen?this.buildAddDamageModal():null,
@@ -3035,16 +3039,17 @@ this.setState({role,authStep:"in",screen:d,authenticatedUser:user,cashShift:null
     const primary=['productId','movementType','from','to','lowStock'],main=primary.map(keyed).filter(Boolean),more=filterFields.filter(node=>node&&!primary.includes(node.key));
     const actions=h('div',{key:'export',className:'inventory-export-actions'},[h('button',{key:'csv',type:'button',className:'kita-button',disabled:blocked,onClick:this.exportInventoryHistory(kind)},'Download CSV'),h('button',{key:'print',type:'button',className:'kita-button',disabled:blocked,onClick:this.printInventoryHistory(kind)},'Print Inventory Report')]);
     return h('div',{className:'inventory-workspace'},[
-      !embedded?h('div',{key:'back'},btn('← Back to Stock Balance',()=>this.setState({inventoryHistoryOpen:false,invTab:'table'}))):null,
-      sectionTitle(titles[kind]),
+      !embedded?moduleTitle('Inventory'):null,
+      !embedded?this.buildInventoryTabBar([["table","Stock Balance"],["adjustments","Stock Adjustments"],["writeoffs","Stock Issues / Returns"],["recall","Batch Recall"],["reconciliation","Stock Count"],["expiry","Expiry Monitoring"],["categories","Product List"],["unregistered","Unregistered Products"]],null,titles[kind]):null,
+      embedded?sectionTitle(titles[kind]):null,
       item?h('p',{key:'item',className:'inventory-help'},item.name+' · Product ID '+item.id):null,
-      h('div',{className:'purchase-filters'},[...main,h('button',{key:'clear',type:'button',className:'kita-button',onClick:()=>{this.setState({inventoryFilters:{},inventoryAppliedFilters:{}});this.loadInventoryHistory({});}},'Clear filters'),h('button',{key:'refresh',type:'button',className:'kita-button',disabled:busy,onClick:this.applyInventoryFilters},busy?'Refreshing...':'Refresh')]),
-      h('details',{key:'more',className:'inventory-columns'},[h('summary',null,'More Filters'),h('div',{className:'purchase-filters'},more)]),
+      h('div',{className:'purchase-filters'},[...main,h('button',{key:'clear',type:'button',className:'kita-button',onClick:()=>{this.setState({inventoryFilters:{},inventoryAppliedFilters:{}});this.loadInventoryHistory({});}},'Clear Filters'),h('button',{key:'refresh',type:'button',className:'kita-button',disabled:busy,onClick:this.applyInventoryFilters},busy?'Refreshing...':'Refresh')]),
+      h('details',{key:'more',className:'inventory-columns inventory-more-filters'},[h('summary',null,'More Filters'),h('div',{className:'purchase-filters'},more)]),
       grouped?actions:null,
       kind==='movements'&&history?h('p',{className:'inventory-help'},'Showing '+history.movements.length+' of '+history.movementCount+' matching entries'+(history.movementCount>history.movementLimit?'. Limited to the latest '+history.movementLimit+'; narrow the date or item filters.':'.')):null,
       this.state.inventoryHistoryError?h('p',{role:'alert'},'Could not refresh inventory: '+this.state.inventoryHistoryError):null,
       history?(kind==='batches'?this.groupedBatchTables('inventory-batches',rows,schema.map(([label])=>label),row=>tr(schema.map(([,key])=>td(['unitCost','inventoryValue'].includes(key)?peso(row[key]):key==='poId'&&row[key]?h('a',{href:'/purchase-orders/'+encodeURIComponent(row[key])+'/report',target:'_blank',rel:'noopener'},row[key]):(['requestedAt','receivedAt'].includes(key)?(row[key]||'Not recorded'):row[key]??'—'))),row.id),{columnPicker:true,defaultHidden:kind==='products'?['Barcode','Category','Brand','Valuation Basis','Unavailable Qty','Availability Remarks']:kind==='batches'?['Manufactured Date','Manufacturer','Recorded By','Source']:['PO No.','Batch References','Remarks']}):this.recordTable('inventory-'+kind,schema.map(([label])=>label),rows.map(row=>tr(schema.map(([,key])=>td(['unitCost','inventoryValue'].includes(key)?peso(row[key]):key==='poId'&&row[key]?h('a',{href:'/purchase-orders/'+encodeURIComponent(row[key])+'/report',target:'_blank',rel:'noopener'},row[key]):(['requestedAt','receivedAt'].includes(key)?(row[key]||'Not recorded'):row[key]??'—'))),row.id)),{columnPicker:true,toolbarActions:actions,defaultHidden:kind==='products'?['Barcode','Category','Brand','Valuation Basis','Unavailable Qty','Availability Remarks']:kind==='batches'?['Manufactured Date','Manufacturer','Recorded By','Source']:['PO No.','Batch References','Remarks']})):loadingStatus('Loading inventory records...'),
-      history?h('p',{className:'inventory-help'},'Checked '+new Date(history.checkedAt).toLocaleString()):null
+      history?h('p',{className:'inventory-help'},'Records checked '+new Date(history.checkedAt).toLocaleString()):null
     ]);
   }
   buildCategoryModal(){
