@@ -3862,17 +3862,17 @@ A password reset code will be emailed to ${account.email}.`))return;
     const navMap={
       cashier:[{label:null,items:[{key:"pos",label:"Checkout"},{key:"refunds",label:"Refunds, Exchanges & Voids"},{key:"shift",label:"My Shift Transactions"}]}],
       manager:[{label:"OPERATIONS",items:[{key:"mgrDashboard",label:"Dashboard"},{key:"pos",label:"Checkout"},{key:"cashDrawers",label:"Cash Drawer Shifts"}]},
-        {label:"PURCHASING",items:[{key:"mgrRequest",label:"Create Purchase Request"},{key:"mgrRequestView",label:"Purchase Requests"},{key:"purchaseOrders",label:"Purchase Orders"},{key:"mgrPurchaseHistory",label:"Receiving History"},{key:"mgrPO",label:"Stock Receiving"}]},
+        {label:"PURCHASING",items:[{key:"mgrRequestView",label:"Purchasing"},{key:"mgrPO",label:"Receiving"}]},
         {label:"INVENTORY",items:[{key:"mgrInventory",label:"Inventory"},{key:"mgrCategories",label:"Categories / Brands"},{key:"mgrRegistration",label:"Product Registration"},{key:"archive",label:"Archive"}]},
         {label:"REPORTS",items:[{key:"admReports",label:"Reports"}]},
         {label:"TEAM & PROMOTIONS",items:[{key:"mgrCashiers",label:"Cashier Accounts"},{key:"mgrPromotions",label:"Promotions"},{key:"mgrSupplier",label:"Suppliers"}]}],
       admin:[{label:null,items:[{key:"admDashboard",label:"Dashboard"}]},
-        {label:"PURCHASING",items:[{key:"admPurchasedOrders",label:"Purchase Requests"},{key:"admReceivingApprovals",label:"Receiving History"}]},
-        {label:"CONTROLS",items:[{key:"mgrCategories",label:"Categories / Brands"},{key:"mgrRegistration",label:"Product Registration"},{key:"mgrInventory",label:"Inventory"},{key:"admInventoryApprovals",label:"Inventory Adjustment Approvals"},{key:"admSuppliers",label:"Suppliers"},{key:"purchaseOrders",label:"Purchase Orders"},{key:"admReports",label:"Reports"},{key:"archive",label:"Archive"}]},
+        {label:"PURCHASING",items:[{key:"admPurchasedOrders",label:"Purchasing"},{key:"admReceivingApprovals",label:"Receiving History"}]},
+        {label:"CONTROLS",items:[{key:"mgrCategories",label:"Categories / Brands"},{key:"mgrRegistration",label:"Product Registration"},{key:"mgrInventory",label:"Inventory"},{key:"admInventoryApprovals",label:"Inventory Adjustment Approvals"},{key:"admSuppliers",label:"Suppliers"},{key:"admReports",label:"Reports"},{key:"archive",label:"Archive"}]},
         {label:"ADMIN",items:[{key:"admManagers",label:"Account Management"},{key:"admNotifications",label:"Notifications"}]}],
       superadmin:[{label:null,items:[{key:"saDashboard",label:"Dashboard"},{key:"saAdmins",label:"Account Management"},{key:"saRoles",label:"Roles & Permissions"},{key:"saBackup",label:"Database Backup"},{key:"saAudit",label:"Audit Logs"}]}],
     };
-    const navScreen=['admForwarded','admDisapproved'].includes(s.screen)?'admPurchasedOrders':s.screen;
+    const navScreen=['admForwarded','admDisapproved'].includes(s.screen)?'admPurchasedOrders':s.role==='admin'&&s.screen==='purchaseOrders'?'admPurchasedOrders':['mgrRequest','purchaseOrders'].includes(s.screen)&&s.role==='manager'?'mgrRequestView':s.screen==='mgrPurchaseHistory'?'mgrPO':s.screen;
     const navGroups=(navMap[s.role]||[]).map(g=>({label:g.label,items:g.items.map(it=>({key:it.key,label:it.label,icon:navigationIcon(it.key),go:this.goScreen(it.key),className:navScreen===it.key?"nav-item nav-item--active":"nav-item",current:navScreen===it.key?"page":undefined,
       style:{padding:"9px 12px",borderRadius:8,fontSize:13,fontWeight:600,cursor:"pointer",marginBottom:2,background:navScreen===it.key?"rgba(255,255,255,0.14)":"transparent"}}))}));
     const titles={purchaseOrders:"Purchase Orders",supplierAccounts:"Supplier Balances",pos:"Checkout",refunds:"Refunds, Exchanges & Voids",shift:"My Shift Transactions",mgrDashboard:"Dashboard",mgrRequest:"Create Purchase Request",mgrRequestView:"Purchase Requests",mgrPurchaseHistory:"Receiving History",mgrPO:"Stock Receiving",
@@ -3890,6 +3890,11 @@ A password reset code will be emailed to ${account.email}.`))return;
         admManagers:()=>this.buildAdmManagers(), admNotifications:()=>this.buildAdmNotifications(),
         saDashboard:()=>this.buildSaDashboard(), saAdmins:()=>this.buildSaAdmins(), saRoles:()=>this.buildSaRoles(), saBackup:()=>this.buildSaBackup(),saAudit:()=>this.buildSaAudit()};
       activeScreen = map[s.screen] ? map[s.screen]() : null;
+      const tabsFor=s.role==='manager'
+        ?(['mgrRequest','mgrRequestView','purchaseOrders'].includes(s.screen)?[['mgrRequest','Create Purchase Request'],['mgrRequestView','Purchase Requests'],['purchaseOrders','Purchase Orders']]:['mgrPO','mgrPurchaseHistory'].includes(s.screen)?[['mgrPO','Stock Receiving'],['mgrPurchaseHistory','Receiving History']]:null)
+        :s.role==='admin'&&['admPurchasedOrders','admForwarded','admDisapproved','purchaseOrders'].includes(s.screen)?[['admPurchasedOrders','Purchase Requests'],['purchaseOrders','Purchase Orders']]:null;
+      if(activeScreen&&tabsFor){const cur=['admForwarded','admDisapproved'].includes(s.screen)?'admPurchasedOrders':s.screen;
+        activeScreen=React.createElement('div',null,[React.createElement('div',{key:'section-tabs',className:'inventory-view-tabs section-tabs','aria-label':'Section views'},tabsFor.map(([key,label])=>React.createElement('button',{key,type:'button',className:'kita-button kita-button--'+(cur===key?'primary':'ghost'),'data-action-tone':cur===key?'blue':'outline','aria-pressed':cur===key,onClick:this.goScreen(key)},label))),React.createElement('div',{key:'section-body'},activeScreen)]);}
     }
 
     return {
