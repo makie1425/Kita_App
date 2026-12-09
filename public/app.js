@@ -379,7 +379,7 @@ class Component extends DCLogic {
     regUnitDialog:null,regUnitDraft:"",minimumStockProduct:null,regProductMode:"select", regProductName:"", regDescription:"", regNewStockUnit:"", regNewMeasurementUnit:"", purchaseSupplyCategory:"", regOtherProductName:"", regCategory:"", regSupplier:"", regScannedBarcode:"", regQuantity:"",
     regCostPrice:"", regUnitPrice:"", regRetailPrice:"", regBatch:"", regLot:"", regExpiry:"", regPurchaseUnit:"Piece", regStockUnit:"Piece", regConversionFactor:"1", regStatus:"Active", regVatClass:"VAT-Exempt",
     regSaved:false, regSku:"", regBarcode:"", regRegisteredQty:0, regPrintQty:1,
-    promoSideTab:"near",promoTab:"create", promoPickerOpen:false, promoPickerSearch:"", promoPickerChecked:{},
+    pinResetOpen:false,pinResetSent:"",pinResetCode:"",pinResetNew:"",pinResetConfirm:"",pinResetBusy:false,promoSideTab:"near",promoTab:"create", promoPickerOpen:false, promoPickerSearch:"", promoPickerChecked:{},
     promoSelectedItems:[], promoStartDate:"", promoEndDate:"", promoType:"Near-Expiry", promoOccasionName:"", promoCategory:"", promoDiscountPct:"",
     invSelected:{}, catSelected:{},
     supMgrScreen:"list", supMgrSearch:"", supMgrSelected:{}, supMgrDetailId:null, supMgrModalOpen:false,
@@ -1055,12 +1055,32 @@ this.setState({role,authStep:"in",screen:d,authenticatedUser:user,cashShift:null
       .then(res=>{this.setState({newApprovalPin:"",confirmApprovalPin:"",currentApprovalPin:""});this.toast(res.message);})
       .catch(error=>this.toast(error.message,"error"));
   };
+  openPinReset=async()=>{this.setState({pinResetOpen:true,pinResetSent:'',pinResetCode:'',pinResetNew:'',pinResetConfirm:'',pinResetBusy:true});try{const res=await this.authPost('/manager/approval-pin/code',{});this.setState({pinResetSent:res.message,pinResetBusy:false});}catch(e){this.setState({pinResetBusy:false,pinResetOpen:false});this.toast(e.message,'error');}};
+  submitPinReset=async()=>{const s=this.state;const checks=[['pinResetCode',/^\d{6}$/.test(s.pinResetCode)?'':'Enter the 6-digit code.'],['pinResetNew',/^\d{4}$/.test(s.pinResetNew)?'':'Enter exactly 4 digits.'],['pinResetConfirm',s.pinResetConfirm!==s.pinResetNew?'PINs do not match.':'']];markFields(checks);if(checks.some(c=>c[1]))return;this.setState({pinResetBusy:true});try{const res=await this.authPost('/manager/approval-pin/reset',{code:s.pinResetCode,pin:s.pinResetNew,pin_confirmation:s.pinResetConfirm});this.setState({pinResetOpen:false,pinResetBusy:false,pinResetCode:'',pinResetNew:'',pinResetConfirm:''});this.toast(res.message);}catch(e){this.setState({pinResetBusy:false});this.toast(e.message,'error');}};
+  buildPinResetDialog(){
+    const h=React.createElement,s=this.state;if(!s.pinResetOpen)return null;
+    const input=(key,label,props={})=>h('label',{key,className:'field-group'},[label,h('input',{type:'password',inputMode:'numeric','data-field':key,autoComplete:'off',value:s[key],onChange:e=>this.setState({[key]:e.target.value.replace(/\D/g,'')}),...props})]);
+    return h('div',{className:'cash-modal-backdrop',onKeyDown:e=>{if(e.key==='Escape')this.setState({pinResetOpen:false});}},h('div',{role:'dialog','aria-modal':true,'aria-label':'Reset approval PIN',className:'cash-modal'},[
+      h('h3',{key:'t'},'Reset approval PIN'),
+      h('div',{key:'b',className:'cash-modal-body'},[
+        h('p',{key:'m',className:'cash-modal-note'},s.pinResetBusy&&!s.pinResetSent?'Sending code...':(s.pinResetSent||'Request a code to continue.')+' It expires in 5 minutes.'),
+        input('pinResetCode','Email code *',{maxLength:6,placeholder:'000000'}),
+        input('pinResetNew','New 4-digit PIN *',{maxLength:4}),
+        input('pinResetConfirm','Confirm new PIN *',{maxLength:4}),
+      ]),
+      h('div',{key:'a',className:'cash-modal-actions'},[
+        h('button',{key:'r',type:'button',className:'kita-button',disabled:s.pinResetBusy,onClick:this.openPinReset},'Resend code'),
+        h('button',{key:'c',type:'button',className:'kita-button',onClick:()=>this.setState({pinResetOpen:false})},'Cancel'),
+        h('button',{key:'s',type:'button',className:'primary-button',disabled:s.pinResetBusy,onClick:this.submitPinReset},'Save new PIN'),
+      ]),
+    ]));
+  }
   buildManagerPin(){
     return card([
       React.createElement("h3",{key:"title"},"Manager approval PIN"),
       React.createElement("p",{key:"help"},"Set your 4-digit PIN for approving discounts, refunds, voids, and exchanges. Enter your current PIN when changing it."),
       React.createElement("div",{className:"control-grid"},[["currentApprovalPin","Current PIN (leave blank for first setup)"],["newApprovalPin","New 4-digit PIN *"],["confirmApprovalPin","Confirm new PIN *"]].map(([field,label])=>React.createElement("label",{key:field,className:"field-group"},[React.createElement("span",{className:"form-label"},label),React.createElement("input",{type:"password",inputMode:"numeric",maxLength:4,"aria-label":label,"data-field":field,value:this.state[field]||"",onChange:e=>this.setState({[field]:e.target.value.replace(/\D/g,"")}),style:{padding:10,width:"100%"}})]))),
-      btn("Save Approval PIN",this.saveManagerPin,"primary"),
+      btn("Save Approval PIN",this.saveManagerPin,"primary"),btn("Forgot PIN?",this.openPinReset),this.buildPinResetDialog(),
     ],{marginBottom:16});
   }
 

@@ -93,6 +93,8 @@ Route::post('/otp/verify', [OtpLoginController::class, 'verify'])->middleware(['
 Route::post('/logout', [OtpLoginController::class, 'logout'])->middleware('auth')->name('logout');
 
 Route::post('/manager/approval-pin', [ManagerPinController::class, 'store'])->middleware(['role:manager', 'throttle:5,1']);
+Route::post('/manager/approval-pin/code', [ManagerPinController::class, 'sendResetCode'])->middleware(['role:manager', 'throttle:3,60']);
+Route::post('/manager/approval-pin/reset', [ManagerPinController::class, 'resetWithCode'])->middleware(['role:manager', 'throttle:10,1']);
 
 Route::get('/api/super-admin/dashboard', SuperAdminDashboardController::class)->middleware('role:super_admin');
 Route::get('/api/super-admin/errors/{id}', [SuperAdminDashboardController::class, 'detail'])->whereNumber('id')->middleware('role:super_admin');
