@@ -18,7 +18,7 @@ class GeneralReportExport
             fputcsv($out,['Generated',$data['generated'],'Prepared by',$safe($data['preparedBy'])]);
             foreach ($data['labels'] as $label=>$value) fputcsv($out,[$label,$safe($value)]);
             foreach ($data['sections'] as $section) {
-                fputcsv($out,[]);fputcsv($out,[$section['title']]);
+                fputcsv($out,[]);fputcsv($out,[]);fputcsv($out,[$section['title'].' ('.count($section['rows']).' records)']);
                 fputcsv($out,array_keys($section['columns']));
                 foreach ($section['rows'] as $row) fputcsv($out,array_map(fn ($key)=>$safe($row->$key ?? ''),array_values($section['columns'])));
                 if (!count($section['rows'])) fputcsv($out,['No records for the selected filters.']);

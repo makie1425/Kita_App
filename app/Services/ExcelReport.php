@@ -45,7 +45,7 @@ class ExcelReport
             foreach ($data['summary'] as $label => $value) {
                 $summary[] = [(string) $label, is_numeric($value) ? (float) $value : (string) $value];
             }
-            $zip->addFromString('xl/worksheets/sheet1.xml', self::sheet($report));
+            $zip->addFromString('xl/worksheets/sheet1.xml', self::sheet($report, true));
             $zip->addFromString('xl/worksheets/sheet2.xml', self::sheet($summary));
             $closed = $zip->close();
             $open = false;
@@ -65,9 +65,17 @@ class ExcelReport
         return $path;
     }
 
-    private static function sheet(array $rows): string
+    private static function sheet(array $rows, bool $table = false): string
     {
-        $xml = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>';
+        $xml = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">';
+        $widths = [];
+        foreach (array_slice($rows, 0, 300) as $cells) {
+            foreach ($cells as $offset => $value) $widths[$offset] = max($widths[$offset] ?? 0, mb_strlen((string) $value));
+        }
+        if ($table) $xml .= '<sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>';
+        $xml .= '<cols>';
+        foreach ($widths as $offset => $length) $xml .= '<col min="'.($offset + 1).'" max="'.($offset + 1).'" width="'.min(45, max(10, $length + 3)).'" customWidth="1"/>';
+        $xml .= '</cols><sheetData>';
         foreach ($rows as $index => $cells) {
             $number = $index + 1;
             $xml .= '<row r="'.$number.'">';

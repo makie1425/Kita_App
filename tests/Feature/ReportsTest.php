@@ -67,6 +67,20 @@ class ReportsTest extends TestCase
         }
     }
 
+    public function test_general_exports_only_the_selected_tables(): void
+    {
+        $csv=file_get_contents($this->get('/reports/data?type=general&format=csv&tables=sales,payables')->assertOk()->baseResponse->getFile()->getPathname());
+        $this->assertStringContainsString('Transaction No.',$csv);
+        $this->assertStringContainsString('Supplier Balance',$csv);
+        $this->assertStringNotContainsString('Current Inventory',$csv);
+        $this->assertStringContainsString('Tables,"Sales Transaction Detail, Supplier Balance"',$csv);
+        $excel=$this->get('/reports/data?type=general&format=xlsx&tables=sales,inventory,movements')->assertOk();
+        $zip=new \ZipArchive;$zip->open($excel->baseResponse->getFile()->getPathname());
+        $this->assertSame(3,substr_count($zip->getFromName('xl/workbook.xml'),'<sheet '));$zip->close();
+        $this->get('/reports/data?type=general&format=print&tables=expiry')->assertOk()->assertSee('Printable Expiration')->assertDontSee('Current Inventory');
+        $this->assertCount(8,$this->getJson('/reports/data?type=general&tables=sales')->assertOk()->json('sections'));
+    }
+
     public function test_general_summary_matches_scoped_component_reports_and_exports(): void
     {
         DB::table('products')->insert(['id'=>999,'name'=>'Unowned','stock'=>9999]);

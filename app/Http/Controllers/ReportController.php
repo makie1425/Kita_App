@@ -48,11 +48,17 @@ class ReportController extends Controller
                 $result['rows']=collect($result['rows'])->map(fn ($row)=>(object)$row);
                 $sections[]=$result;
             }
+            $only = array_filter(array_map('trim', explode(',', (string) $request->input('tables', ''))));
+            $labelsExtra = [];
+            if ($only && in_array($request->input('format'), ['csv', 'xlsx', 'pdf', 'print'], true)) {
+                $sections = array_values(array_filter($sections, fn ($section) => in_array($section['type'], $only, true)));
+                $labelsExtra = ['Tables' => implode(', ', array_map(fn ($section) => $section['title'], $sections))];
+            }
             return $this->respond($request, $type, [
                 'title'=>'General Report','columns'=>[],'rows'=>collect(),'sections'=>$sections,
                 'summary'=>['Report types'=>count($sections)],'moneyKeys'=>[],'numericKeys'=>[],
                 'note'=>'Each section uses its individual report columns and calculations. Sections overlap; do not add their totals together.',
-                'labels'=>['Type'=>'General'] + array_filter($request->except(['type','format'])),
+                'labels'=>['Type'=>'General'] + $labelsExtra + array_filter($request->except(['type','format','tables'])),
                 'generated'=>now()->timezone('Asia/Manila')->format('Y-m-d H:i:s').' Asia/Manila',
                 'preparedBy'=>$request->user()->name,
             ]);

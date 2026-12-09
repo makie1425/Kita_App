@@ -379,7 +379,7 @@ class Component extends DCLogic {
     regUnitDialog:null,regUnitDraft:"",minimumStockProduct:null,regProductMode:"select", regProductName:"", regDescription:"", regNewStockUnit:"", regNewMeasurementUnit:"", purchaseSupplyCategory:"", regOtherProductName:"", regCategory:"", regSupplier:"", regScannedBarcode:"", regQuantity:"",
     regCostPrice:"", regUnitPrice:"", regRetailPrice:"", regBatch:"", regLot:"", regExpiry:"", regPurchaseUnit:"Piece", regStockUnit:"Piece", regConversionFactor:"1", regStatus:"Active", regVatClass:"VAT-Exempt",
     regSaved:false, regSku:"", regBarcode:"", regRegisteredQty:0, regPrintQty:1,
-    pinResetOpen:false,pinResetSent:"",pinResetCode:"",pinResetNew:"",pinResetConfirm:"",pinResetBusy:false,promoSideTab:"near",promoTab:"create", promoPickerOpen:false, promoPickerSearch:"", promoPickerChecked:{},
+    generalTables:[],pinResetOpen:false,pinResetSent:"",pinResetCode:"",pinResetNew:"",pinResetConfirm:"",pinResetBusy:false,promoSideTab:"near",promoTab:"create", promoPickerOpen:false, promoPickerSearch:"", promoPickerChecked:{},
     promoSelectedItems:[], promoStartDate:"", promoEndDate:"", promoType:"Near-Expiry", promoOccasionName:"", promoCategory:"", promoDiscountPct:"",
     invSelected:{}, catSelected:{},
     supMgrScreen:"list", supMgrSearch:"", supMgrSelected:{}, supMgrDetailId:null, supMgrModalOpen:false,
@@ -3544,15 +3544,20 @@ this.setState({role,authStep:"in",screen:d,authenticatedUser:user,cashShift:null
       ]),
     ]);
   }
+  generalCards(sections){
+    const h=React.createElement,pick=(type,label)=>(sections.find(x=>x.type===type)?.summary||{})[label]||'-';
+    const cards=[['Total Sales (net)','₱'+pick('sales','Net sales (₱)'),'Completed sales less refunds'],['Inventory Value','₱'+pick('inventory','Inventory value (₱)'),'Current stock at cost'],['Low Stock Items',pick('inventory','Low Stock Items'),'Items at or below minimum'],['Supplier Balance','₱'+pick('payables','Supplier balance (₱)'),'Goods owed by suppliers']];
+    return h('section',{className:'general-cards','aria-label':'General report highlights'},cards.map(([label,value,hint])=>h('div',{key:label,className:'general-card'},[h('span',null,label),h('strong',null,value),h('small',null,hint)])));
+  }
   generalReportSections(sections){
-    const h=React.createElement,open=this.state.generalOpen||{};
-    const first=section=>{const e=Object.entries(section.summary||{}).filter(([k])=>k!=='Records')[0];return e?e[0]+': '+e[1]:'';};
-    const toggle=type=>this.setState({generalOpen:{...open,[type]:!open[type]}});
+    const h=React.createElement,chosen=this.state.generalTables||[];
+    const toggle=type=>this.setState({generalTables:chosen.includes(type)?chosen.filter(x=>x!==type):[...chosen,type]});
     return h('div',{className:'general-report'},[
-      h('div',{key:'overview',className:'general-overview'},sections.map(section=>h('div',{key:section.type,role:'button',tabIndex:0,className:'general-overview-card'+(open[section.type]?' is-open':''),'aria-expanded':!!open[section.type],onClick:()=>toggle(section.type),onKeyDown:e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();toggle(section.type);}}},[
-        h('span',null,section.title),h('strong',null,section.rows.length.toLocaleString('en-PH')+' records'),h('small',null,first(section))
-      ]))),
-      ...sections.filter(section=>open[section.type]).map(section=>h('section',{key:section.type,className:'general-report-section'},[
+      h('fieldset',{key:'pick',className:'general-picker'},[h('legend',null,'Select tables to show, download or print'),
+        h('div',{className:'general-picker-options'},sections.map(section=>h('label',{key:section.type,className:'general-picker-option'+(chosen.includes(section.type)?' is-checked':'')},[
+          h('input',{type:'checkbox',checked:chosen.includes(section.type),onChange:()=>toggle(section.type)}),h('span',null,section.title),h('small',null,section.rows.length.toLocaleString('en-PH')+' records')]))),
+        h('div',{className:'action-group'},[h('button',{type:'button',className:'report-clear',onClick:()=>this.setState({generalTables:sections.map(x=>x.type)})},'Select all'),h('button',{type:'button',className:'report-clear',onClick:()=>this.setState({generalTables:[]})},'Clear')])]),
+      ...sections.filter(section=>chosen.includes(section.type)).map(section=>h('section',{key:section.type,className:'general-report-section'},[
         h('h2',null,section.title+' ('+section.rows.length.toLocaleString('en-PH')+')'),section.type==='inventory'?h('p',null,'Current stock as of '+section.generated):null,
         h('div',{className:'report-summary'},Object.entries(section.summary||{}).map(([label,value])=>h('div',{key:label,className:'report-metric'},[h('span',null,label),h('strong',null,value)]))),
         this.recordTable('general-'+section.type,[...Object.keys(section.columns),...(section.type==='payables'?['Actions']:[])],section.rows.map((row,i)=>tr([
@@ -3560,7 +3565,7 @@ this.setState({role,authStep:"in",screen:d,authenticatedUser:user,cashShift:null
           ...(section.type==='payables'?[td(btn('View Record Details',()=>this.setState({supplierRecordDetail:row})))]:[])
         ],i)),{emptyMessage:'No records for the selected filters.'}),h('p',{className:'report-filter-hint'},section.note)
       ])),
-      sections.some(section=>open[section.type])?null:h('p',{key:'hint',className:'report-filter-hint'},'Select a report above to see its records. Sections overlap, so do not add their totals together.')
+      chosen.length?null:h('p',{key:'hint',className:'report-filter-hint'},'No table selected. Tick a table above to show it. Downloads and printing include only the ticked tables.')
     ]);
   }
   supplierRecordDetails(){
@@ -3628,9 +3633,9 @@ this.setState({role,authStep:"in",screen:d,authenticatedUser:user,cashShift:null
     const activeCount=selected.length+(f.status?1:0)+(f.audit?1:0)+(f.expiryStatus?1:0)+(f.lowStock?1:0)+(f.from||f.to?1:0)+(f.batch?1:0)+(f.manager?1:0);
     const open=s.reportFilterOpen,facet=facets.find(([key])=>key===open);
     const labelFor=(options,value)=>options.find(([id])=>String(id)===String(value))?.[1]||value;
-    const exportBlocked=!!s.reportLoading||!!s.reportError||pendingFilters||!loaded;
+    const exportBlocked=!!s.reportLoading||!!s.reportError||pendingFilters||!loaded||(resultType==='general'&&!(s.generalTables||[]).length);
     const exportProps=format=>({'aria-disabled':exportBlocked,tabIndex:exportBlocked?-1:0,href:exportBlocked?undefined:url(format),onClick:e=>{if(exportBlocked)e.preventDefault();}});
-    const url=format=>'/reports/data?'+new URLSearchParams({...Object.fromEntries(Object.entries(s.reportAppliedFilters||{}).filter(([,v])=>v)),format});
+    const url=format=>'/reports/data?'+new URLSearchParams({...Object.fromEntries(Object.entries(s.reportAppliedFilters||{}).filter(([,v])=>v)),...(resultType==='general'?{tables:(s.generalTables||[]).join(',')}:{}),format});
     const filterButton=(key,label,active,disabled=false)=>h('button',{key,type:'button',className:'report-filter-button'+(active?' is-selected':''),'aria-expanded':open===key,'aria-controls':'report-filter-options',disabled,onClick:()=>this.setState({reportFilterOpen:open===key?null:key}),title:disabled?'Choose a category first':undefined},[label,h('span',{'aria-hidden':true},open===key?'\u25b4':'\u25be')]);
     return h('div',{className:'reports-page'+(supplierReport?' supplier-records-page supplier-report-'+resultType:'')},[moduleTitle('Reports'),this.reportReceiptDetails(),this.supplierRecordDetails(),
       ['orders','purchase_orders','outstanding_orders','purchases','supplier_book','payables'].includes(f.type)?h('label',{className:'purchase-notes'},[f.type==='purchase_orders'?'Received by (exact name)':'Requested / Recorded by (exact name)',h('input',{value:f.manager||'',onChange:e=>this.setReportFilter('manager',e.target.value)})]):null,
@@ -3638,6 +3643,7 @@ this.setState({role,authStep:"in",screen:d,authenticatedUser:user,cashShift:null
         ...[['','All'],['Nearly expired','Near Expiry'],['Expired','Expired']].map(([value,label])=>h('button',{key:label,type:'button',className:'report-type-button'+((f.expiryStatus||'')===value?' is-selected':''),'aria-pressed':(f.expiryStatus||'')===value,onClick:()=>this.setReportFilter('expiryStatus',value)},label)),
         null,
       ]):null,
+      f.type==='general'&&loaded&&resultType==='general'?this.generalCards(r.sections||[]):null,
       h('section',{className:'report-filter-bar','aria-label':'Report filters'},[
         h('div',{className:'report-filter-actions'},[h('strong',null,'Filters'+(activeCount?' ('+activeCount+')':'')),
           h('label',{className:'report-status-filter report-type-filter'},['Report Type',h('select',{'aria-label':'Report type',value:f.type,onChange:e=>this.setReportFilter('type',e.target.value)},reportGroups.map(([group,reports])=>h('optgroup',{key:group,label:group},reports.map(([value,label])=>h('option',{key:value,value},label)))))]),
@@ -3672,7 +3678,7 @@ this.setState({role,authStep:"in",screen:d,authenticatedUser:user,cashShift:null
         h('div',{className:'report-results-header'},[h('h2',null,r.title),loaded?h('div',{className:'action-group'},[h('a',{className:'kita-button',...exportProps('pdf'),download:true},'Download PDF'),h('a',{className:'kita-button',...exportProps('xlsx'),download:true},'Download Excel'),h('a',{className:'kita-button',...exportProps('csv'),download:true},'Download CSV'),h('a',{className:'kita-button',...exportProps('print'),target:'_blank',rel:'noopener'},'Print Report')]):null]),
         loaded?h('p',{className:'report-filter-hint'},(s.reportLoading||s.reportError||pendingFilters?'Showing the last successfully loaded results. ':'')+'Generated: '+r.generated):null,
         h('p',{className:'report-filter-hint'},Object.entries(r.labels||{}).map(([key,value])=>key+': '+value).join(' | ')),
-        h('div',{className:'report-summary'+(resultType==='sales'?' report-summary--sales':'')},Object.entries(r.summary||{}).map(([label,value])=>h('div',{key:label,className:'report-metric'},[h('span',null,label),h('strong',null,value)]))),
+        h('div',{className:'report-summary'+(resultType==='sales'?' report-summary--sales':'')},Object.entries(resultType==='general'?{}:(r.summary||{})).map(([label,value])=>h('div',{key:label,className:'report-metric'},[h('span',null,label),h('strong',null,value)]))),
         loaded&&(s.reportAppliedFilters?.type||f.type)==='sales'?this.buildReportCharts(r.rows):null,
         resultType==='general'?this.generalReportSections(r.sections||[]):this.recordTable('generated-report',[...Object.keys(displayColumns),...(['purchase_orders','supplier_book','payables'].includes(resultType)?['Actions']:[])],r.rows.map((row,i)=>tr([...Object.values(displayColumns).map(key=>td(row[key]==null?'-':supplierReport&&key==='remarks'?h('span',{className:'supplier-record-remarks',title:row[key]},row[key]):['reportPo','poId'].includes(key)?(['purchase_orders','supplier_book','payables'].includes(resultType)?row[key]:React.cloneElement(this.purchaseReportLink(row[key]),{},row[key])):key==='status'?(resultType==='expiry'?h('span',{className:'expiry-status expiry-status--'+String(row[key]).toLowerCase()},row[key]):badge(row[key])):(r.moneyKeys||[]).includes(key)?Number(row[key]).toLocaleString('en-PH',{minimumFractionDigits:2,maximumFractionDigits:2}):row[key],{...((r.numericKeys||[]).includes(key)?{textAlign:'right',fontVariantNumeric:'tabular-nums'}:{}),...(supplierReport&&['reportPo','receiptId','date'].includes(key)?{whiteSpace:'nowrap'}:{})})),...(['purchase_orders','supplier_book','payables'].includes(resultType)?[td(btn('View Record Details',()=>this.setState(supplierReport?{supplierRecordDetail:row}:{reportReceiptDetail:row})),{textAlign:'center'})]:[])],i)),resultType==='sales'?{emptyMessage,columnPicker:true,defaultHidden:['Category','Brand','Subcategory','Promotion Discount (₱)','Customer Discount Type','Senior/PWD/Employee Discount (₱)','Price Override Discount (₱)']}:resultType==='inventory'?{emptyMessage,externalSearch:true,columnPicker:true,defaultHidden:['Brand','Subcategory','Barcode','Expired Qty','Recalled Qty','Reserved Qty','Availability Remarks','Minimum Stock','Valuation Basis']}:{emptyMessage,externalSearch:true}),
         !r.rows.length&&activeCount?h('div',{className:'action-group'},[h('span',null,'Try removing a filter to see more records.'),btn('Clear All Filters',this.resetReportFilters)]):null,
