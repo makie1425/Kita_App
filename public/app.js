@@ -2175,7 +2175,7 @@ this.setState({role,authStep:"in",screen:d,authenticatedUser:user,cashShift:null
     if(!entries.length)return null;
     return h('details',{className:'carryover-panel'},[h('summary',null,'Earlier Shortage Links'),null,this.recordTable('carryover-history',['Original PO','Linked PO','Received','Still Allocated','Actions'],entries.map(a=>tr([td(a.sourcePo),td(a.targetPo),td(a.receivedQty),td(Number(a.quantity)-Number(a.receivedQty)-Number(a.releasedQty)),td(Number(a.quantity)>Number(a.receivedQty)+Number(a.releasedQty)?btn('Release Unreceived',()=>this.releaseCarryover(a.id)):null)],a.id)))]);
   }
-  buildSupplierPerformance(supplierId){
+  buildSupplierPerformance(supplierId,mode='performance'){
     const h=React.createElement,data=this.state.purchaseData;if(!data)return h('p',null,['Loading supplier performance...',btn('Refresh',()=>this.reloadPurchasing().catch(()=>{}))]);
     const orders=data.orders.filter(o=>String(o.supplierId)===String(supplierId)),ids=new Set(orders.map(o=>o.id));
     const allocations=(data.carryovers||[]).filter(a=>ids.has(a.sourcePo));
@@ -2187,8 +2187,10 @@ this.setState({role,authStep:"in",screen:d,authenticatedUser:user,cashShift:null
     const history=orders.flatMap(o=>(o.receipts||[]).flatMap(r=>(r.lines||[]).map(l=>({o,r,l}))));
     const resolutions=(data.resolutions||[]).filter(r=>allocations.some(a=>a.id===r.carryoverId));
     const days=(a,r)=>{const source=orders.find(o=>o.id===a.sourcePo),start=source?.receipts?.map(x=>x.received_at||x.date).sort()[0];return start?Math.max(0,Math.floor((new Date(r.created_at)-new Date(start))/86400000)):null;};
-    return h('section',{className:'supplier-performance'},[h('h3',null,'Supplier Performance'),h('div',{className:'supplier-performance-metrics'},[kpi('Ordered Units',ordered),kpi('Accepted Units',accepted),kpi('Fulfillment Rate',ordered?(100*accepted/ordered).toFixed(1)+'%':'No orders'),kpi('Outstanding Units',Math.max(0,ordered-accepted)),kpi('Initially Missing (recorded)',missing),kpi('Damaged (recorded)',damaged)]),null,
-      h('h4',null,'Purchase Orders'),this.recordTable('supplier-orders-'+supplierId,['PO No.','Request Date','Status','Actions'],orders.map(o=>tr([td(o.id),td(String(o.created||'').slice(0,10)),td(badge(o.status)),td(btn('View',()=>this.setState({purchaseOrderDetail:o.id}),'primary'))],o.id))),this.purchaseOrderDetails(),this.purchaseReviewDetails(),
+    if(mode==='orders'){const values=new Map((this.state.purchaseOrdersLocal||[]).map(po=>[po.id,po]));
+      return h('section',{className:'supplier-performance'},[h('div',{className:'supplier-performance-metrics'},[kpi('Ordered Units',ordered),kpi('Accepted Units',accepted),kpi('Fulfillment Rate',ordered?(100*accepted/ordered).toFixed(1)+'%':'No orders'),kpi('Outstanding Units',Math.max(0,ordered-accepted))]),
+        this.recordTable('supplier-orders-'+supplierId,['PO No.','Request Date','Status','Ordered (₱)','Undelivered (₱)','Actions'],orders.map(o=>{const v=values.get(o.id)||{};return tr([td(o.id),td(String(o.created||'').slice(0,10)),td(badge(o.status)),td(peso(v.orderedValue||0)),td(peso(v.outstandingValue||0)),td(btn('View',()=>this.setState({purchaseOrderDetail:o.id}),'primary'))],o.id);})),this.purchaseOrderDetails(),this.purchaseReviewDetails()]);}
+    return h('section',{className:'supplier-performance'},[h('div',{className:'supplier-performance-metrics'},[kpi('Initially Missing (recorded)',missing),kpi('Damaged (recorded)',damaged)]),
       h('h4',null,'Shortage Resolution History'),this.recordTable('supplier-resolutions-'+supplierId,['Original PO','Received Under PO','Quantity','Received Date','Days to Resolve'],resolutions.map(r=>{const a=allocations.find(a=>a.id===r.carryoverId);return tr([td(a.sourcePo),td(a.targetPo),td(r.quantity),td(String(r.created_at).slice(0,10)),td(days(a,r)??'Not recorded')],r.id);})),
       h('h4',null,'Outstanding Shortages'),this.recordTable('supplier-open-'+supplierId,['Original PO','Product Name','Outstanding','First Receipt'],orders.flatMap(o=>o.receipts?.length?o.lines.filter(l=>this.receivingOutstanding(l)>0).map(l=>tr([td(o.id),td(l.name),td(this.receivingOutstanding(l)),td(o.receipts.map(r=>r.date).sort()[0])],l.id)):[])),
       h('h4',null,'Delivery and Replacement History'),this.recordTable('supplier-deliveries-'+supplierId,['PO No.','Receiving No.','Received','Product Name','Accepted','Batch','Condition / replacement'],history.map(({o,r,l})=>tr([td(o.id),td(r.deliveryReference||r.id),td(r.date),td(l.name),td(l.deliveredQty),td(l.internalBatch||l.batchNumber||l.lotNumber||'Not recorded'),td([l.conditionText,l.followupNote].filter(Boolean).join(' · ')||'Not recorded')],l.id)))
@@ -2556,7 +2558,7 @@ this.setState({role,authStep:"in",screen:d,authenticatedUser:user,cashShift:null
     const amount=r=>r.balance==null?'Needs Review':peso(r.balance);
     return h('div',{className:embedded?'supplier-balance-panel':'inventory-workspace'},[embedded?h('h3',null,'Supplier Balance'):moduleTitle('Supplier Balance'),
       h('p',null,'Value of missing or damaged goods owed by suppliers. Accepted stock is treated as paid on receipt.'),
-      h('div',{className:'purchase-filters'},[embedded?null:h('label',null,['Supplier',h('select',{value:s.accountSupplier||'',onChange:e=>this.setState({accountSupplier:e.target.value,supplierBalanceDetail:null})},[h('option',{value:''},'All suppliers'),...(s.data?.SUPPLIERS||[]).map(v=>h('option',{value:v.id},v.name))])]),btn('Refresh',this.loadSupplierAccounts),btn('Reports / Export',()=>this.setState({screen:'admReports',reportFilters:{type:'payables',supplierId:selectedSupplier}}))]),
+      embedded?null:h('div',{className:'purchase-filters'},[embedded?null:h('label',null,['Supplier',h('select',{value:s.accountSupplier||'',onChange:e=>this.setState({accountSupplier:e.target.value,supplierBalanceDetail:null})},[h('option',{value:''},'All suppliers'),...(s.data?.SUPPLIERS||[]).map(v=>h('option',{value:v.id},v.name))])]),btn('Refresh',this.loadSupplierAccounts),btn('Reports / Export',()=>this.setState({screen:'admReports',reportFilters:{type:'payables',supplierId:selectedSupplier}}))]),
       s.supplierAccountsLoading&&!d?h('p',{role:'status'},'Loading supplier balances...'):null,
       s.supplierAccountsError?h('p',{role:'alert'},s.supplierAccountsError):null,
       h('div',{className:'receiving-card-metrics'},[kpi('Supplier Balance',peso(rows.reduce((n,r)=>n+Number(r.balance||0),0))),kpi('Missing Item Value',peso(rows.reduce((n,r)=>n+(r.balance==null?0:Number(r.missingQty)*Number(r.unitCost)),0))),kpi('Damaged Item Value',peso(rows.reduce((n,r)=>n+(r.balance==null?0:Number(r.damagedQty)*Number(r.unitCost)),0))),kpi('Items Needing Review',rows.filter(r=>r.status==='Needs Review').length)]),
@@ -3249,7 +3251,7 @@ this.setState({role,authStep:"in",screen:d,authenticatedUser:user,cashShift:null
     if(!suppliersLocal) return null;
     if(supMgrScreen==="detail"){
       const sp=suppliersLocal.find(s=>s.id===supMgrDetailId); if(!sp) return null;
-      const tabs=[["products","Products"],["performance","Supplier Performance"],["balance","Supplier Balance"],["history","Order History"],["callback","Callback Log"]];
+      const tabs=[["products","Products"],["history","Orders"],["balance","Balance"],["performance","Performance"]];
       let body;
       if(supMgrDetailTab==="products"){
         body=React.createElement("div",null,[
@@ -3266,18 +3268,8 @@ this.setState({role,authStep:"in",screen:d,authenticatedUser:user,cashShift:null
         body=this.buildSupplierPerformance(sp.id);
       } else if(supMgrDetailTab==="balance"){
         body=this.buildSupplierAccounts(sp.id);
-      } else if(supMgrDetailTab==="history"){
-        const pos=(purchaseOrdersLocal||[]).filter(po=>po.supplierId===sp.id);
-        body = pos.length===0 ? card(React.createElement("div",{style:{padding:16,textAlign:"center",color:COLORS.textMuted,fontSize:13}},"No purchase orders yet.")) :
-          React.createElement("div",null,pos.map(po=>card([
-            React.createElement("div",{key:"h",style:{display:"flex",justifyContent:"space-between",marginBottom:8}},[React.createElement("div",{style:{fontWeight:700,fontFamily:"'JetBrains Mono',monospace"}},po.id),badge(po.status)]),
-            React.createElement("div",{key:"g",style:{display:"grid",gridTemplateColumns:"repeat(3,minmax(0,1fr))",gap:10,fontSize:12}},[
-              ["Ordered",po.orderedValue],["Delivered",po.deliveredValue],["Invoiced",po.invoicedValue],["Paid",po.paidValue],["Undelivered Order Value",po.outstandingValue],["Cancelled",po.cancelledValue],
-            ].map(([l,v],i)=>React.createElement("div",{key:i},[React.createElement("div",{style:{color:COLORS.textMuted}},l),React.createElement("div",{style:{fontWeight:700}},peso(v))]))),
-          ],{marginBottom:10})));
       } else {
-        body = sp.callbackLog.length===0 ? card(React.createElement("div",{style:{padding:16,textAlign:"center",color:COLORS.textMuted,fontSize:13}},"No callbacks logged.")) :
-          card(sp.callbackLog.map((c,i)=>React.createElement("div",{key:i,style:{fontSize:13,padding:"6px 0",borderBottom:"1px solid #eef1f6"}},c.date+" — "+c.note)));
+        body=this.buildSupplierPerformance(sp.id,'orders');
       }
       return React.createElement("div",null,[
         React.createElement("div",{className:"page-toolbar"},[btn("← Back to Suppliers",this.goSupMgrList)]),
@@ -3290,7 +3282,7 @@ this.setState({role,authStep:"in",screen:d,authenticatedUser:user,cashShift:null
             ["Contact",sp.contact],["Phone",sp.phone],["Email",sp.email||"—"],["Address",sp.address],["Notes",sp.notes||"—"],
           ].map(([l,v],i)=>React.createElement("div",{key:i},[React.createElement("div",{style:{fontSize:11,fontWeight:700,color:COLORS.textMuted}},l),React.createElement("div",{style:{marginTop:2}},v)]))),
         ],{marginBottom:16}),
-        React.createElement("div",{className:"archive-tabs"},tabs.map(([k,l])=>React.createElement("button",{key:k,onClick:this.setSupMgrDetailTab(k),style:{padding:"8px 14px",borderRadius:8,fontSize:12,fontWeight:700,cursor:"pointer",background:supMgrDetailTab===k?COLORS.brand:"#fff",color:supMgrDetailTab===k?"#fff":COLORS.text,border:"1px solid "+(supMgrDetailTab===k?COLORS.brand:COLORS.border)}},l))),
+        React.createElement("div",{className:"archive-tabs"},[...tabs.map(([k,l])=>React.createElement("button",{key:k,onClick:this.setSupMgrDetailTab(k),style:{padding:"8px 14px",borderRadius:8,fontSize:12,fontWeight:700,cursor:"pointer",background:supMgrDetailTab===k?COLORS.brand:"#fff",color:supMgrDetailTab===k?"#fff":COLORS.text,border:"1px solid "+(supMgrDetailTab===k?COLORS.brand:COLORS.border)}},l)),...(supMgrDetailTab==="balance"?[btn("Reports / Export",()=>this.setState({screen:"admReports",reportFilters:{type:"payables",supplierId:String(sp.id)}}))]:[]),btn("Refresh",supMgrDetailTab==="balance"?this.loadSupplierAccounts:()=>this.reloadPurchasing().catch(()=>{}))]),
         body,
         supMgrProductPickerOpen?this.buildMgrSupplierProductPicker():null,
         supMgrModalOpen?this.buildMgrSupplierModal():null,
@@ -3306,7 +3298,7 @@ this.setState({role,authStep:"in",screen:d,authenticatedUser:user,cashShift:null
       this.recordTable("suppliers",["","Supplier Name","Contact Person","Contact Number","Status","Product Count","Actions"],list.map(sp=>tr([
         td(React.createElement("input",{type:"checkbox",checked:!!supMgrSelected[sp.id],onChange:this.toggleSupMgrSelect(sp.id)})),
         td(sp.name,{fontWeight:600}),td(sp.contact),td(sp.phone),td(badge(sp.status)),td(sp.products.length),
-        td(this.viewButton('supplier-'+sp.id,sp.name,[['Contact Person',sp.contact],['Contact Number',sp.phone],['Email',sp.email],['Address',sp.address],['Status',sp.status],['Product Count',sp.products.length],['Notes',sp.notes]],[['Archive',()=>this.archiveAction("archive","suppliers",[String(sp.id)]),'danger'],['Edit Supplier',this.openSupMgrModal(sp)],['Open Supplier Profile',this.openSupMgrDetail(sp.id),'primary']]))],sp.id))),
+        td(btn('View',this.openSupMgrDetail(sp.id)))],sp.id))),
       supMgrModalOpen?this.buildMgrSupplierModal():null,
     ]);
   }
@@ -3449,7 +3441,7 @@ this.setState({role,authStep:"in",screen:d,authenticatedUser:user,cashShift:null
         sectionTitle(s.name),
         card(infoRows,{marginBottom:14}),
         React.createElement('div',{className:'archive-tabs'},[['performance','Supplier Performance'],['balance','Supplier Balance'],['callback','Callback Log']].map(([key,label])=>btn(label,()=>{this.setState({supplierDetailTab:key,supplierBalanceDetail:null});if(key==='balance')this.loadSupplierAccounts();},tab===key?'primary':'ghost'))),
-        tab==='balance'?this.buildSupplierAccounts(s.id):tab==='callback'?card([React.createElement("div",{key:"t",style:{fontWeight:800,marginBottom:8}},"Supplier Callback Log")].concat(callbackRows)):this.buildSupplierPerformance(s.id),
+        tab==='balance'?this.buildSupplierAccounts(s.id):tab==='callback'?card([React.createElement("div",{key:"t",style:{fontWeight:800,marginBottom:8}},"Supplier Callback Log")].concat(callbackRows)):React.createElement('div',null,[this.buildSupplierPerformance(s.id,'orders'),this.buildSupplierPerformance(s.id)]),
       ]);
     }
     return React.createElement("div",null,[moduleTitle("Suppliers"),
