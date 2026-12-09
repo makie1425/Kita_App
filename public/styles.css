@@ -2408,3 +2408,4 @@ button.cash-tab.is-active { background: #1747e8 !important; color: #fff !importa
 .promotion-metrics .kpi-value { font-size: 26px; margin-top: 4px; }
 @media (max-width: 900px) { .promotion-metrics { grid-template-columns: minmax(0,1fr); } }
 .promotion-metrics .kpi-card { background: #fff; border: 0.8px solid #e4e7ec; box-shadow: 0 3px 12px rgba(23,32,51,.016); }
+.cash-metrics .kpi-card { background: #fff; border: 0.8px solid #e4e7ec; box-shadow: 0 3px 12px rgba(23,32,51,.016); }
