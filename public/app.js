@@ -3340,8 +3340,8 @@ this.setState({role,authStep:"in",screen:d,authenticatedUser:user,cashShift:null
       :leastSales.map(x=>h("div",{key:x.p.id,className:"promotion-side-row"},[h("div",{key:"i"},[h("strong",null,x.p.name),h("small",null,peso(x.rev)+" sold")]),h("button",{key:"b",type:"button",className:"promotion-use-item",onClick:this.quickPromoFromLeastSales(x.p.id)},"Use item")]));
     return h("div",null,[
       h("div",{key:"kpis",className:"dashboard-metrics promotion-metrics"},[
-        kpi("Active Promotions",activeCount,"Running today",COLORS.green),
-        kpi("Items Currently on Promo",itemsOnPromo,"Across active promotions",COLORS.brand),
+        kpi("Active Promotions",activeCount,"Running today"),
+        kpi("Items Currently on Promo",itemsOnPromo,"Across active promotions"),
       ]),
       h("div",{key:"ptabs",className:"cash-tabs"},[["create","Create Promotion"],["all","All Promotions"]].map(([k,l])=>h("button",{key:k,type:"button","aria-pressed":(this.state.promoTab||"create")===k,className:"cash-tab"+((this.state.promoTab||"create")===k?" is-active":""),onClick:()=>this.setState({promoTab:k})},l))),
       (this.state.promoTab||"create")==="create"?h("div",{className:"promotion-layout"},[
