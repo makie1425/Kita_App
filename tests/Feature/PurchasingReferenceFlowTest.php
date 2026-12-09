@@ -65,6 +65,9 @@ class PurchasingReferenceFlowTest extends TestCase
         $this->assertDatabaseHas('products',['id'=>$this->product,'stock'=>100]);
         $this->getJson('/reports/data?type=payables')->assertOk()->assertJsonPath('summary.Supplier balance (₱)','0.00');
         $this->getJson('/reports/data?type=outstanding_orders')->assertOk()->assertJsonCount(0,'rows');
+        $this->getJson('/reports/data?type=orders')->assertOk()->assertJsonCount(1,'rows')->assertJsonPath('rows.0.status','Fully Received')->assertJsonPath('rows.0.outstandingQty',0)->assertJsonPath('columns.Order Status','status');
+        $this->getJson('/reports/data?type=orders&status=Fully%20Received')->assertOk()->assertJsonCount(1,'rows');
+        $this->getJson('/reports/data?type=orders&status=Cancelled')->assertOk()->assertJsonCount(0,'rows');
         $this->getJson('/reports/data?type=supplier_book')->assertOk()->assertJsonCount(2,'rows')->assertJsonPath('summary.Period purchases (₱)','2,000.00');
         $this->get('/receipts/'.$first.'/report')->assertOk()->assertSee('35 missing')->assertDontSee($second);
         foreach (['purchase_orders','outstanding_orders','purchases','supplier_book','payables'] as $type) {

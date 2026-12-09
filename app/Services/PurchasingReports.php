@@ -7,19 +7,19 @@ use Illuminate\Support\Facades\DB;
 
 class PurchasingReports
 {
-    public const TYPES = ['purchase_orders', 'outstanding_orders', 'purchases', 'supplier_book', 'payables'];
+    public const TYPES = ['orders', 'purchase_orders', 'outstanding_orders', 'purchases', 'supplier_book', 'payables'];
 
     public static function data(Request $request): array
     {
         $type = $request->input('type');
-        $titles = ['purchase_orders'=>'Purchase Orders', 'outstanding_orders'=>'Outstanding Deliveries', 'purchases'=>'Purchase Receipt Detail', 'supplier_book'=>'Supplier Book', 'payables'=>'Supplier Balance'];
+        $titles = ['orders'=>'Purchase Orders', 'purchase_orders'=>'Received Purchase Items', 'outstanding_orders'=>'Outstanding Deliveries', 'purchases'=>'Purchase Receipt Detail', 'supplier_book'=>'Supplier Book', 'payables'=>'Supplier Balance'];
         $title = $titles[$type];
         $moneyKeys = ['unitCost','amount','receivedValue','payments','credits','balance','debit','credit'];
         $numericKeys = array_merge($moneyKeys, ['orderedQty','deliveredQty','resolvedQty','outstandingQty','quantity','missingQty','damagedQty']);
         $note = 'Accepted stock is treated as paid on receipt. Supplier Balance represents goods owed for receiving shortages and damage.';
         $labels = ['Type'=>$title];
         $dateColumn = 'date';
-        if ($type === 'outstanding_orders') {
+        if (in_array($type, ['outstanding_orders', 'orders'])) {
             $incoming = WorkspaceRead::table('receiving_carryovers')->select('targetLine')->selectRaw('SUM(quantity-receivedQty-releasedQty) as incomingQty')->groupBy('targetLine');
             $query = WorkspaceRead::table('purchase_order_lines as l')->joinSub(WorkspaceRead::table('purchase_orders'), 'po','po.id','=','l.poId')
                 ->leftJoinSub(WorkspaceRead::table('item_requests'), 'req','req.id','=','po.itemRequestId')->leftJoinSub(WorkspaceRead::table('products'), 'p','p.id','=','l.productId')
@@ -33,7 +33,9 @@ class PurchasingReports
                 $row->remarks = $row->status === 'Cancelled' ? 'Outstanding quantities cancelled' : ($row->outstandingQty > 0 ? ($row->expectedDeliveryDate && $row->expectedDeliveryDate < now()->toDateString() ? 'Delivery overdue' : 'Awaiting remaining goods') : 'No outstanding quantity');
             }
             if ($type === 'outstanding_orders') $rows = $rows->filter(fn ($r) => $r->outstandingQty > 0 && !in_array($r->status, ['Cancelled','Closed']));
+            if ($type === 'orders' && $request->filled('status')) { $rows = $rows->filter(fn ($r) => $r->status === $request->input('status'))->values(); $labels['Status']=$request->input('status'); }
             $columns = ['PO No.'=>'reportPo','Order Date'=>'date','Supplier'=>'supplier','Requested By'=>'manager','Expected Delivery'=>'expectedDeliveryDate','Product ID'=>'productId','Product Name'=>'name','Stock Unit'=>'unit','Ordered Qty'=>'orderedQty','Accepted Here'=>'deliveredQty','Resolved on Linked PO'=>'resolvedQty','Outstanding Qty'=>'outstandingQty','Unit Cost (₱)'=>'unitCost','Delivery Remarks'=>'remarks'];
+            if ($type === 'orders') { unset($columns['Product ID'], $columns['Resolved on Linked PO'], $columns['Delivery Remarks']); $columns += ['Order Status'=>'status','Delivery Remarks'=>'remarks']; }
             $note .= ' Date filters use order date. Outstanding quantities exclude incoming legacy carryover copies to avoid counting the same obligation twice.';
         } elseif (in_array($type, ['purchase_orders', 'purchases'])) {
             $query = WorkspaceRead::table('receiving_record_lines as l')->joinSub(WorkspaceRead::table('receiving_records'), 'r','r.id','=','l.receivingId')->joinSub(WorkspaceRead::table('purchase_orders'), 'po','po.id','=','r.poId')

@@ -90,7 +90,7 @@ class ReportController extends Controller
             $title = 'Stock Receiving Audit';
             $query->join('receiving_record_lines as rl', 'rl.productId', '=', 'p.id')->join('receiving_records as rr', 'rr.id', '=', 'rl.receivingId')->join('purchase_orders as po', 'po.id', '=', 'rr.poId')->leftJoin('suppliers as supplier', 'supplier.id', '=', 'po.supplierId');
             $dateColumn = 'rr.date';
-            $columns = ['PO No.' => 'reportPo', 'Receiving No.' => 'reference', 'Supplier' => 'supplier', 'Product ID'=>'productId','Category'=>'category','Batch Number'=>'batch','Expiration Date'=>'expiryDate','Product Name' => 'product', 'Remarks' => 'remarks', 'Discrepancy' => 'discrepancyType', 'Condition' => 'condition', 'Received' => 'quantity'];
+            $columns = ['PO No.' => 'reportPo', 'Receiving No.' => 'reference', 'Supplier' => 'supplier', 'Product Name' => 'product','Batch Number'=>'batch','Expiration Date'=>'expiryDate', 'Remarks' => 'remarks', 'Discrepancy' => 'discrepancyType', 'Condition' => 'condition', 'Received' => 'quantity'];
             $select = ['p.id as productId','p.category','rl.batchNumber as batch','rl.expiryDate','p.name as product', 'rr.poId as reportPo', 'rr.id as reference', 'supplier.name as supplier', 'rr.inspection', 'rr.outcome', 'rr.discrepancyType', 'rl.conditionText as condition', 'rl.deliveredQty as quantity', 'rr.discrepancy'];
             $note = 'Recorded receipt lines and inspection findings. Open a PO number to view or print the complete receiving report.';
             if ($request->filled('supplierId')) $query->where('po.supplierId', $filters['supplierId']);
