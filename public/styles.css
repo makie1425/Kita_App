@@ -2376,3 +2376,26 @@ dialog .dialog-actions, dialog footer, .kita-modal-overlay .dialog-actions { jus
 .promotion-metrics .kpi-card { min-height: 106px; padding: 16px; border-radius: 9px; }
 .promotion-metrics .kpi-value { font-size: 27px; }
 @media (max-width: 900px) { .promotion-metrics { grid-template-columns: minmax(0,1fr); } }
+
+/* Cash drawer */
+.cash-tabs { display: flex; align-items: center; gap: 8px; margin-bottom: 16px; flex-wrap: wrap; }
+.cash-tab { min-height: 38px; padding: 7px 16px; border: 1px solid #dce3ef; border-radius: 8px; background: #fff; color: #172033; font-size: 13px; font-weight: 700; cursor: pointer; }
+.cash-tab.is-active { background: #1747e8; border-color: #1747e8; color: #fff; }
+.cash-tabs > .refresh-action { margin-left: auto !important; float: none !important; }
+.cash-metrics { grid-template-columns: repeat(3, minmax(0,1fr)); margin-bottom: 16px; }
+.cash-metrics .kpi-card { min-height: 106px; padding: 16px; border-radius: 9px; }
+.cash-metrics .kpi-value { font-size: 24px; }
+.cash-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 20px; }
+.cash-modal-backdrop { position: fixed; inset: 0; background: rgba(15,31,74,.38); display: flex; align-items: center; justify-content: center; z-index: 50; padding: 16px; }
+.cash-modal { width: 420px; max-width: 100%; max-height: calc(100dvh - 32px); overflow-y: auto; background: #fff; border-radius: 12px; padding: 20px; box-sizing: border-box; }
+.cash-modal h3 { margin: 0 0 14px; font-size: 16px; }
+.cash-modal-body { display: grid; gap: 14px; }
+.cash-modal .field-group { display: grid; gap: 6px; font-size: 13px; font-weight: 600; }
+.cash-modal .field-group :is(input,select) { width: 100%; min-height: 44px; box-sizing: border-box; padding: 9px 12px; border: 1px solid #cad8ed; border-radius: 8px; font-size: 13px; font-weight: 400; }
+.cash-modal-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 18px; }
+.cash-modal-note, .cash-difference { margin: 0; font-size: 13px; color: #5b6b86; }
+.cash-difference.is-off { color: #b91c1c; font-weight: 700; }
+@media (max-width: 900px) { .cash-metrics { grid-template-columns: minmax(0,1fr); } }
+.content-area .cash-tabs > button.kita-button.refresh-action { margin-left: auto !important; float: none !important; }
+.cash-tabs > .action-group { flex: 1 1 100%; display: flex; gap: 8px; align-items: center; margin: 0; }
+.cash-tabs .action-group > .refresh-action { margin-left: auto !important; float: none !important; }
