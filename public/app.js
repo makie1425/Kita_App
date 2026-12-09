@@ -3549,14 +3549,16 @@ this.setState({role,authStep:"in",screen:d,authenticatedUser:user,cashShift:null
     const cards=[['Total Sales (net)','₱'+pick('sales','Net sales (₱)'),'Completed sales less refunds'],['Inventory Value','₱'+pick('inventory','Inventory value (₱)'),'Current stock at cost'],['Low Stock Items',pick('inventory','Low Stock Items'),'Items at or below minimum'],['Supplier Balance','₱'+pick('payables','Supplier balance (₱)'),'Goods owed by suppliers']];
     return h('section',{className:'general-cards','aria-label':'General report highlights'},cards.map(([label,value,hint])=>h('div',{key:label,className:'general-card'},[h('span',null,label),h('strong',null,value),h('small',null,hint)])));
   }
-  generalReportSections(sections){
+  generalTableFilter(sections){
     const h=React.createElement,chosen=this.state.generalTables||[];
     const toggle=type=>this.setState({generalTables:chosen.includes(type)?chosen.filter(x=>x!==type):[...chosen,type]});
+    return h('details',{key:'general-tables',className:'inventory-columns general-table-filter'},[h('summary',null,'Table Filter: '+(chosen.length?chosen.length+' of '+sections.length+' shown':'none shown')),
+      h('div',null,[...sections.map(section=>h('label',{key:section.type},[h('input',{type:'checkbox',checked:chosen.includes(section.type),onChange:()=>toggle(section.type)}),section.title+' ('+section.rows.length.toLocaleString('en-PH')+')'])),
+        h('span',{key:'actions',className:'general-table-actions'},[h('button',{type:'button',className:'report-clear',onClick:()=>this.setState({generalTables:sections.map(x=>x.type)})},'Select all'),h('button',{type:'button',className:'report-clear',onClick:()=>this.setState({generalTables:[]})},'Clear')])])]);
+  }
+  generalReportSections(sections){
+    const h=React.createElement,chosen=this.state.generalTables||[];
     return h('div',{className:'general-report'},[
-      h('fieldset',{key:'pick',className:'general-picker'},[h('legend',null,'Select tables to show, download or print'),
-        h('div',{className:'general-picker-options'},sections.map(section=>h('label',{key:section.type,className:'general-picker-option'+(chosen.includes(section.type)?' is-checked':'')},[
-          h('input',{type:'checkbox',checked:chosen.includes(section.type),onChange:()=>toggle(section.type)}),h('span',null,section.title),h('small',null,section.rows.length.toLocaleString('en-PH')+' records')]))),
-        h('div',{className:'action-group'},[h('button',{type:'button',className:'report-clear',onClick:()=>this.setState({generalTables:sections.map(x=>x.type)})},'Select all'),h('button',{type:'button',className:'report-clear',onClick:()=>this.setState({generalTables:[]})},'Clear')])]),
       ...sections.filter(section=>chosen.includes(section.type)).map(section=>h('section',{key:section.type,className:'general-report-section'},[
         h('h2',null,section.title+' ('+section.rows.length.toLocaleString('en-PH')+')'),section.type==='inventory'?h('p',null,'Current stock as of '+section.generated):null,
         h('div',{className:'report-summary'},Object.entries(section.summary||{}).map(([label,value])=>h('div',{key:label,className:'report-metric'},[h('span',null,label),h('strong',null,value)]))),
@@ -3565,7 +3567,7 @@ this.setState({role,authStep:"in",screen:d,authenticatedUser:user,cashShift:null
           ...(section.type==='payables'?[td(btn('View Record Details',()=>this.setState({supplierRecordDetail:row})))]:[])
         ],i)),{emptyMessage:'No records for the selected filters.'}),h('p',{className:'report-filter-hint'},section.note)
       ])),
-      chosen.length?null:h('p',{key:'hint',className:'report-filter-hint'},'No table selected. Tick a table above to show it. Downloads and printing include only the ticked tables.')
+      chosen.length?null:h('p',{key:'hint',className:'report-filter-hint'},'No table shown. Use Table Filter above to pick tables. Downloads and printing include only the selected tables.')
     ]);
   }
   supplierRecordDetails(){
@@ -3643,10 +3645,10 @@ this.setState({role,authStep:"in",screen:d,authenticatedUser:user,cashShift:null
         ...[['','All'],['Nearly expired','Near Expiry'],['Expired','Expired']].map(([value,label])=>h('button',{key:label,type:'button',className:'report-type-button'+((f.expiryStatus||'')===value?' is-selected':''),'aria-pressed':(f.expiryStatus||'')===value,onClick:()=>this.setReportFilter('expiryStatus',value)},label)),
         null,
       ]):null,
-      f.type==='general'&&loaded&&resultType==='general'?this.generalCards(r.sections||[]):null,
       h('section',{className:'report-filter-bar','aria-label':'Report filters'},[
         h('div',{className:'report-filter-actions'},[h('strong',null,'Filters'+(activeCount?' ('+activeCount+')':'')),
           h('label',{className:'report-status-filter report-type-filter'},['Report Type',h('select',{'aria-label':'Report type',value:f.type,onChange:e=>this.setReportFilter('type',e.target.value)},reportGroups.map(([group,reports])=>h('optgroup',{key:group,label:group},reports.map(([value,label])=>h('option',{key:value,value},label)))))]),
+          f.type==='general'&&loaded&&resultType==='general'?this.generalTableFilter(r.sections||[]):null,
           f.type!=='inventory'?filterButton('date','Date Range: '+(f.from||f.to?((f.from||'Any')+' to '+(f.to||'Any')):'All time'),f.from||f.to):null,
           ...facets.filter(([key])=>['category','subcategoryId'].includes(key)).map(([key,label])=>filterButton(key,label+': '+(f[key]?labelFor(facets.find(item=>item[0]===key)[2],f[key]):'All'),!!f[key],key==='subcategoryId'&&!f.category)),
           ['sales','inventory','orders'].includes(f.type)?h('label',{className:'report-status-filter'},['Status',h('select',{'aria-label':'Report status',value:f.status||'',onChange:e=>this.setReportFilter('status',e.target.value)},['',...(f.type==='sales'?['Completed','Paid','Pending Payment','Partially Refunded','Refunded','Voided','Exchanged','Cancelled','Payment Failed']:f.type==='inventory'?['Active','Inactive']:f.type==='orders'?['Approved / Waiting for Delivery','Partially Received','Fully Received','Cancelled']:['Fully Received','Partially Received','Received with Discrepancy'])].map(value=>h('option',{key:value,value},value?statusLabel(value):'All Statuses')))]):null,
@@ -3678,7 +3680,7 @@ this.setState({role,authStep:"in",screen:d,authenticatedUser:user,cashShift:null
         h('div',{className:'report-results-header'},[h('h2',null,r.title),loaded?h('div',{className:'action-group'},[h('a',{className:'kita-button',...exportProps('pdf'),download:true},'Download PDF'),h('a',{className:'kita-button',...exportProps('xlsx'),download:true},'Download Excel'),h('a',{className:'kita-button',...exportProps('csv'),download:true},'Download CSV'),h('a',{className:'kita-button',...exportProps('print'),target:'_blank',rel:'noopener'},'Print Report')]):null]),
         loaded?h('p',{className:'report-filter-hint'},(s.reportLoading||s.reportError||pendingFilters?'Showing the last successfully loaded results. ':'')+'Generated: '+r.generated):null,
         h('p',{className:'report-filter-hint'},Object.entries(r.labels||{}).map(([key,value])=>key+': '+value).join(' | ')),
-        h('div',{className:'report-summary'+(resultType==='sales'?' report-summary--sales':'')},Object.entries(resultType==='general'?{}:(r.summary||{})).map(([label,value])=>h('div',{key:label,className:'report-metric'},[h('span',null,label),h('strong',null,value)]))),
+        resultType==='general'&&loaded?this.generalCards(r.sections||[]):h('div',{className:'report-summary'+(resultType==='sales'?' report-summary--sales':'')},Object.entries(resultType==='general'?{}:(r.summary||{})).map(([label,value])=>h('div',{key:label,className:'report-metric'},[h('span',null,label),h('strong',null,value)]))),
         loaded&&(s.reportAppliedFilters?.type||f.type)==='sales'?this.buildReportCharts(r.rows):null,
         resultType==='general'?this.generalReportSections(r.sections||[]):this.recordTable('generated-report',[...Object.keys(displayColumns),...(['purchase_orders','supplier_book','payables'].includes(resultType)?['Actions']:[])],r.rows.map((row,i)=>tr([...Object.values(displayColumns).map(key=>td(row[key]==null?'-':supplierReport&&key==='remarks'?h('span',{className:'supplier-record-remarks',title:row[key]},row[key]):['reportPo','poId'].includes(key)?(['purchase_orders','supplier_book','payables'].includes(resultType)?row[key]:React.cloneElement(this.purchaseReportLink(row[key]),{},row[key])):key==='status'?(resultType==='expiry'?h('span',{className:'expiry-status expiry-status--'+String(row[key]).toLowerCase()},row[key]):badge(row[key])):(r.moneyKeys||[]).includes(key)?Number(row[key]).toLocaleString('en-PH',{minimumFractionDigits:2,maximumFractionDigits:2}):row[key],{...((r.numericKeys||[]).includes(key)?{textAlign:'right',fontVariantNumeric:'tabular-nums'}:{}),...(supplierReport&&['reportPo','receiptId','date'].includes(key)?{whiteSpace:'nowrap'}:{})})),...(['purchase_orders','supplier_book','payables'].includes(resultType)?[td(btn('View Record Details',()=>this.setState(supplierReport?{supplierRecordDetail:row}:{reportReceiptDetail:row})),{textAlign:'center'})]:[])],i)),resultType==='sales'?{emptyMessage,columnPicker:true,defaultHidden:['Category','Brand','Subcategory','Promotion Discount (₱)','Customer Discount Type','Senior/PWD/Employee Discount (₱)','Price Override Discount (₱)']}:resultType==='inventory'?{emptyMessage,externalSearch:true,columnPicker:true,defaultHidden:['Brand','Subcategory','Barcode','Expired Qty','Recalled Qty','Reserved Qty','Availability Remarks','Minimum Stock','Valuation Basis']}:{emptyMessage,externalSearch:true}),
         !r.rows.length&&activeCount?h('div',{className:'action-group'},[h('span',null,'Try removing a filter to see more records.'),btn('Clear All Filters',this.resetReportFilters)]):null,
