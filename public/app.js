@@ -3545,15 +3545,23 @@ this.setState({role,authStep:"in",screen:d,authenticatedUser:user,cashShift:null
     ]);
   }
   generalReportSections(sections){
-    const h=React.createElement;
-    return sections.map(section=>h('section',{key:section.type,className:'general-report-section'},[
-      h('h2',null,section.title),section.type==='inventory'?h('p',null,'Current stock as of '+section.generated):null,
-      h('div',{className:'report-summary'},Object.entries(section.summary||{}).map(([label,value])=>h('div',{key:label,className:'report-metric'},[h('span',null,label),h('strong',null,value)]))),
-      this.recordTable('general-'+section.type,[...Object.keys(section.columns),...(['purchase_orders','supplier_book','payables'].includes(section.type)?['Actions']:[])],section.rows.map((row,i)=>tr([
-        ...Object.values(section.columns).map(key=>td(row[key]==null?'-':(section.moneyKeys||[]).includes(key)?Number(row[key]).toLocaleString('en-PH',{minimumFractionDigits:2,maximumFractionDigits:2}):row[key],(section.numericKeys||[]).includes(key)?{textAlign:'right'}:{})),
-        ...(['purchase_orders','supplier_book','payables'].includes(section.type)?[td(btn('View Record Details',()=>this.setState(section.type==='purchase_orders'?{reportReceiptDetail:row}:{supplierRecordDetail:row})))]:[])
-      ],i)),{emptyMessage:'No records for the selected filters.'}),h('p',{className:'report-filter-hint'},section.note)
-    ]));
+    const h=React.createElement,open=this.state.generalOpen||{};
+    const first=section=>{const e=Object.entries(section.summary||{}).filter(([k])=>k!=='Records')[0];return e?e[0]+': '+e[1]:'';};
+    const toggle=type=>this.setState({generalOpen:{...open,[type]:!open[type]}});
+    return h('div',{className:'general-report'},[
+      h('div',{key:'overview',className:'general-overview'},sections.map(section=>h('div',{key:section.type,role:'button',tabIndex:0,className:'general-overview-card'+(open[section.type]?' is-open':''),'aria-expanded':!!open[section.type],onClick:()=>toggle(section.type),onKeyDown:e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();toggle(section.type);}}},[
+        h('span',null,section.title),h('strong',null,section.rows.length.toLocaleString('en-PH')+' records'),h('small',null,first(section))
+      ]))),
+      ...sections.filter(section=>open[section.type]).map(section=>h('section',{key:section.type,className:'general-report-section'},[
+        h('h2',null,section.title+' ('+section.rows.length.toLocaleString('en-PH')+')'),section.type==='inventory'?h('p',null,'Current stock as of '+section.generated):null,
+        h('div',{className:'report-summary'},Object.entries(section.summary||{}).map(([label,value])=>h('div',{key:label,className:'report-metric'},[h('span',null,label),h('strong',null,value)]))),
+        this.recordTable('general-'+section.type,[...Object.keys(section.columns),...(section.type==='payables'?['Actions']:[])],section.rows.map((row,i)=>tr([
+          ...Object.values(section.columns).map(key=>td(row[key]==null?'-':(section.moneyKeys||[]).includes(key)?Number(row[key]).toLocaleString('en-PH',{minimumFractionDigits:2,maximumFractionDigits:2}):row[key],(section.numericKeys||[]).includes(key)?{textAlign:'right'}:{})),
+          ...(section.type==='payables'?[td(btn('View Record Details',()=>this.setState({supplierRecordDetail:row})))]:[])
+        ],i)),{emptyMessage:'No records for the selected filters.'}),h('p',{className:'report-filter-hint'},section.note)
+      ])),
+      sections.some(section=>open[section.type])?null:h('p',{key:'hint',className:'report-filter-hint'},'Select a report above to see its records. Sections overlap, so do not add their totals together.')
+    ]);
   }
   supplierRecordDetails(){
     const h=React.createElement,row=this.state.supplierRecordDetail;if(!row)return null;
@@ -3608,6 +3616,7 @@ this.setState({role,authStep:"in",screen:d,authenticatedUser:user,cashShift:null
     const appliedLabels=Object.entries(r?.labels||{}).filter(([key])=>key!=='Type').map(([key,value])=>key+': '+value).join(', ');
     const emptyMessage=h('div',{className:'report-table-message',role:s.reportError?'alert':'status','aria-live':'polite'},s.reportLoading?'Loading report records. Please wait...':s.reportError?'Unable to update the report. '+s.reportError:!loaded?'Choose filters, then Refresh.':'No results found'+(appliedLabels?' for '+appliedLabels:'')+'. Change or clear the filters and try again.');
     const reportGroups=[
+      ['Overview',[['general','General (all reports)','Summary of every report.']]],
       ['Sales',[['sales','Sales details','Items sold and amounts.']]],
       ['Inventory',[['inventory','Stock on hand','Current quantities.'],['receipts','Stock received','Received products, batches and costs.'],['movements','Stock changes','Stock movements.'],['expiry','Expiring products','Expiration dates.']]],
       ['Purchasing',[['orders','Purchase Orders','Supplier orders and their status.'],['receiving','Delivery discrepancies','Missing or damaged deliveries.']]],

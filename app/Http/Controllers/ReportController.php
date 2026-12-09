@@ -37,7 +37,7 @@ class ReportController extends Controller
         $type = $filters['type'];
         if ($type === 'general') {
             $sections = [];
-            foreach (['sales','batches','inventory','receipts','movements','expiry','purchase_orders','outstanding_orders','receiving','purchases','supplier_book','payables'] as $component) {
+            foreach (['sales','inventory','receipts','movements','expiry','orders','receiving','payables'] as $component) {
                 $query = $request->except(['type','format']);
                 $query['type']=$component; $query['format']='json';
                 if ($component === 'inventory') unset($query['from'], $query['to']);

@@ -72,7 +72,7 @@ class ReportsTest extends TestCase
         DB::table('products')->insert(['id'=>999,'name'=>'Unowned','stock'=>9999]);
         $dates='&from=2026-10-06&to=2026-10-06';
         $general=$this->getJson('/reports/data?type=general'.$dates)->assertOk()->json();
-        foreach (['sales'=>'Sales','inventory'=>'Current Inventory','receipts'=>'Receipts','batches'=>'Inventory Batches','movements'=>'Stock Movements','expiry'=>'Expiry','receiving'=>'Receiving Audit','purchase_orders'=>'Purchase Orders','outstanding_orders'=>'Outstanding Deliveries','purchases'=>'Purchases','supplier_book'=>'Supplier Book','payables'=>'Supplier Balance'] as $type=>$section) {
+        foreach (['sales'=>'Sales','inventory'=>'Current Inventory','receipts'=>'Receipts','movements'=>'Stock Movements','expiry'=>'Expiry','receiving'=>'Receiving Audit','orders'=>'Purchase Orders','payables'=>'Supplier Balance'] as $type=>$section) {
             $part=$this->getJson('/reports/data?type='.$type.($type==='inventory'?'':$dates))->assertOk()->json();
             $actual=collect($general['sections'])->firstWhere('type',$type);
             $this->assertSame($part['summary'],$actual['summary']);
@@ -90,7 +90,7 @@ class ReportsTest extends TestCase
         $this->assertStringContainsString('2026-10-06',$csv);
         $excel=$this->get('/reports/data?type=general'.$dates.'&format=xlsx')->assertOk();
         $zip=new \ZipArchive;$zip->open($excel->baseResponse->getFile()->getPathname());
-        $this->assertSame(12,substr_count($zip->getFromName('xl/workbook.xml'),'<sheet '));$zip->close();
+        $this->assertSame(8,substr_count($zip->getFromName('xl/workbook.xml'),'<sheet '));$zip->close();
         $this->get('/reports/data?type=general'.$dates.'&format=pdf')->assertOk()->assertHeader('Content-Type','application/pdf');
         $this->actingAs(User::factory()->create(['role'=>'cashier']))->getJson('/reports/data?type=general')->assertForbidden();
     }
