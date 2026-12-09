@@ -379,7 +379,7 @@ class Component extends DCLogic {
     regUnitDialog:null,regUnitDraft:"",minimumStockProduct:null,regProductMode:"select", regProductName:"", regDescription:"", regNewStockUnit:"", regNewMeasurementUnit:"", purchaseSupplyCategory:"", regOtherProductName:"", regCategory:"", regSupplier:"", regScannedBarcode:"", regQuantity:"",
     regCostPrice:"", regUnitPrice:"", regRetailPrice:"", regBatch:"", regLot:"", regExpiry:"", regPurchaseUnit:"Piece", regStockUnit:"Piece", regConversionFactor:"1", regStatus:"Active", regVatClass:"VAT-Exempt",
     regSaved:false, regSku:"", regBarcode:"", regRegisteredQty:0, regPrintQty:1,
-    promoSideTab:"near", promoPickerOpen:false, promoPickerSearch:"", promoPickerChecked:{},
+    promoSideTab:"near",promoTab:"create", promoPickerOpen:false, promoPickerSearch:"", promoPickerChecked:{},
     promoSelectedItems:[], promoStartDate:"", promoEndDate:"", promoType:"Near-Expiry", promoOccasionName:"", promoCategory:"", promoDiscountPct:"",
     invSelected:{}, catSelected:{},
     supMgrScreen:"list", supMgrSearch:"", supMgrSelected:{}, supMgrDetailId:null, supMgrModalOpen:false,
@@ -3343,7 +3343,8 @@ this.setState({role,authStep:"in",screen:d,authenticatedUser:user,cashShift:null
         kpi("Active Promotions",activeCount,"Running today",COLORS.green),
         kpi("Items Currently on Promo",itemsOnPromo,"Across active promotions",COLORS.brand),
       ]),
-      h("div",{className:"promotion-layout"},[
+      h("div",{key:"ptabs",className:"cash-tabs"},[["create","Create Promotion"],["all","All Promotions"]].map(([k,l])=>h("button",{key:k,type:"button","aria-pressed":(this.state.promoTab||"create")===k,className:"cash-tab"+((this.state.promoTab||"create")===k?" is-active":""),onClick:()=>this.setState({promoTab:k})},l))),
+      (this.state.promoTab||"create")==="create"?h("div",{className:"promotion-layout"},[
         card([
           h("h2",{key:"t",className:"promotion-title"},"Create promotion"),
           section("Promotion type",[
@@ -3370,9 +3371,8 @@ this.setState({role,authStep:"in",screen:d,authenticatedUser:user,cashShift:null
           h("div",{key:"tabs",className:"promotion-side-tabs",role:"tablist"},[["near","Near-expiry"],["least","Least sales"]].map(([k,l])=>h("button",{key:k,type:"button",role:"tab","aria-selected":sideTab===k,className:sideTab===k?"is-active":"",onClick:()=>this.setState({promoSideTab:k})},l))),
           sideRows.length?h("div",{key:"rows",className:"promotion-side-list"},sideRows):h("p",{key:"e",role:"status",className:"record-empty"},sideTab==='near'?"No near-expiry products available.":"No sales recorded yet."),
         ],{padding:18}),
-      ]),
-      React.createElement("div",{style:{height:20}}),
-      card([React.createElement("div",{key:"t",style:{fontSize:18,fontWeight:800,marginBottom:14}},"All Promotions"),
+      ]):null,
+      (this.state.promoTab||"create")==="all"?card([React.createElement("div",{key:"t",style:{fontSize:18,fontWeight:800,marginBottom:14}},"All Promotions"),
         this.recordTable("promotions",["Item(s)","Type","Discount %","Promo Price","Date Range","Countdown","Status","Actions"],promotionsLocal.map((p,i)=>{
           const prods=p.productIds.map(id=>data.PRODUCTS.find(pp=>pp.id===id)).filter(Boolean);
           const status=this.promoStatus(p); const daysLeft=Math.round((new Date(p.endDate)-new Date(today))/86400000);
@@ -3384,7 +3384,7 @@ this.setState({role,authStep:"in",screen:d,authenticatedUser:user,cashShift:null
             td(this.viewButton('promo-'+p.id,p.name||p.type,[['Item(s)',prods.map(pp=>pp.name).join(", ")||p.category],['Type',p.type],['Discount %',p.discountPct+"%"],['Promo Price',prods.map(pp=>peso(pp.price*(1-p.discountPct/100))).join(", ")||"—"],['Date Range',p.startDate+" → "+p.endDate],['Status',status]],[status==="Expired"||status==="Ended"?['Copy',this.copyPromotion(p),'primary']:['End Promotion',this.endPromotion(p),'danger']]))
           ],p.id);
         })),
-      ],{padding:22}),
+      ],{padding:22}):null,
       promoPickerOpen?this.buildPromoPickerModal():null,
     ]);
   }
