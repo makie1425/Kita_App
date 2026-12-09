@@ -1730,7 +1730,7 @@ this.setState({role,authStep:"in",screen:d,authenticatedUser:user,cashShift:null
     const counted=String(s.countedCash??'').trim()!=='',hasDiff=counted&&Math.round(difference*100)!==0;
     return h('div',null,[
       h('div',{key:'cards',className:'dashboard-metrics cash-metrics'},[kpi('Starting Cash',peso(shift.opening_cash),'Opening amount',COLORS.brand),kpi('Expected Cash',peso(expected),'Now in the drawer',COLORS.green),kpi('Opened',String(shift.opened_at||'').slice(0,16),'Cashier: '+shift.cashier_name)]),
-      h('div',{key:'acts',className:'cash-actions'},[btn('Add or Remove Cash',()=>this.setState({cashDialog:'move'}),'primary'),btn('Close Shift',()=>this.setState({cashDialog:'close'})),btn('Print Shift Summary',()=>window.open('/api/cashier-shifts/'+shift.id+'/report','_blank','noopener'))]),
+      h('div',{key:'acts',className:'cash-actions'},[btn('Add or Remove Cash',()=>this.setState({cashDialog:'move'}),'primary'),btn('Close Shift',()=>this.setState({cashDialog:'close'}))]),
       s.cashDialog==='move'?modal('Add or remove cash','move',[
         h('label',{key:'ty',className:'field-group'},['Type *',h('select',{'aria-label':'Cash movement type',value:s.cashMoveType,onChange:e=>this.setState({cashMoveType:e.target.value})},[h('option',{value:'added'},'Add cash'),h('option',{value:'removed'},'Remove cash')])]),
         field('Amount (₱) *',s.cashMoveAmount,e=>this.setState({cashMoveAmount:e.target.value}),{'data-field':'moveAmount',placeholder:'0.00'}),
