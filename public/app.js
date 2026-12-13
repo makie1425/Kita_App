@@ -2987,32 +2987,33 @@ this.setState({role,authStep:"in",screen:d,authenticatedUser:user,cashShift:null
   buildMgrCategories(){
     const h=React.createElement,data=this.state.data||{},products=this.state.productsLocal||[];
     const categories=(this.state.categoriesLocal||[]).filter(c=>!c.archivedAt);
-    const panel=(title,count,content)=>h('details',{className:'category-list-panel',key:title},[
-      h('summary',null,[h('span',null,title),h('span',{className:'category-list-count'},count)]),
-      h('div',{className:'category-list-content'},content),
-    ]);
     const stockUnits=[...new Set([...(data.PRODUCT_UNITS||[]).filter(u=>u.kind==='stock').map(u=>u.name),...products.map(p=>p.stockUnit||p.unit),...PRODUCT_STOCK_UNITS].filter(Boolean))];
     const sizeDefaults=Object.values(PRODUCT_MEASUREMENT_UNITS).flatMap(group=>Object.entries(group));
     const sizeLabels=new Map(sizeDefaults);
     const sizeUnits=[...new Set([...(data.PRODUCT_UNITS||[]).filter(u=>u.kind==='size').map(u=>u.name),...products.map(p=>p.sizeUnit),...sizeLabels.keys()].filter(Boolean))];
-    return React.createElement("div",null,[
-      moduleTitle("Categories, Subcategories, Brands & Units"),
-      React.createElement("div",{key:"actions",style:{display:"flex",gap:8,flexWrap:"wrap",marginBottom:16}},[
-        btn("+ Add Category",this.openCategoryModal,"primary"),
-        btn("+ Add Subcategory",()=>this.setState({masterForm:{kind:'subcategories',name:'',category:'',status:'Active'}}),"primary"),
-        btn("+ Add Brand",()=>this.setState({masterForm:{kind:'brands',name:'',category:'',status:'Active'}}),"primary"),
-        btn("+ Add Stock Unit",()=>this.setState({regUnitDialog:'stock',regUnitDraft:'',regUnitError:''}),"primary"),
-        btn("+ Add Size Unit",()=>this.setState({regUnitDialog:'size',regUnitDraft:'',regUnitError:''}),"primary"),
-      ]),
-      panel('Categories',categories.length,this.recordTable("categories",["Category","Classification","Products","Status","Actions"],categories.map(c=>tr([
+    const tab=this.state.catTab||'Categories';
+    const tabs=[
+      ['Categories',categories.length,'+ Add Category',this.openCategoryModal],
+      ['Subcategories',(data.SUBCATEGORIES||[]).length,'+ Add Subcategory',()=>this.setState({masterForm:{kind:'subcategories',name:'',category:'',status:'Active'}})],
+      ['Brands',(data.BRANDS||[]).length,'+ Add Brand',()=>this.setState({masterForm:{kind:'brands',name:'',category:'',status:'Active'}})],
+      ['Stock Units',stockUnits.length,'+ Add Stock Unit',()=>this.setState({regUnitDialog:'stock',regUnitDraft:'',regUnitError:''})],
+      ['Size Units',sizeUnits.length,'+ Add Size Unit',()=>this.setState({regUnitDialog:'size',regUnitDraft:'',regUnitError:''})],
+    ];
+    const active=tabs.find(t=>t[0]===tab)||tabs[0];
+    const content=active[0]==='Categories'?this.recordTable("categories",["Category","Classification","Products","Status","Actions"],categories.map(c=>tr([
         td(c.name),td(c.classification||"Not classified"),
         td(products.filter(p=>p.category===c.name).length),
         td(badge(c.status)),
         td(this.viewButton('category-'+c.name,c.name,[['Classification',c.classification||'Not classified'],['Products',products.filter(p=>p.category===c.name).length],['Status',c.status]],[[c.status==="Active"?"Deactivate":"Activate",async()=>{if(c.status==="Active"&&!await this.requestConfirmation('Deactivate category '+c.name+'?'))return;this.authPost("/api/categories/"+encodeURIComponent(c.name),{status:c.status==="Active"?"Inactive":"Active"},"PATCH").then(()=>this.reloadCatalog()).catch(e=>this.toast(e.message,"error"));},c.status==="Active"?'danger':undefined],["Edit Category",this.editCategory(c),'primary']])),
-      ],c.name)))),
-      this.buildMasterLists(),
-      panel('Stock Units',stockUnits.length,this.recordTable('category-stock-units',['Stock Unit'],stockUnits.map(unit=>tr([td(unit)],unit)))),
-      panel('Size Units',sizeUnits.length,this.recordTable('category-size-units',['Size Unit'],sizeUnits.map(unit=>tr([td(sizeLabels.get(unit)||unit)],unit)))),
+      ],c.name))):active[0]==='Stock Units'?this.recordTable('category-stock-units',['Stock Unit'],stockUnits.map(unit=>tr([td(unit)],unit))):active[0]==='Size Units'?this.recordTable('category-size-units',['Size Unit'],sizeUnits.map(unit=>tr([td(sizeLabels.get(unit)||unit)],unit))):this.buildMasterTable(active[0]==='Brands'?'brands':'subcategories');
+    return React.createElement("div",null,[
+      moduleTitle("Categories, Subcategories, Brands & Units"),
+      h('div',{key:'tabs',className:'inventory-view-tabs','aria-label':'Catalog lists'},tabs.map(t=>h('button',{key:t[0],type:'button',className:'kita-button kita-button--'+(t[0]===active[0]?'primary':'ghost'),'data-action-tone':t[0]===active[0]?'blue':'outline','aria-pressed':t[0]===active[0],onClick:()=>this.setState({catTab:t[0]})},t[0]+' ('+t[1]+')'))),
+      h('div',{key:'bar',className:'cat-toolbar'},[
+        btn(active[2],active[3],"primary"),
+      ]),
+      h('div',{key:'list',role:'tabpanel',className:'cat-panel'},content),
+      this.state.masterForm?this.buildMasterModal():null,
       this.state.categoryModalOpen?this.buildCategoryModal():null,
       this.buildRegistrationUnitDialog(),
     ]);
@@ -3056,14 +3057,9 @@ this.setState({role,authStep:"in",screen:d,authenticatedUser:user,cashShift:null
     }catch(error){this.setState({brandImportMessage:error.message});}
     finally{this.brandImportBusy=false;}
   };
-  buildMasterLists(){
-    const h=React.createElement,f=this.state.masterForm,data=this.state.data;
-    return h('section',null,[...['subcategories','brands'].map(kind=>h('details',{className:'category-list-panel',key:kind},[
-      h('summary',null,[h('span',null,kind==='brands'?'Brands':'Subcategories'),h('span',{className:'category-list-count'},(data[kind.toUpperCase()]||[]).length)]),
-      h('div',{className:'category-list-content'},
-      this.recordTable(kind,['Name','Main Category',...(kind==='brands'?['Subcategory']:[]),'Status','Actions'],(data[kind.toUpperCase()]||[]).map(r=>tr([td(r.name),td(r.category||'Not assigned'),...(kind==='brands'?[td((data.SUBCATEGORIES||[]).find(c=>String(c.id)===String(r.subcategoryId))?.name||'None')]:[]),td(badge(r.status)),td(this.viewButton(kind+'-'+r.id,r.name,[['Main Category',r.category||'Not assigned'],...(kind==='brands'?[['Subcategory',(data.SUBCATEGORIES||[]).find(c=>String(c.id)===String(r.subcategoryId))?.name||'None']]:[]),['Status',r.status]],[[r.status==='Active'?'Deactivate':'Activate',async()=>{if(r.status==='Active'&&!await this.requestConfirmation('Deactivate '+r.name+'?'))return;try{await this.authPost('/api/product-master/'+kind+'/'+r.id,{...r,status:r.status==='Active'?'Inactive':'Active'},'PATCH');await this.reloadCatalog();}catch(e){this.toast(e.message,'error');}},r.status==='Active'?'danger':undefined],[kind==='brands'?'Edit Brand':'Edit Subcategory',()=>this.setState({masterForm:{...r,kind}}),'primary']]))],r.id)))
-      ),
-    ])),f?this.buildMasterModal():null]);
+  buildMasterTable(kind){
+    const h=React.createElement,data=this.state.data;
+    return this.recordTable(kind,['Name','Main Category',...(kind==='brands'?['Subcategory']:[]),'Status','Actions'],(data[kind.toUpperCase()]||[]).map(r=>tr([td(r.name),td(r.category||'Not assigned'),...(kind==='brands'?[td((data.SUBCATEGORIES||[]).find(c=>String(c.id)===String(r.subcategoryId))?.name||'None')]:[]),td(badge(r.status)),td(this.viewButton(kind+'-'+r.id,r.name,[['Main Category',r.category||'Not assigned'],...(kind==='brands'?[['Subcategory',(data.SUBCATEGORIES||[]).find(c=>String(c.id)===String(r.subcategoryId))?.name||'None']]:[]),['Status',r.status]],[[r.status==='Active'?'Deactivate':'Activate',async()=>{if(r.status==='Active'&&!await this.requestConfirmation('Deactivate '+r.name+'?'))return;try{await this.authPost('/api/product-master/'+kind+'/'+r.id,{...r,status:r.status==='Active'?'Inactive':'Active'},'PATCH');await this.reloadCatalog();}catch(e){this.toast(e.message,'error');}},r.status==='Active'?'danger':undefined],[kind==='brands'?'Edit Brand':'Edit Subcategory',()=>this.setState({masterForm:{...r,kind}}),'primary']]))],r.id)));
   }
   closeMasterModal=()=>{if(!this.masterBusy)this.setState({masterForm:null});};
   buildMasterModal(){

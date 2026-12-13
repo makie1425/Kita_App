@@ -2464,3 +2464,6 @@ button.cash-tab.is-active { background: #1747e8 !important; color: #fff !importa
 .workspace-switch__label { font-size: 12px; font-weight: 600; color: var(--muted, #6b7280); }
 .workspace-switch__select { max-width: 220px; min-height: 36px; padding: 6px 10px; border: 1px solid var(--border, #d6dbe4); border-radius: 8px; background: #fff; font: inherit; font-size: 13px; color: inherit; text-overflow: ellipsis; }
 @media (max-width: 760px) { .workspace-switch__label { display: none; } .workspace-switch__select { max-width: 130px; } }
+
+.cat-toolbar { display: flex; justify-content: flex-end; margin: 0 0 12px; }
+.cat-panel { background: #fff; border: 1px solid #dce6f7; border-radius: 12px; padding: 4px 16px 16px; overflow-x: auto; }
