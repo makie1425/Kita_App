@@ -3814,7 +3814,7 @@ A password reset code will be emailed to ${account.email}.`))return;
         metric('System Status',d.availability?.status||'Unavailable',d.availability?.source==='Better Stack'?'Better Stack; last check: '+(d.availability.observed_at?new Date(d.availability.observed_at).toLocaleString():'Unavailable'):'External availability monitoring'),
         metric('System Uptime',d.availability?.source==='Better Stack'?(d.availability.uptime_percentage==null?'Unavailable':d.availability.uptime_percentage.toFixed(2)+'%'):duration(d.availability?.uptime_seconds),d.availability?.window||'Observed available time, last 24 hours'),
         metric('System Downtime',duration(d.availability?.downtime_seconds),d.availability?.window||'Observed unavailable time, last 24 hours'),
-        metric('Requests Per Minute',latest==null?'Unavailable':latest,'Last completed minute'+(points.some(p=>p.requests!=null)?' (Peak: '+Math.max(...points.map(p=>p.requests??0))+' RPM)':''))]),
+        metric('Requests Per Minute',!points.length?'Unavailable':(latest??0),'Last completed minute'+(points.length&&latest==null?' (no requests)':'')+(points.some(p=>p.requests!=null)?' (Peak: '+Math.max(...points.map(p=>p.requests??0))+' RPM)':''))]),
       h('div',{className:'monitor-resource-grid'},[resource('Storage Consumption',d.storage),resource('RAM Consumption',d.memory)]),
       h('section',{className:'sa-panel monitor-chart-panel'},[h('header',null,[h('h2',null,'Laravel Requests Per Minute'),h('span',{className:'sa-note'},'30-minute window')]),chart]),
       h('div',{className:'monitor-bottom-grid'},[
