@@ -28,13 +28,15 @@ Route::middleware('role:super_admin')->prefix('api/backups')->group(function () 
     Route::get('/{id}/download', [BackupController::class, 'download']);
 });
 Route::get('/api/super-admin/audit', [SuperAdminDashboardController::class,'audit'])->middleware('role:super_admin');
+Route::get('/api/role-permissions', [\App\Http\Controllers\RolePermissionController::class,'index'])->middleware('role:super_admin');
+Route::patch('/api/role-permissions', [\App\Http\Controllers\RolePermissionController::class,'update'])->middleware(['role:super_admin','throttle:30,1']);
 
 Route::get('/api/kita-data', KitaDataController::class)->middleware('role:cashier,manager,admin,super_admin')->name('kita.data');
 Route::get('/api/inventory/availability', \App\Http\Controllers\InventoryAvailabilityController::class)->middleware('role:cashier,manager,admin');
 Route::post('/api/price-overrides/decline', [\App\Http\Controllers\ManagerWorkflowController::class, 'declineOverride'])->middleware('role:cashier,manager');
 Route::middleware('role:manager,admin')->group(function () {
-    Route::post('/api/promotions', [\App\Http\Controllers\ManagerWorkflowController::class, 'promotion']);
-    Route::post('/api/promotions/{id}/end', [\App\Http\Controllers\ManagerWorkflowController::class, 'endPromotion'])->whereNumber('id');
+    Route::post('/api/promotions', [\App\Http\Controllers\ManagerWorkflowController::class, 'promotion'])->middleware('permission:promotions');
+    Route::post('/api/promotions/{id}/end', [\App\Http\Controllers\ManagerWorkflowController::class, 'endPromotion'])->whereNumber('id')->middleware('permission:promotions');
     Route::patch('/api/inventory/expiry-settings', [\App\Http\Controllers\ManagerWorkflowController::class, 'expirySettings']);
     Route::get('/api/inventory/recall-trace', [\App\Http\Controllers\ManagerWorkflowController::class, 'trace']);
     Route::post('/api/receipts/{id}/supplier-contacts', [\App\Http\Controllers\ManagerWorkflowController::class, 'contact']);

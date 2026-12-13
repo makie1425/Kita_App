@@ -64,6 +64,7 @@ class KitaDataController extends Controller
                 'NOTIFICATIONS' => $measure('notifications', fn () => \App\Services\NotificationAccess::owned(request()->user())->orderByDesc('id')->limit(50)->get(['id', 'type', 'priority', 'message'])->toArray()),
                 'SALES_LOG' => $cashierOnly ? [] : $measure('sales', fn () => $this->numericRows($pdo, ['table'=>'sales_log','columns'=>['date','hour','productId','qty','amount'],'order'=>'date, hour, id'], ['hour', 'productId', 'qty', 'amount'])),
                 'TRANSACTIONS' => $measure('transactions', fn () => $this->transactions($pdo)),
+                'PERMISSIONS' => collect(['promotions', 'manager_accounts', 'cashier_accounts'])->mapWithKeys(fn ($module) => [$module => \App\Services\Permission::allows(request()->user()->role, $module, request()->user()->workspace_id ? (int) request()->user()->workspace_id : null)])->all(),
                 'BATCH_RECALL' => $cashierOnly ? ['batch'=>'','lot'=>'','product'=>'','affected'=>[]] : $measure('recalls', fn () => $this->batchRecall($pdo)),
             ];
             if (request()->user()->normalizedRole() === 'cashier') {

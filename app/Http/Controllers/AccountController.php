@@ -35,6 +35,11 @@ class AccountController extends Controller
     public function store(Request $request): JsonResponse
     {
         $roles = match ($request->user()->normalizedRole()) { 'super_admin'=>['admin'], 'admin'=>['manager'], 'manager'=>['cashier'], default=>abort(403) };
+        if ($request->user()->normalizedRole() !== 'super_admin') {
+            $actor = $request->user()->normalizedRole();
+            $roles = array_values(array_filter($roles, fn ($target) => \App\Services\Permission::allows($actor, $target.'_accounts', $request->user()->workspace_id ? (int) $request->user()->workspace_id : null)));
+            abort_if(! $roles, 403, 'Your role does not have access to account management. Contact the Super Admin.');
+        }
         $workspaceId = config('workspaces.enabled') && $request->user()->normalizedRole() !== 'super_admin'
             ? \App\Services\WorkspaceAccess::requireAccountWorkspace($request->user()) : null;
         $this->normalizeInput($request);
@@ -165,12 +170,19 @@ class AccountController extends Controller
     {
         abort_unless($request->user() && $request->user()->isActive(), 401);
 
-        return match ($request->user()->normalizedRole()) {
+        $actor = $request->user()->normalizedRole();
+        $roles = match ($actor) {
             'super_admin' => ['admin'],
             'admin' => ['cashier', 'manager'],
             'manager' => ['cashier'],
             default => abort(403, 'You cannot manage accounts.'),
         };
+        if ($actor !== 'super_admin') {
+            $roles = array_values(array_filter($roles, fn ($target) => \App\Services\Permission::allows($actor, $target.'_accounts', $request->user()->workspace_id ? (int) $request->user()->workspace_id : null)));
+            abort_if(! $roles, 403, 'Your role does not have access to account management. Contact the Super Admin.');
+        }
+
+        return $roles;
     }
 
     private function rules(bool $creating): array

@@ -21,6 +21,7 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->web(append: [\App\Http\Middleware\EnsureActiveAccount::class, \App\Http\Middleware\RequirePasswordSetup::class]);
         $middleware->alias([
             'role' => EnsureRole::class,
+            'permission' => \App\Http\Middleware\EnsurePermission::class,
         ]);
         $middleware->validateCsrfTokens(except: ['api/payments/paymongo/webhook']);
     })

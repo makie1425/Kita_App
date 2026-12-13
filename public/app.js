@@ -379,7 +379,7 @@ class Component extends DCLogic {
     regUnitDialog:null,regUnitDraft:"",minimumStockProduct:null,regProductMode:"select", regProductName:"", regDescription:"", regNewStockUnit:"", regNewMeasurementUnit:"", purchaseSupplyCategory:"", regOtherProductName:"", regCategory:"", regSupplier:"", regScannedBarcode:"", regQuantity:"",
     regCostPrice:"", regUnitPrice:"", regRetailPrice:"", regBatch:"", regLot:"", regExpiry:"", regPurchaseUnit:"Piece", regStockUnit:"Piece", regConversionFactor:"1", regStatus:"Active", regVatClass:"VAT-Exempt",
     regSaved:false, regSku:"", regBarcode:"", regRegisteredQty:0, regPrintQty:1,
-    generalTables:[],pinResetOpen:false,pinResetSent:"",pinResetCode:"",pinResetNew:"",pinResetConfirm:"",pinResetBusy:false,promoSideTab:"near",promoTab:"create", promoPickerOpen:false, promoPickerSearch:"", promoPickerChecked:{},
+    generalTables:[],rolesData:null,rolesScope:'all',rolesError:"",rolesBusy:false,rolesRowError:{},pinResetOpen:false,pinResetSent:"",pinResetCode:"",pinResetNew:"",pinResetConfirm:"",pinResetBusy:false,promoSideTab:"near",promoTab:"create", promoPickerOpen:false, promoPickerSearch:"", promoPickerChecked:{},
     promoSelectedItems:[], promoStartDate:"", promoEndDate:"", promoType:"Near-Expiry", promoOccasionName:"", promoCategory:"", promoDiscountPct:"",
     invSelected:{}, catSelected:{},
     supMgrScreen:"list", supMgrSearch:"", supMgrSelected:{}, supMgrDetailId:null, supMgrModalOpen:false,
@@ -628,7 +628,7 @@ this.setState({role,authStep:"in",screen:d,authenticatedUser:user,cashShift:null
     const dirty=(this.state.screen==='mgrRequest'&&this.state.newReqCart?.length)||(this.state.screen==='mgrRegistration'&&!this.state.regSaved&&(this.state.regEditing||this.state.regProductName));
     return !dirty||await this.requestConfirmation('You have an unfinished form. Leave this page? Your form remains available until cleared or saved.',{title:'Leave Form'});
   };
-  goScreen=key=>async()=>{ if(key===this.state.screen){this.setState({supMgrScreen:"list",supMgrDetailId:null,supplierDetailId:null,inventoryHistoryOpen:false,supplierBalanceDetail:null,sidebarOpen:false});return;}if(!await this.confirmNavigation())return;this.setState({screen:key,supMgrScreen:key==='mgrSupplier'?'list':this.state.supMgrScreen,supMgrDetailId:key==='mgrSupplier'?null:this.state.supMgrDetailId,supplierDetailId:key==='admSuppliers'?null:this.state.supplierDetailId,inventoryHistoryOpen:key==='mgrInventory'?false:this.state.inventoryHistoryOpen,sidebarOpen:false}); if(key==='cashDrawers'){this.loadCashShift();this.loadCashShiftHistory();} if(["mgrRequest","mgrRequestView","mgrPurchaseHistory","mgrPO","mgrSupplier","admSuppliers","admPurchasedOrders","admForwarded","admDisapproved","admReceivingApprovals"].includes(key)&&!this.state.purchaseData&&!this.state.purchaseLoading)this.reloadPurchasing().catch(()=>{}); if(key==="supplierAccounts")this.loadSupplierAccounts(); if(key==="purchaseOrders"&&!this.state.purchaseData&&!this.state.purchaseLoading)this.reloadPurchasing().catch(()=>{}); if(key==="saDashboard")this.reloadSaDashboard(); if(key==="saBackup")this.loadSaRecords("backup"); if(key==="saAudit")this.loadSaRecords("audit"); if(["mgrCashiers","admManagers","saAdmins"].includes(key)&&!this.state.accountsLocal)this.reloadAccounts().catch(error=>this.toast(error.message,"error")); if(key==="shift") this.reloadCatalog().catch(()=>this.toast("Could not refresh shift transactions.","error")); };
+  goScreen=key=>async()=>{ if(key===this.state.screen){this.setState({supMgrScreen:"list",supMgrDetailId:null,supplierDetailId:null,inventoryHistoryOpen:false,supplierBalanceDetail:null,sidebarOpen:false});return;}if(!await this.confirmNavigation())return;this.setState({screen:key,supMgrScreen:key==='mgrSupplier'?'list':this.state.supMgrScreen,supMgrDetailId:key==='mgrSupplier'?null:this.state.supMgrDetailId,supplierDetailId:key==='admSuppliers'?null:this.state.supplierDetailId,inventoryHistoryOpen:key==='mgrInventory'?false:this.state.inventoryHistoryOpen,sidebarOpen:false}); if(key==='cashDrawers'){this.loadCashShift();this.loadCashShiftHistory();} if(["mgrRequest","mgrRequestView","mgrPurchaseHistory","mgrPO","mgrSupplier","admSuppliers","admPurchasedOrders","admForwarded","admDisapproved","admReceivingApprovals"].includes(key)&&!this.state.purchaseData&&!this.state.purchaseLoading)this.reloadPurchasing().catch(()=>{}); if(key==="supplierAccounts")this.loadSupplierAccounts(); if(key==="purchaseOrders"&&!this.state.purchaseData&&!this.state.purchaseLoading)this.reloadPurchasing().catch(()=>{}); if(key==="saDashboard")this.reloadSaDashboard(); if(key==="saBackup")this.loadSaRecords("backup"); if(key==="saAudit")this.loadSaRecords("audit");if(key==="saRoles")this.loadSaRoles(); if(["mgrCashiers","admManagers","saAdmins"].includes(key)&&!this.state.accountsLocal)this.reloadAccounts().catch(error=>this.toast(error.message,"error")); if(key==="shift") this.reloadCatalog().catch(()=>this.toast("Could not refresh shift transactions.","error")); };
 
   simScannerDisconnect=()=>{ this.setState({scannerConnected:false}); this.toast("Scanner disconnected — use manual entry.","warn"); };
   simPaymentTimeout=()=>{ if(this.state.paymentState==="processing"||this.state.paymentState==="pending"){ this.setState({paymentState:"timeout"}); this.toast("Payment timed out.","error"); } else this.toast("Start an e-wallet payment first.","warn"); };
@@ -3823,6 +3823,21 @@ A password reset code will be emailed to ${account.email}.`))return;
     ]);
   }
   buildSaAdmins(){ return this.buildAdmManagers(); }
+  loadSaRoles=async()=>{
+    try{const scope=this.state.rolesScope||'all';const r=await this.sessionFetch('/api/role-permissions'+(scope==='all'?'':'?workspace_id='+encodeURIComponent(scope)),{credentials:'same-origin',headers:{Accept:'application/json'}});const body=await r.json();this.handleSessionResponse(r,body);if(!r.ok)throw new Error(body.message||'Unable to load permissions.');this.setState({rolesData:body,rolesError:''});}
+    catch(e){this.setState({rolesError:e.message});}
+  };
+  changeRolesScope=e=>{this.setState({rolesScope:e.target.value,rolesRowError:{}},()=>this.loadSaRoles());};
+  toggleRole=(module,role,allowed)=>async()=>{
+    if(this.state.rolesBusy)return;this.setState({rolesBusy:true});
+    try{const scope=this.state.rolesScope||'all';const token=(window.KITA_AUTH&&window.KITA_AUTH.csrfToken)||document.querySelector('meta[name="csrf-token"]')?.content||'';
+      const r=await this.sessionFetch('/api/role-permissions',{method:'PATCH',credentials:'same-origin',headers:{'Content-Type':'application/json',Accept:'application/json','X-CSRF-TOKEN':token},body:JSON.stringify({module,role,allowed,...(scope==='all'?{}:{workspace_id:Number(scope)})})});
+      const body=await r.json();this.handleSessionResponse(r,body);
+      if(r.ok){this.setState({rolesData:{...this.state.rolesData,modules:body.modules},rolesBusy:false});this.toast(body.message);}
+      else if(r.status===422&&body.blockers){this.setState({rolesBusy:false,rolesDialog:{subject:body.subject,reasons:body.blockers}});}
+      else throw new Error(body.message||'Unable to save this change.');
+    }catch(e){this.setState({rolesBusy:false});this.toast(e.message,'error');}
+  };
   loadSaRecords=async(kind)=>{
     this.setState({saRecordsError:'',saRecordsBusy:true});
     try { const query=kind==='audit'?'?'+new URLSearchParams(this.state.auditFilters||{}):'';
@@ -3868,13 +3883,31 @@ A password reset code will be emailed to ${account.email}.`))return;
       this.state.saRecordsError?h('p',{role:'alert'},this.state.saRecordsError):null,
       d?this.recordTable('sa-audit',['Date and Time','Actor','Action','Result'],d.events.map(e=>tr([td(new Date(e.occurred_at.replace(' ','T')+'Z').toLocaleString('en-PH',{timeZone:'Asia/Manila'})),td(d.actor),td(auditActionLabel(e.action)),td(e.status<400?'Success':'Failed ('+e.status+')')],e.id))):h('p',null,'Open or refresh to load audit logs.')]);
   }
-  buildSaRoles(){ const {rolesMatrix}=this.state; if(!rolesMatrix) return null;
-    return React.createElement("div",null,[moduleTitle("Roles & Permissions"),
-      React.createElement("p",{role:"note"},"Permission planning only: changes to these switches are not saved and do not change account access. Access is enforced by the server's role and workspace rules."),
-      stickyTable(React.createElement("div",{className:"table-scroll",tabIndex:0,role:"region","aria-label":"Role permissions",style:{overflowX:"auto",border:"1px solid "+COLORS.border,borderRadius:10}},React.createElement("table",{style:{width:"100%",borderCollapse:"collapse",fontSize:13}},[
-        React.createElement("thead",{key:"h"},React.createElement("tr",null,[React.createElement("th",{key:"m",style:{textAlign:"left",padding:"10px 14px",background:"#f8faff",fontSize:11,color:COLORS.textMuted}},"Module"),...rolesMatrix.roles.map(r=>React.createElement("th",{key:r,style:{padding:"10px 14px",background:"#f8faff",fontSize:11,color:COLORS.textMuted}},r))])),
-        React.createElement("tbody",{key:"b"},rolesMatrix.grid.map((row,mi)=>tr([td(row.module,{fontWeight:600}),...row.cells.map((c,ri)=>td(React.createElement("div",{onClick:this.toggleRolePerm(mi,ri),style:{width:36,height:20,borderRadius:10,background:c?COLORS.green:"#e3e6ec",position:"relative",cursor:"pointer",margin:"0 auto"}},React.createElement("div",{style:{width:16,height:16,borderRadius:"50%",background:"#fff",position:"absolute",top:2,left:c?18:2}})),{textAlign:"center"}))],mi)))
-      ])))]);
+  buildSaRoles(){
+    const h=React.createElement,d=this.state.rolesData,dlg=this.state.rolesDialog,closeDlg=()=>this.setState({rolesDialog:null});
+    const head=(label,left)=>h('th',{style:{textAlign:left?'left':'center',padding:'10px 14px',background:'#f8faff',fontSize:11,color:COLORS.textMuted}},label);
+    if(!d)return h('div',null,[moduleTitle('Roles & Permissions'),this.state.rolesError?h('p',{role:'alert'},this.state.rolesError):h('p',null,'Loading permissions...')]);
+    return h('div',null,[moduleTitle('Roles & Permissions'),
+      h('section',{className:'roles-scope'},[
+        h('label',{htmlFor:'roles-scope-select'},'Apply changes to'),
+        h('div',{className:'roles-scope-select'},h('select',{id:'roles-scope-select',value:this.state.rolesScope||'all',onChange:this.changeRolesScope},[h('option',{key:'all',value:'all'},'All admins (default for everyone)'),...d.admins.map(a=>h('option',{key:a.workspace_id,value:String(a.workspace_id)},a.name+' — '+a.workspace))])),
+        h('p',null,(this.state.rolesScope||'all')==='all'?'These switches are the default for every admin. An admin with their own setting keeps it.':'These switches apply only to the Manager and Cashier accounts of the selected admin. Other admins are not affected.')]),
+      stickyTable(h('div',{className:'table-scroll',tabIndex:0,role:'region','aria-label':'Role permissions',style:{overflowX:'auto',border:'1px solid '+COLORS.border,borderRadius:10}},h('table',{style:{width:'100%',borderCollapse:'collapse',fontSize:13}},[
+        h('thead',{key:'h'},h('tr',null,[h('th',{key:'m',style:{textAlign:'left',padding:'10px 14px',background:'#f8faff',fontSize:11,color:COLORS.textMuted}},'Module'),...d.roles.map(r=>h('th',{key:r,style:{padding:'10px 14px',background:'#f8faff',fontSize:11,color:COLORS.textMuted}},r.charAt(0).toUpperCase()+r.slice(1))),h('th',{key:'n',style:{textAlign:'left',padding:'10px 14px',background:'#f8faff',fontSize:11,color:COLORS.textMuted}},'Status')])),
+        h('tbody',{key:'b'},d.modules.map(m=>{
+          const hints=Object.entries(m.blockers||{}).filter(([,list])=>list.length).map(([role,list])=>role.charAt(0).toUpperCase()+role.slice(1)+': '+list.join(' '));
+          return tr([td(m.label,{fontWeight:600}),
+            ...d.roles.map(role=>{const c=m.cells[role];
+              if(!c.applicable)return td(h('span',{'aria-label':'Not applicable',style:{color:COLORS.textMuted}},'—'),{textAlign:'center'});
+              return td(h('div',{role:'switch','aria-checked':!!c.allowed,'aria-label':m.label+' for '+role,'aria-disabled':!c.editable||!!this.state.rolesBusy,tabIndex:c.editable?0:-1,title:c.editable?(c.allowed?'Click to turn off':'Click to turn on'):'Not connected yet',
+                onClick:c.editable?this.toggleRole(m.key,role,!c.allowed):undefined,onKeyDown:e=>{if(c.editable&&(e.key==='Enter'||e.key===' ')){e.preventDefault();this.toggleRole(m.key,role,!c.allowed)();}},
+                style:{width:36,height:20,borderRadius:10,background:c.allowed?COLORS.green:'#e3e6ec',position:'relative',cursor:c.editable?'pointer':'not-allowed',opacity:c.editable?1:0.55,margin:'0 auto'}},h('div',{style:{width:16,height:16,borderRadius:'50%',background:'#fff',position:'absolute',top:2,left:c.allowed?18:2}})),{textAlign:'center'});}),
+            td(!m.enforced?h('span',{style:{color:COLORS.textMuted}},'Not connected yet'):hints.length?h('span',{style:{color:'#92620a'}},'Locked on: '+hints.join(' | ')):h('span',{style:{color:COLORS.textMuted}},'Can be changed'))],m.key);}))
+      ]))),
+      dlg?h('div',{className:'cash-modal-backdrop',onKeyDown:e=>{if(e.key==='Escape'||e.key==='Enter')closeDlg();}},h('div',{role:'alertdialog','aria-modal':true,'aria-labelledby':'roles-dialog-title','aria-describedby':'roles-dialog-body',className:'cash-modal roles-dialog'},[
+        h('h3',{key:'t',id:'roles-dialog-title'},'Cannot turn this off'),
+        h('div',{key:'b',id:'roles-dialog-body',className:'cash-modal-body'},[h('p',{key:'s'},h('strong',null,dlg.subject)),h('ul',{key:'l'},dlg.reasons.map(x=>h('li',{key:x},x)))]),
+        h('div',{key:'a',className:'cash-modal-actions'},h('button',{type:'button',className:'primary-button',autoFocus:true,onClick:closeDlg},'OK'))])):null]);
   }
 
   renderVals(){
@@ -3902,7 +3935,8 @@ A password reset code will be emailed to ${account.email}.`))return;
       superadmin:[{label:null,items:[{key:"saDashboard",label:"Dashboard"},{key:"saAdmins",label:"Account Management"},{key:"saRoles",label:"Roles & Permissions"},{key:"saBackup",label:"Database Backup"},{key:"saAudit",label:"Audit Logs"}]}],
     };
     const navScreen=['admForwarded','admDisapproved'].includes(s.screen)?'admPurchasedOrders':s.role==='admin'&&s.screen==='purchaseOrders'?'admPurchasedOrders':['mgrRequest','purchaseOrders'].includes(s.screen)&&s.role==='manager'?'mgrRequestView':s.screen==='mgrPurchaseHistory'?'mgrPO':s.screen;
-    const navGroups=(navMap[s.role]||[]).map(g=>({label:g.label,items:g.items.map(it=>({key:it.key,label:it.label,icon:navigationIcon(it.key),go:this.goScreen(it.key),className:navScreen===it.key?"nav-item nav-item--active":"nav-item",current:navScreen===it.key?"page":undefined,
+    const perms=(s.data&&s.data.PERMISSIONS)||{},navHidden=key=>(key==='mgrPromotions'&&perms.promotions===false)||(key==='mgrCashiers'&&perms.cashier_accounts===false)||(key==='admManagers'&&perms.cashier_accounts===false&&perms.manager_accounts===false);
+    const navGroups=(navMap[s.role]||[]).map(g=>({label:g.label,items:g.items.filter(it=>!navHidden(it.key)).map(it=>({key:it.key,label:it.label,icon:navigationIcon(it.key),go:this.goScreen(it.key),className:navScreen===it.key?"nav-item nav-item--active":"nav-item",current:navScreen===it.key?"page":undefined,
       style:{padding:"9px 12px",borderRadius:8,fontSize:13,fontWeight:600,cursor:"pointer",marginBottom:2,background:navScreen===it.key?"rgba(255,255,255,0.14)":"transparent"}}))}));
     const titles={purchaseOrders:"Purchase Orders",supplierAccounts:"Supplier Balances",pos:"Checkout",refunds:"Refunds, Exchanges & Voids",shift:"My Shift Transactions",mgrDashboard:"Dashboard",mgrRequest:"Create Purchase Request",mgrRequestView:"Purchase Requests",mgrPurchaseHistory:"Receiving History",mgrPO:"Stock Receiving",
       cashDrawers:"Cash Drawer Shifts",mgrInventory:"Inventory",mgrCategories:"Categories / Brands",mgrRegistration:"Product Registration",mgrCashiers:"Cashier Accounts",mgrPromotions:"Promotions",mgrSupplier:"Suppliers",archive:"Archive",

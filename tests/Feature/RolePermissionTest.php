@@ -1,0 +1,121 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\User;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
+use Tests\TestCase;
+
+class RolePermissionTest extends TestCase
+{
+    use RefreshDatabase;
+    use \Tests\Concerns\UsesWorkspaceFixtures;
+
+    private User $super;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->super = User::factory()->create(['role' => 'superadmin', 'status' => 'Active']);
+    }
+
+    private function set(string $role, string $module, bool $allowed)
+    {
+        return $this->actingAs($this->super)->patchJson('/api/role-permissions', compact('role', 'module', 'allowed'));
+    }
+
+    private function actor(string $role): User
+    {
+        $user = User::factory()->create(['role' => $role, 'status' => 'Active']);
+        $this->assignWorkspace($user);
+
+        return $user;
+    }
+
+    public function test_matrix_defaults_match_existing_access_and_only_super_admin_reads_it(): void
+    {
+        $modules = collect($this->actingAs($this->super)->getJson('/api/role-permissions')->assertOk()->json('modules'))->keyBy('key');
+        $this->assertTrue($modules['promotions']['cells']['admin']['allowed']);
+        $this->assertTrue($modules['promotions']['cells']['manager']['allowed']);
+        $this->assertFalse($modules['promotions']['cells']['cashier']['applicable']);
+        $this->assertTrue($modules['cashier_accounts']['cells']['manager']['editable']);
+        $this->assertFalse($modules['checkout']['cells']['cashier']['editable']);
+        $this->actingAs($this->actor('admin'))->getJson('/api/role-permissions')->assertForbidden();
+        $this->actingAs($this->actor('manager'))->patchJson('/api/role-permissions', ['role' => 'manager', 'module' => 'promotions', 'allowed' => false])->assertForbidden();
+    }
+
+    public function test_switching_off_cashier_accounts_for_managers_is_enforced_and_audited(): void
+    {
+        $manager = $this->actor('manager');
+        $admin = $this->actor('admin');
+        $this->actingAs($manager)->getJson('/api/accounts')->assertOk();
+
+        $this->set('manager', 'cashier_accounts', false)->assertOk()->assertJsonPath('message', 'Cashier Accounts is now off for Manager (all admins).');
+        $this->actingAs($manager)->getJson('/api/accounts')->assertForbidden();
+        $this->actingAs($manager)->postJson('/api/accounts', ['role' => 'cashier'])->assertForbidden();
+        $this->actingAs($admin)->getJson('/api/accounts')->assertOk();
+        $this->assertDatabaseHas('audit_logs', ['action' => 'Turned OFF Cashier Accounts for Manager (all admins)']);
+
+        $this->set('manager', 'cashier_accounts', true)->assertOk();
+        $this->actingAs($manager)->getJson('/api/accounts')->assertOk();
+    }
+
+    public function test_last_role_with_account_management_cannot_be_switched_off(): void
+    {
+        $this->set('admin', 'manager_accounts', false)->assertUnprocessable()->assertJsonPath('blockers.0', 'No other role can manage manager accounts. At least one role must keep this access.');
+        $this->set('manager', 'cashier_accounts', false)->assertOk();
+        $this->set('admin', 'cashier_accounts', false)->assertUnprocessable()->assertJsonStructure(['message', 'blockers']);
+    }
+
+    public function test_promotions_cannot_be_switched_off_while_a_promotion_is_active(): void
+    {
+        $manager = $this->actor('manager');
+        $this->insertFixture('promotions', ['id' => 1, 'name' => 'Active sale', 'type' => 'Seasonal', 'discountPct' => 10, 'startDate' => now()->subDay()->toDateString(), 'endDate' => now()->addWeek()->toDateString()]);
+
+        $response = $this->set('manager', 'promotions', false)->assertUnprocessable();
+        $this->assertStringContainsString('There is 1 active or scheduled promotion.', $response->json('message'));
+        $this->actingAs($manager)->postJson('/api/promotions/1/end')->assertOk();
+
+        $this->set('manager', 'promotions', false)->assertOk();
+        $this->actingAs($manager)->postJson('/api/promotions', [])->assertForbidden();
+        $this->actingAs($this->actor('admin'))->postJson('/api/promotions', [])->assertUnprocessable();
+    }
+
+    public function test_switches_can_target_one_admin_without_affecting_others(): void
+    {
+        $organization = DB::table('organizations')->insertGetId(['name' => 'Org']);
+        $first = DB::table('workspaces')->insertGetId(['organization_id' => $organization, 'name' => 'Store One']);
+        $second = DB::table('workspaces')->insertGetId(['organization_id' => $organization, 'name' => 'Store Two']);
+        User::factory()->create(['role' => 'admin', 'status' => 'Active', 'name' => 'Admin One', 'workspace_id' => $first]);
+        User::factory()->create(['role' => 'admin', 'status' => 'Active', 'name' => 'Admin Two', 'workspace_id' => $second]);
+        $managerOne = User::factory()->create(['role' => 'manager', 'status' => 'Active', 'workspace_id' => $first]);
+        $managerTwo = User::factory()->create(['role' => 'manager', 'status' => 'Active', 'workspace_id' => $second]);
+        DB::table('promotions')->insert(['id' => 1, 'name' => 'Store Two sale', 'type' => 'Seasonal', 'discountPct' => 10, 'startDate' => now()->toDateString(), 'endDate' => now()->addWeek()->toDateString(), 'workspace_id' => $second]);
+
+        $list = $this->actingAs($this->super)->getJson('/api/role-permissions?workspace_id='.$first)->assertOk();
+        $this->assertSame(['Admin One', 'Admin Two'], array_column($list->json('admins'), 'name'));
+        $this->assertSame($first, $list->json('workspace_id'));
+
+        $this->actingAs($this->super)->patchJson('/api/role-permissions', ['workspace_id' => $first, 'role' => 'manager', 'module' => 'promotions', 'allowed' => false])->assertOk();
+        $this->actingAs($managerOne)->postJson('/api/promotions', [])->assertForbidden();
+        $this->actingAs($managerTwo)->postJson('/api/promotions', [])->assertUnprocessable();
+        $this->assertDatabaseHas('audit_logs', ['action' => "Turned OFF Promotions for Manager (Admin One's workspace)"]);
+
+        $this->actingAs($this->super)->patchJson('/api/role-permissions', ['workspace_id' => $second, 'role' => 'manager', 'module' => 'promotions', 'allowed' => false])
+            ->assertUnprocessable()->assertJsonPath('blockers.0', 'There is 1 active or scheduled promotion. End them first.');
+        $this->actingAs($this->super)->patchJson('/api/role-permissions', ['workspace_id' => 999, 'role' => 'manager', 'module' => 'promotions', 'allowed' => false])->assertUnprocessable();
+
+        $this->actingAs($this->super)->patchJson('/api/role-permissions', ['role' => 'manager', 'module' => 'cashier_accounts', 'allowed' => false])->assertOk();
+        $modules = collect($this->actingAs($this->super)->getJson('/api/role-permissions?workspace_id='.$second)->json('modules'))->keyBy('key');
+        $this->assertFalse($modules['cashier_accounts']['cells']['manager']['allowed']);
+        $this->assertTrue($modules['promotions']['cells']['manager']['allowed']);
+    }
+
+    public function test_unconnected_and_inapplicable_switches_are_rejected(): void
+    {
+        $this->set('cashier', 'checkout', false)->assertUnprocessable();
+        $this->set('cashier', 'promotions', true)->assertUnprocessable();
+        $this->set('owner', 'promotions', false)->assertUnprocessable();
+    }
+}
