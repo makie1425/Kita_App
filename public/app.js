@@ -379,7 +379,7 @@ class Component extends DCLogic {
     regUnitDialog:null,regUnitDraft:"",minimumStockProduct:null,regProductMode:"select", regProductName:"", regDescription:"", regNewStockUnit:"", regNewMeasurementUnit:"", purchaseSupplyCategory:"", regOtherProductName:"", regCategory:"", regSupplier:"", regScannedBarcode:"", regQuantity:"",
     regCostPrice:"", regUnitPrice:"", regRetailPrice:"", regBatch:"", regLot:"", regExpiry:"", regPurchaseUnit:"Piece", regStockUnit:"Piece", regConversionFactor:"1", regStatus:"Active", regVatClass:"VAT-Exempt",
     regSaved:false, regSku:"", regBarcode:"", regRegisteredQty:0, regPrintQty:1,
-    generalTables:[],rolesData:null,rolesScope:'all',rolesError:"",rolesBusy:false,rolesRowError:{},pinResetOpen:false,pinResetSent:"",pinResetCode:"",pinResetNew:"",pinResetConfirm:"",pinResetBusy:false,promoSideTab:"near",promoTab:"create", promoPickerOpen:false, promoPickerSearch:"", promoPickerChecked:{},
+    generalTables:[],rolesData:null,rolesTab:'admin',rolesScope:'all',rolesError:"",rolesBusy:false,rolesRowError:{},pinResetOpen:false,pinResetSent:"",pinResetCode:"",pinResetNew:"",pinResetConfirm:"",pinResetBusy:false,promoSideTab:"near",promoTab:"create", promoPickerOpen:false, promoPickerSearch:"", promoPickerChecked:{},
     promoSelectedItems:[], promoStartDate:"", promoEndDate:"", promoType:"Near-Expiry", promoOccasionName:"", promoCategory:"", promoDiscountPct:"",
     invSelected:{}, catSelected:{},
     supMgrScreen:"list", supMgrSearch:"", supMgrSelected:{}, supMgrDetailId:null, supMgrModalOpen:false,
@@ -3885,25 +3885,24 @@ A password reset code will be emailed to ${account.email}.`))return;
   }
   buildSaRoles(){
     const h=React.createElement,d=this.state.rolesData,dlg=this.state.rolesDialog,closeDlg=()=>this.setState({rolesDialog:null});
-    const head=(label,left)=>h('th',{style:{textAlign:left?'left':'center',padding:'10px 14px',background:'#f8faff',fontSize:11,color:COLORS.textMuted}},label);
+    const cap=x=>x.charAt(0).toUpperCase()+x.slice(1),tab=this.state.rolesTab||'admin';
+    const tabIntro={admin:'What the Admin can do in the selected store.',manager:'What the Manager can do in the selected store.',cashier:'What the Cashier can do in the selected store.'};
+    const groups=[['Sales',['checkout','refunds']],['Purchasing',['item_requests','purchase_orders','receiving']],['Inventory',['inventory_adjustments']],['Store tools',['promotions','analytics','approvals']],['Accounts',['manager_accounts','cashier_accounts']]];
+    const desc={checkout:'Ring up sales and take payments.',refunds:'Refund, void or exchange a sale with manager approval.',item_requests:'Create purchase requests (Admin approves them).',purchase_orders:'Add items to purchase orders and plan deliveries.',receiving:'Receive deliveries and add them to stock.',inventory_adjustments:'Submit stock adjustments (Admin approves them).',promotions:'Create and end promotions.',analytics:'Open the Reports screens.',approvals:'Approve budget requests and stock receipts.',manager_accounts:'Create and manage Manager accounts.',cashier_accounts:'Create and manage Cashier accounts.'};
     if(!d)return h('div',null,[moduleTitle('Roles & Permissions'),this.state.rolesError?h('p',{role:'alert'},this.state.rolesError):h('p',null,'Loading permissions...')]);
     return h('div',null,[moduleTitle('Roles & Permissions'),
       h('section',{className:'roles-scope'},[
         h('label',{htmlFor:'roles-scope-select'},'Apply changes to'),
         h('div',{className:'roles-scope-select'},h('select',{id:'roles-scope-select',value:this.state.rolesScope||'all',onChange:this.changeRolesScope},[h('option',{key:'all',value:'all'},'All admins (default for everyone)'),...d.admins.map(a=>h('option',{key:a.workspace_id,value:String(a.workspace_id)},a.name+' — '+a.workspace))])),
         h('p',null,(this.state.rolesScope||'all')==='all'?'These switches are the default for every admin. An admin with their own setting keeps it.':'These switches apply only to the Manager and Cashier accounts of the selected admin. Other admins are not affected.')]),
-      stickyTable(h('div',{className:'table-scroll',tabIndex:0,role:'region','aria-label':'Role permissions',style:{overflowX:'auto',border:'1px solid '+COLORS.border,borderRadius:10}},h('table',{style:{width:'100%',borderCollapse:'collapse',fontSize:13}},[
-        h('thead',{key:'h'},h('tr',null,[h('th',{key:'m',style:{textAlign:'left',padding:'10px 14px',background:'#f8faff',fontSize:11,color:COLORS.textMuted}},'Module'),...d.roles.map(r=>h('th',{key:r,style:{padding:'10px 14px',background:'#f8faff',fontSize:11,color:COLORS.textMuted}},r.charAt(0).toUpperCase()+r.slice(1))),h('th',{key:'n',style:{textAlign:'left',padding:'10px 14px',background:'#f8faff',fontSize:11,color:COLORS.textMuted}},'Status')])),
-        h('tbody',{key:'b'},d.modules.map(m=>{
-          const hints=Object.entries(m.blockers||{}).filter(([,list])=>list.length).map(([role,list])=>role.charAt(0).toUpperCase()+role.slice(1)+': '+list.join(' '));
-          return tr([td(m.label,{fontWeight:600}),
-            ...d.roles.map(role=>{const c=m.cells[role];
-              if(!c.applicable)return td(h('span',{'aria-label':'Not applicable',style:{color:COLORS.textMuted}},'—'),{textAlign:'center'});
-              return td(h('div',{role:'switch','aria-checked':!!c.allowed,'aria-label':m.label+' for '+role,'aria-disabled':!c.editable||!!this.state.rolesBusy,tabIndex:c.editable?0:-1,title:c.editable?(c.allowed?'Click to turn off':'Click to turn on'):'Fixed for now',
-                onClick:c.editable?this.toggleRole(m.key,role,!c.allowed):undefined,onKeyDown:e=>{if(c.editable&&(e.key==='Enter'||e.key===' ')){e.preventDefault();this.toggleRole(m.key,role,!c.allowed)();}},
-                style:{width:36,height:20,borderRadius:10,background:c.allowed?COLORS.green:'#e3e6ec',position:'relative',cursor:c.editable?'pointer':'not-allowed',opacity:c.editable?1:0.55,margin:'0 auto'}},h('div',{style:{width:16,height:16,borderRadius:'50%',background:'#fff',position:'absolute',top:2,left:c.allowed?18:2}})),{textAlign:'center'});}),
-            td(!m.enforced?h('span',{style:{color:COLORS.textMuted}},'Fixed for now'):hints.length?h('span',{style:{color:'#92620a'}},'Locked on: '+hints.join(' | ')):h('span',{style:{color:COLORS.textMuted}},'Can be changed'))],m.key);}))
-      ]))),
+      h('div',{key:'tabs',className:'roles-tabs',role:'tablist','aria-label':'Role'},d.roles.map(r=>h('div',{key:r,role:'tab','aria-selected':r===tab,tabIndex:0,className:'roles-tab'+(r===tab?' active':''),onClick:()=>this.setState({rolesTab:r}),onKeyDown:e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();this.setState({rolesTab:r});}}},cap(r)))),
+      h('p',{key:'sub',className:'roles-sub'},tabIntro[tab]||''),
+      ...groups.map(g=>{const mods=d.modules.filter(m=>g[1].includes(m.key)&&m.cells[tab]&&m.cells[tab].applicable);if(!mods.length)return null;
+        return h('section',{key:g[0],className:'roles-group'},[h('h3',{key:'t'},g[0]),h('div',{key:'l',className:'roles-list'},mods.map(m=>{const c=m.cells[tab];const why=(m.blockers&&m.blockers[tab]||[])[0];const on=!!c.allowed;
+          return h('div',{key:m.key,className:'roles-item'},[
+            h('div',{key:'i',className:'roles-info'},[h('strong',{key:'n'},m.label),h('span',{key:'d'},desc[m.key]||''),why?h('span',{key:'w',className:'roles-lock'},'Locked: '+why.split('. ')[0].replace(/\.$/,'')+'.'):null]),
+            h('div',{key:'s',className:'roles-state'},[h('span',{key:'t',className:on?'on':'off'},on?'On':'Off'),h('div',{key:'sw',role:'switch','aria-checked':on,'aria-label':m.label+' for '+tab,'aria-disabled':!c.editable||!!this.state.rolesBusy,tabIndex:c.editable?0:-1,className:'roles-switch'+(on?' on':'')+(why?' locked':''),
+              onClick:c.editable?this.toggleRole(m.key,tab,!on):undefined,onKeyDown:e=>{if(c.editable&&(e.key==='Enter'||e.key===' ')){e.preventDefault();this.toggleRole(m.key,tab,!on)();}}},h('div',{className:'roles-knob'}))])]);}))]);}),
       dlg?h('div',{className:'cash-modal-backdrop',onKeyDown:e=>{if(e.key==='Escape'||e.key==='Enter')closeDlg();}},h('div',{role:'alertdialog','aria-modal':true,'aria-labelledby':'roles-dialog-title','aria-describedby':'roles-dialog-body',className:'cash-modal roles-dialog'},[
         h('h3',{key:'t',id:'roles-dialog-title'},'Cannot turn this off'),
         h('div',{key:'b',id:'roles-dialog-body',className:'cash-modal-body'},[h('p',{key:'s'},h('strong',null,dlg.subject)),h('ul',{key:'l'},dlg.reasons.map(x=>h('li',{key:x},x)))]),
