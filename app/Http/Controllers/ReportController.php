@@ -317,6 +317,8 @@ class ReportController extends Controller
         }
         $data = compact('title', 'columns', 'rows', 'note', 'generated', 'labels', 'summary', 'moneyKeys', 'numericKeys', 'preparedBy') + ['sections'=>$sections ?? []];
         if ($request->input('format') === 'pdf') {
+            $pdfRows = collect($sections ?? [])->sum(fn ($section) => count($section['rows'] ?? [])) + count($rows ?? []);
+            abort_if($pdfRows > 1500, 422, 'This report has '.number_format($pdfRows).' rows, which is too many for a PDF. Select fewer tables or download Excel or CSV.');
             $options = new Options;
             $options->set('isRemoteEnabled', false);
             $options->set('isPhpEnabled', false);
