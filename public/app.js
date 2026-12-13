@@ -3947,12 +3947,6 @@ A password reset code will be emailed to ${account.email}.`))return;
     }
     return h('section',{className:'backup-page'},[
       cards,
-      h('p',{key:'warn',className:'backup-warning',role:'note'},'Download each backup and keep it safe. Server copies can be lost when the service restarts or redeploys. Restoring needs the matching application version and encryption key, and is done by the server operator.'),
-      h('div',{key:'history',className:'sa-panel'},[
-        h('div',{key:'head',className:'backup-head'},[h('h2',{key:'t'},'Backup history'),h('div',{key:'a',className:'backup-actions'},[btn('Refresh',()=>this.loadSaRecords('backup')),h('button',{key:'c',type:'button',className:'kita-button kita-button--primary',style:{background:COLORS.brand,color:'#fff',border:'none'},disabled:this.state.saBackupCreating,onClick:this.createSaBackup},this.state.saBackupCreating?'Creating backup...':'Create backup')])]),
-        this.state.saRecordsError?h('p',{key:'e',role:'alert'},this.state.saRecordsError):null,
-        d?this.recordTable('sa-backups',['Created','Size','Type','Actions'],d.backups.map(b=>tr([td(when(b.created_at)),td(size(b.bytes)),td(b.type==='scheduled'?'Scheduled':'Manual'),td(h('a',{className:'kita-button kita-button--ghost',href:'/api/backups/'+encodeURIComponent(b.id)+'/download','aria-label':'Download encrypted backup from '+when(b.created_at)},'Download'))],b.id))):h('p',{key:'none'},'Open or refresh to load backups.'),
-      ]),
       d?h('div',{key:'settings',className:'sa-panel'},[
         h('h2',{key:'t'},'Schedule settings'),
         h('div',{key:'f',className:'backup-settings'},[
@@ -3962,6 +3956,12 @@ A password reset code will be emailed to ${account.email}.`))return;
         ]),
         this.state.saBackupMessage?h('p',{key:'m',role:'status'},this.state.saBackupMessage):null,
       ]):null,
+      h('p',{key:'warn',className:'backup-warning',role:'note'},'Download each backup and keep it safe. Server copies can be lost when the service restarts or redeploys. Restoring needs the matching application version and encryption key, and is done by the server operator.'),
+      h('div',{key:'history',className:'sa-panel'},[
+        h('div',{key:'head',className:'backup-head'},[h('h2',{key:'t'},'Backup history'),h('div',{key:'a',className:'backup-actions'},[btn('Refresh',()=>this.loadSaRecords('backup')),h('button',{key:'c',type:'button',className:'kita-button kita-button--primary',style:{background:COLORS.brand,color:'#fff',border:'none'},disabled:this.state.saBackupCreating,onClick:this.createSaBackup},this.state.saBackupCreating?'Creating backup...':'Create backup')])]),
+        this.state.saRecordsError?h('p',{key:'e',role:'alert'},this.state.saRecordsError):null,
+        d?this.recordTable('sa-backups',['Created','Size','Type','Actions'],d.backups.map(b=>tr([td(when(b.created_at)),td(size(b.bytes)),td(b.type==='scheduled'?'Scheduled':'Manual'),td(h('a',{className:'kita-button kita-button--ghost',href:'/api/backups/'+encodeURIComponent(b.id)+'/download','aria-label':'Download encrypted backup from '+when(b.created_at)},'Download'))],b.id))):h('p',{key:'none'},'Open or refresh to load backups.'),
+      ]),
     ]);
   }
   buildSaAudit(){const h=React.createElement,d=this.state.saAuditData,f=this.state.auditFilters||{};
