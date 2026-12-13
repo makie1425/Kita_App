@@ -40,7 +40,7 @@ class RolePermissionTest extends TestCase
         $this->assertTrue($modules['promotions']['cells']['manager']['allowed']);
         $this->assertFalse($modules['promotions']['cells']['cashier']['applicable']);
         $this->assertTrue($modules['cashier_accounts']['cells']['manager']['editable']);
-        $this->assertFalse($modules['checkout']['cells']['cashier']['editable']);
+        $this->assertTrue($modules['checkout']['cells']['cashier']['editable']);
         $this->actingAs($this->actor('admin'))->getJson('/api/role-permissions')->assertForbidden();
         $this->actingAs($this->actor('manager'))->patchJson('/api/role-permissions', ['role' => 'manager', 'module' => 'promotions', 'allowed' => false])->assertForbidden();
     }
@@ -134,9 +134,30 @@ class RolePermissionTest extends TestCase
         $this->assertSame('Purchase Requests', collect($this->actingAs($this->super)->getJson('/api/role-permissions')->json('modules'))->firstWhere('key', 'item_requests')['label']);
     }
 
-    public function test_unconnected_and_inapplicable_switches_are_rejected(): void
+    public function test_checkout_refunds_reports_and_approvals_are_enforced(): void
     {
-        $this->set('cashier', 'checkout', false)->assertUnprocessable();
+        $cashier = $this->actor('cashier');
+        $manager = $this->actor('manager');
+        $admin = $this->actor('admin');
+        $this->set('cashier', 'checkout', false)->assertOk();
+        $this->actingAs($cashier)->postJson('/api/transactions', [])->assertForbidden();
+        $this->set('cashier', 'refunds', false)->assertOk();
+        $this->actingAs($cashier)->patchJson('/api/transactions/x', [])->assertForbidden();
+        $this->set('manager', 'analytics', false)->assertOk();
+        $this->actingAs($manager)->getJson('/reports/data')->assertForbidden();
+        $this->set('admin', 'approvals', false)->assertOk();
+        $this->actingAs($admin)->patchJson('/api/stock-receipts/x/review', [])->assertForbidden();
+        $this->set('admin', 'approvals', true)->assertOk();
+
+        $this->set('cashier', 'checkout', true)->assertOk();
+        DB::table('cashier_shifts')->insert(['workspace_id' => $cashier->workspace_id, 'cashier_id' => $cashier->id, 'cashier_role' => 'cashier', 'cashier_name' => 'C', 'opening_cash' => 0, 'opened_at' => now()]);
+        $this->set('cashier', 'checkout', false)->assertUnprocessable()->assertJsonPath('blockers.0', 'There is 1 open cashier shift. Close them first.');
+        DB::table('purchase_budget_requests')->insert(['poId' => 'PO-1', 'requestKey' => 'k', 'version' => 1, 'amount' => 1, 'reason' => 'x', 'status' => 'Pending', 'requestedBy' => 1, 'workspace_id' => $admin->workspace_id]);
+        $this->set('admin', 'approvals', false)->assertUnprocessable();
+    }
+
+    public function test_inapplicable_switches_are_rejected(): void
+    {
         $this->set('cashier', 'promotions', true)->assertUnprocessable();
         $this->set('owner', 'promotions', false)->assertUnprocessable();
     }

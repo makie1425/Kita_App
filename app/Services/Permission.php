@@ -16,15 +16,15 @@ class Permission
 
     /** key => [label, [role => default allowed], enforced] */
     public const MODULES = [
-        'checkout' => ['Checkout', ['cashier' => true, 'manager' => true], false],
-        'refunds' => ['Refunds', ['cashier' => true, 'manager' => true], false],
+        'checkout' => ['Checkout', ['cashier' => true, 'manager' => true], true],
+        'refunds' => ['Refunds', ['cashier' => true, 'manager' => true], true],
         'item_requests' => ['Purchase Requests', ['admin' => true, 'manager' => true], true],
         'purchase_orders' => ['Purchase Orders', ['admin' => true, 'manager' => true], true],
         'receiving' => ['Receiving', ['manager' => true], true],
         'inventory_adjustments' => ['Inventory Adjustments', ['admin' => true, 'manager' => true], true],
         'promotions' => ['Promotions', ['admin' => true, 'manager' => true], true],
-        'analytics' => ['Analytics', ['admin' => true, 'manager' => true], false],
-        'approvals' => ['Approvals', ['admin' => true], false],
+        'analytics' => ['Reports', ['admin' => true, 'manager' => true], true],
+        'approvals' => ['Approvals', ['admin' => true], true],
         'manager_accounts' => ['Manager Accounts', ['admin' => true], true],
         'cashier_accounts' => ['Cashier Accounts', ['admin' => true, 'manager' => true], true],
     ];
@@ -124,6 +124,23 @@ class Permission
         }
         if ($module === 'inventory_adjustments' && ($n = $count('adjustments', ['Pending Admin Approval'])) > 0) {
             $reasons[] = $plural($n, 'inventory adjustment waiting for approval', 'inventory adjustments waiting for approval').' Approve or reject them first.';
+        }
+        if ($module === 'checkout') {
+            $shifts = $scope(DB::table('cashier_shifts'))->whereNull('closed_at')->where('cashier_role', $role)->count();
+            $pending = $count('transactions', ['Pending Payment', 'Pending', 'Processing']);
+            if ($shifts > 0) {
+                $reasons[] = $plural($shifts, 'open '.$role.' shift', 'open '.$role.' shifts').' Close them first.';
+            }
+            if ($pending > 0) {
+                $reasons[] = $plural($pending, 'sale still waiting for payment', 'sales still waiting for payment').' Finish or cancel them first.';
+            }
+        }
+        if ($module === 'approvals') {
+            $budget = $count('purchase_budget_requests', ['Pending']);
+            $receipts = $count('stock_receipts', ['Pending Approval']);
+            if ($budget + $receipts > 0) {
+                $reasons[] = $plural($budget + $receipts, 'approval still waiting (budget requests and stock receipts)', 'approvals still waiting (budget requests and stock receipts)').' Review them first.';
+            }
         }
         if (in_array($module, ['manager_accounts', 'cashier_accounts'], true) && ! $others) {
             $reasons[] = 'No other role can manage '.Str::lower(Str::before($label, ' Accounts')).' accounts. At least one role must keep this access.';
