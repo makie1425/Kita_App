@@ -1295,7 +1295,7 @@ this.setState({role,authStep:"in",screen:d,authenticatedUser:user,cashShift:null
     const s=this.state,sp=s.suppliersLocal.find(v=>v.id===s.supMgrDetailId),ids=Object.keys(s.supMgrProductChecked).filter(k=>s.supMgrProductChecked[k]).map(Number);
     if(!ids.length||!sp)return;
     const existing=new Set(sp.products.map(p=>p.productId));
-    return this.persistSupplierProducts(sp.id,[...sp.products,...ids.filter(id=>!existing.has(id)).map(id=>({productId:id,costPrice:Number(s.productsLocal.find(p=>p.id===id)?.unitPrice||0),preferred:false}))]);
+    return this.persistSupplierProducts(sp.id,[...sp.products,...ids.filter(id=>!existing.has(id)).map(id=>({productId:id,costPrice:this.supplierCostFor(sp.id,id)??Number(s.productsLocal.find(p=>p.id===id)?.unitPrice||0),preferred:false}))]);
   };
   removeSupMgrProduct=(supplierId,productId)=>()=>this.persistSupplierProducts(supplierId,this.state.suppliersLocal.find(s=>s.id===supplierId).products.filter(p=>p.productId!==productId));
   setSupMgrProductCost=(supplierId,productId)=>e=>{const value=e.target.value;this.setState(s=>({suppliersLocal:s.suppliersLocal.map(sp=>sp.id!==supplierId?sp:{...sp,products:sp.products.map(p=>p.productId!==productId?p:{...p,costPrice:value})})}));};
@@ -1325,6 +1325,13 @@ this.setState({role,authStep:"in",screen:d,authenticatedUser:user,cashShift:null
   // Registration + Promotions v7
   setRegProductMode=e=>{ const v=e.target.value; if(v==="__other__") this.setState({regProductMode:"other",regProductName:""}); else this.setState({regUnitDialog:null,regUnitDraft:"",minimumStockProduct:null,regProductMode:"select",regProductName:v}); };
   setRegOtherProductName=e=>this.setState({regOtherProductName:e.target.value});
+  supplierCostFor=(supplierId,productId,data=this.state.data)=>{
+    const sp=((data&&data.SUPPLIERS)||[]).find(v=>String(v.id)===String(supplierId));
+    const linked=Number(sp&&(sp.products||[]).find(p=>p.productId===productId)?.costPrice);
+    if(linked>0)return linked;
+    const past=((data&&data.ITEM_REQUESTS)||[]).flatMap(q=>q.lines||[]).filter(l=>String(l.supplierId)===String(supplierId)&&l.productId===productId&&Number(l.unitCost)>0).pop();
+    return past?Number(past.unitCost):undefined;
+  };
   validAmount=value=>/^\d+(?:\.\d{1,2})?$/.test(String(value).trim()) && Number.isFinite(Number(value));
   registrationCost=(unitPrice,quantity)=>{
     const unit=Number(unitPrice),qty=Number(quantity);
@@ -1462,7 +1469,7 @@ this.setState({role,authStep:"in",screen:d,authenticatedUser:user,cashShift:null
     if(!itemPickerFilterSupplier&&selected.some(p=>String(p.supplierId||'')!==supplierId)){this.toast('Choose one supplier in Add Items before combining these products.','error');return;}
     if(this.state.newReqCart.length&&String(this.state.newReqSupplier||this.state.newReqCart[0].supplierId)!==supplierId){this.toast('This request already has a different supplier. Remove its items before choosing another supplier.','error');return;}
     const existingIds=new Set(this.state.newReqCart.map(l=>l.productId));
-    const added=selected.filter(p=>!existingIds.has(p.id)).map(p=>({category:p.category,supplierId,productId:p.id,name:this.productLabel(p),qty:1}));
+    const added=selected.filter(p=>!existingIds.has(p.id)).map(p=>({category:p.category,supplierId,productId:p.id,name:this.productLabel(p),qty:1,...(this.supplierCostFor(supplierId,p.id)!==undefined?{unitCost:this.supplierCostFor(supplierId,p.id)}:{})}));
     this.purchaseSubmissionKey=null;
     this.setState(s=>({newReqSupplier:supplierId,newReqCart:[...s.newReqCart.map(l=>ids.includes(String(l.productId))?{...l,qty:Number(l.qty)+1}:l),...added],itemPickerOpen:false}));
     this.toast(`${added.length} item(s) added to the request.`);
@@ -1964,7 +1971,7 @@ this.setState({role,authStep:"in",screen:d,authenticatedUser:user,cashShift:null
     const supplierId=Number(this.state.newReqSupplier);
     if(!Number.isInteger(supplierId)||supplierId<=0){this.toast('Select a supplier before submitting the purchase request.','error');return;}
     const lines=this.state.newReqCart.map(l=>({productId:l.productId,qty:Number(l.qty),unitCost:l.unitCost??(this.state.data.PRODUCTS.find(p=>p.id===l.productId)?.unitPrice||0),supplierId,orderUnit:l.orderUnit||this.purchaseUnit(l),...(this.requestUsesPackage(l)?{stockUnitsPerOrder:Number(l.stockUnitsPerOrder??l.piecesPerBox)}:{})}));
-    markFields(lines.flatMap((l,i)=>[['cart-qty-'+i,Number.isInteger(l.qty)&&l.qty>0?'':'Enter a whole quantity above zero.'],['cart-pieces-'+i,Object.hasOwn(l,'stockUnitsPerOrder')&&(!Number.isInteger(l.stockUnitsPerOrder)||l.stockUnitsPerOrder<1)?'Required':''],['cart-cost-'+i,this.validAmount(String(l.unitCost))?'':'Enter a valid cost.']]));
+    markFields(lines.flatMap((l,i)=>[['cart-qty-'+i,Number.isInteger(l.qty)&&l.qty>0?'':'Enter a whole quantity above zero.'],['cart-pieces-'+i,Object.hasOwn(l,'stockUnitsPerOrder')&&(!Number.isInteger(l.stockUnitsPerOrder)||l.stockUnitsPerOrder<1)?'Required':''],['cart-cost-'+i,this.validAmount(String(l.unitCost))&&Number(l.unitCost)>0?'':'Enter a cost above zero.']]));
     if(lines.some(l=>Object.hasOwn(l,'stockUnitsPerOrder')&&(!Number.isInteger(l.stockUnitsPerOrder)||l.stockUnitsPerOrder<1||l.qty*l.stockUnitsPerOrder>1000000))){this.toast('Enter a positive whole number of stock units per package. Total stock units cannot exceed 1,000,000.','error');return;}
     if(!lines.length||lines.some(l=>!l.supplierId||!Number.isInteger(l.qty)||l.qty<=0)||new Set(lines.map(l=>l.supplierId)).size!==1){this.toast('Add positive whole quantities and select one supplier for this PO.','error');return;}
     this.purchaseBusy=true;
@@ -3280,7 +3287,7 @@ this.setState({role,authStep:"in",screen:d,authenticatedUser:user,cashShift:null
           sp.products.length===0?card(React.createElement("div",{style:{padding:16,textAlign:"center",color:COLORS.textMuted,fontSize:13}},"No products linked yet.")):
           table(["Product Name","Category","Supplier Unit Cost (₱)","Preferred","Remove"],sp.products.map((pr,i)=>{ const p=(data.PRODUCTS||[]).find(pp=>pp.id===pr.productId);
             return tr([td(p?this.productLabel(p):"—"),td(p?p.category:"—"),
-              td(React.createElement("input",{type:"number",value:pr.costPrice,onChange:this.setSupMgrProductCost(sp.id,pr.productId),onBlur:this.saveSupMgrProductCosts(sp.id),style:{width:90,padding:6,border:"1px solid "+COLORS.border,borderRadius:6}})),
+              td(React.createElement("input",{type:"number",placeholder:"Not set","aria-label":"Supplier unit cost for "+(p?p.name:pr.productId),value:pr.costPrice??"",onChange:this.setSupMgrProductCost(sp.id,pr.productId),onBlur:this.saveSupMgrProductCosts(sp.id),style:{width:90,padding:6,border:"1px solid "+(!(Number(pr.costPrice)>0)?"#e0a030":COLORS.border),background:!(Number(pr.costPrice)>0)?"#fff8e6":"#fff",borderRadius:6}})),
               td(React.createElement("span",{onClick:this.toggleSupMgrPreferred(sp.id,pr.productId),style:{cursor:"pointer",fontSize:16,color:pr.preferred?COLORS.amber:"#ccc"}},pr.preferred?"★":"☆")),
               td(React.createElement("button",{onClick:this.removeSupMgrProduct(sp.id,pr.productId),style:{color:COLORS.red,background:"none",border:"none",fontWeight:700,cursor:"pointer"}},"✕"))],i); })),
         ]);
