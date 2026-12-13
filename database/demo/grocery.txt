@@ -1,0 +1,50 @@
+Rice and Grains
+Rice|Golden Harvest|Jasmine Rice 5 kg|Sack|260|310;Rice|Golden Harvest|Sinandomeng Rice 25 kg|Sack|1150|1300;Rice|Golden Harvest|Brown Rice 2 kg|Bag|130|160;Oats|Quaker|Instant Oatmeal 400 g|Pack|78|95;Corn Grits|Golden Harvest|White Corn Grits 1 kg|Pack|48|60
+Canned Goods
+Sardines|Ligo|Sardines in Tomato Sauce 155 g|Can|21|26;Sardines|555|Sardines in Tomato Sauce 155 g|Can|19|24;Tuna|Century|Tuna Flakes in Oil 180 g|Can|36|45;Corned Beef|Argentina|Corned Beef 175 g|Can|38|47;Meat Loaf|CDO|Meat Loaf 150 g|Can|22|28;Canned Fruit|Del Monte|Fruit Cocktail 432 g|Can|68|84;Canned Vegetables|Jolly|Whole Kernel Corn 425 g|Can|45|57
+Noodles and Pasta
+Instant Noodles|Lucky Me!|Beef Mami 55 g|Pack|9|12;Stir-Fry Noodles|Lucky Me!|Pancit Canton Original 60 g|Pack|13|17;Cup Noodles|Nissin|Cup Noodles Seafood 60 g|Piece|24|31;Pasta|Del Monte|Spaghetti Pasta 1 kg|Pack|72|90;Vermicelli|Super Q|Vermicelli 500 g|Pack|42|54
+Condiments and Sauces
+Soy Sauce|Silver Swan|Soy Sauce 1 L|Bottle|45|57;Vinegar|Datu Puti|Vinegar 1 L|Bottle|38|48;Fish Sauce|Datu Puti|Fish Sauce 350 mL|Bottle|22|29;Ketchup|UFC|Banana Ketchup 550 g|Bottle|40|50;Pasta Sauce|Del Monte|Filipino Style Sauce 1 kg|Pouch|82|102;Mayonnaise|Lady's Choice|Real Mayonnaise 470 mL|Jar|135|165
+Cooking Essentials
+Cooking Oil|Minola|Cooking Oil 1 L|Bottle|95|118;Salt|McCormick|Iodized Salt 500 g|Pack|16|22;Sugar|Golden Harvest|Refined Sugar 1 kg|Bag|75|90;Seasoning Mix|Knorr|Sinigang Mix 44 g|Sachet|18|23;Spices|McCormick|Ground Black Pepper 25 g|Pack|28|36
+Baking Supplies
+Flour|Maya|All-Purpose Flour 1 kg|Pack|58|72;Baking Powder|Calumet|Baking Powder 100 g|Pack|32|41;Yeast|Fermipan|Instant Dry Yeast 11 g|Sachet|9|13;Sweeteners|Alaska|Condensed Milk 300 mL|Can|48|60
+Breakfast and Spreads
+Cereal|Nestle|Koko Krunch 170 g|Box|88|110;Peanut Butter|Lily's|Peanut Butter 296 g|Jar|82|102;Jam|Clara Ole|Strawberry Jam 320 g|Jar|90|112;Chocolate Spread|Goya|Chocolate Spread 180 g|Jar|58|73
+Beverages
+Water|Wilkins|Distilled Water 1 L|Bottle|18|25;Soft Drinks|Coca-Cola|Coca-Cola 1.5 L|Bottle|62|78;Soft Drinks|Sprite|Sprite 290 mL|Bottle|12|19;Juice|C2|Green Tea Apple 500 mL|Bottle|22|29;Energy Drinks|Cobra|Energy Drink 350 mL|Bottle|18|25;Powdered Drinks|Tang|Orange Powdered Drink 19 g|Sachet|9|13
+Coffee and Tea
+Instant Coffee|Nescafe|Classic 92 g|Jar|98|122;3-in-1 Coffee|Nescafe|3-in-1 Original 10s|Pack|68|85;3-in-1 Coffee|Kopiko|Brown Coffee 10s|Pack|65|82;Creamer|Coffee-mate|Creamer 170 g|Pack|48|61;Tea|Lipton|Yellow Label Tea 25s|Box|75|94
+Dairy and Eggs
+Milk|Bear Brand|Powdered Milk 320 g|Pack|105|128;Milk|Alaska|Fresh Milk 1 L|Box|82|101;Cheese|Eden|Cheese 165 g|Box|48|60;Butter|Magnolia|Butter 200 g|Box|105|128;Yogurt|Nestle|Strawberry Yogurt 125 g|Piece|28|36;Eggs|Unbranded|Medium Eggs 30s|Tray|200|240
+Bread and Bakery
+Loaf Bread|Gardenia|White Bread 400 g|Pack|58|70;Buns|Gardenia|Burger Buns 6s|Pack|40|50;Pastries|Rebisco|Chocolate Muffin 40 g|Piece|10|14;Cakes|Fudgee Barr|Chocolate Cake Bar 10s|Pack|58|73
+Snacks
+Chips|Oishi|Prawn Crackers 60 g|Pack|18|24;Chips|Piattos|Cheese Chips 85 g|Pack|34|43;Crackers|SkyFlakes|Crackers 10s|Pack|55|69;Biscuits|Rebisco|Cream Sandwich 10s|Pack|48|61;Nuts|Nagaraya|Cracker Nuts 160 g|Pack|44|56
+Candies and Chocolates
+Candies|Maxx|Menthol Candy 50s|Pack|35|46;Candies|Potchi|Gummy Candy 135 g|Pack|30|39;Chocolates|Goya|Milk Chocolate Bar 30 g|Bar|24|31;Chocolates|Cloud 9|Chocolate Bar 12s|Box|78|98;Gum|Mentos|Chewing Gum 15 g|Pack|11|16
+Frozen Foods
+Processed Meat|Purefoods|Tender Juicy Hotdog 1 kg|Pack|190|230;Processed Meat|CDO|Sweet Ham 250 g|Pack|78|98;Nuggets|Magnolia|Chicken Nuggets 200 g|Pack|70|88;Frozen Seafood|Unbranded|Squid Balls 500 g|Pack|75|95;Ice Cream|Selecta|Ice Cream Vanilla 750 mL|Piece|150|185
+Meat and Poultry
+Pork|Unbranded|Pork Belly|Kilogram|320|380;Beef|Unbranded|Beef Cubes|Kilogram|380|450;Chicken|Magnolia|Whole Chicken|Kilogram|170|210
+Seafood
+Fish|Unbranded|Milkfish|Kilogram|160|200;Shrimp|Unbranded|Shrimp|Kilogram|340|420;Squid|Unbranded|Squid|Kilogram|280|340
+Fruits and Vegetables
+Fruits|Unbranded|Banana|Kilogram|55|75;Fruits|Unbranded|Apple|Piece|18|25;Vegetables|Unbranded|Cabbage|Kilogram|60|85;Vegetables|Unbranded|Pechay|Bundle|20|30;Root Crops|Unbranded|Potato|Kilogram|90|120;Root Crops|Unbranded|Red Onion|Kilogram|110|145
+Personal Care
+Bath Soap|Safeguard|White Bar Soap 130 g|Piece|42|54;Shampoo|Sunsilk|Shampoo Smooth 12 mL|Sachet|6|8;Shampoo|Palmolive|Shampoo 180 mL|Bottle|95|118;Oral Care|Colgate|Toothpaste 150 g|Piece|88|108;Oral Care|Colgate|Toothbrush Medium|Piece|32|42;Deodorant|Rexona|Roll-On 45 mL|Bottle|82|102;Feminine Care|Modess|Napkin with Wings 8s|Pack|32|41
+Baby Care
+Infant Formula|Nestle|Infant Formula 350 g|Box|280|330;Diapers|EQ|Baby Diapers Medium 12s|Pack|110|135;Wipes|Cleene|Baby Wipes 80s|Pack|48|62;Baby Toiletries|Johnson's|Baby Powder 200 g|Bottle|70|88
+Health and Wellness
+Vitamins|Enervon|Multivitamins 30s|Bottle|165|198;First Aid|Band-Aid|Adhesive Bandage 20s|Box|42|55;Rubbing Alcohol|Green Cross|Isopropyl Alcohol 500 mL|Bottle|58|72
+Laundry and Cleaning
+Detergent|Surf|Powder Detergent 1 kg|Pack|115|139;Detergent|Tide|Powder Detergent 70 g|Sachet|13|17;Detergent Bar|Champion|Laundry Bar 400 g|Bar|24|31;Fabric Conditioner|Downy|Fabric Conditioner 370 mL|Pouch|82|102;Bleach|Zonrox|Bleach 500 mL|Bottle|22|29;Dishwashing|Joy|Dishwashing Liquid 250 mL|Bottle|52|66;Disinfectant|Domex|Toilet Cleaner 500 mL|Bottle|75|94
+Household Supplies
+Tissue|Sanicare|Bathroom Tissue 4 Rolls|Pack|55|70;Trash Bags|Unbranded|Trash Bags Large 10s|Pack|28|38;Foil and Wraps|Reynolds|Aluminum Foil 7.6 m|Roll|65|82;Insect Control|Baygon|Insect Spray 300 mL|Can|145|175;Batteries|Eveready|AA Battery 2s|Pack|42|55;Light Bulbs|Firefly|LED Bulb 7 W|Piece|65|85
+Kitchen and Disposables
+Cups|Unbranded|Paper Cups 50s|Pack|35|48;Plates|Unbranded|Paper Plates 25s|Pack|30|42;Utensils|Unbranded|Plastic Spoons 50s|Pack|22|32;Food Containers|Unbranded|Food Container 10s|Pack|55|72
+Pet Care
+Dog Food|Pedigree|Dog Food 1.5 kg|Bag|230|280;Cat Food|Whiskas|Cat Food 480 g|Pack|105|130
+School and Office Supplies
+Paper|Sterling|Yellow Pad 80 sheets|Piece|28|38;Pens|Panda|Ballpen Black|Piece|6|9;Notebooks|Sterling|Composition Notebook|Piece|18|25

@@ -1,0 +1,28 @@
+Beverages
+Water|Wilkins|Distilled Water 500 mL|Bottle|10|15;Water|Absolute|Distilled Water 1 L|Bottle|16|22;Soft Drinks|Coca-Cola|Coca-Cola 500 mL|Bottle|22|30;Soft Drinks|Sprite|Sprite 500 mL|Bottle|22|30;Soft Drinks|Royal|Royal Orange 500 mL|Bottle|20|28;Soft Drinks|Coca-Cola|Coca-Cola Mismo 295 mL|Bottle|11|16;Juice|C2|C2 Green Tea Apple 500 mL|Bottle|22|29;Juice|Minute Maid|Minute Maid Pulpy Orange 350 mL|Bottle|24|32;Energy Drinks|Cobra|Cobra Energy Drink 350 mL|Bottle|18|25;Energy Drinks|Red Bull|Red Bull 250 mL|Can|52|68;Sports Drinks|Gatorade|Gatorade Blue Bolt 500 mL|Bottle|35|48;Powdered Drinks|Tang|Orange Powdered Drink 19 g|Sachet|9|13;Powdered Drinks|Eight O'Clock|Eight O'Clock Orange Powdered Drink 25 g|Sachet|8|12
+Coffee and Tea
+Instant Coffee|Nescafe|Nescafe Classic Stick 2 g|Sachet|4|6;3-in-1 Coffee|Nescafe|Nescafe 3-in-1 Original 29 g|Sachet|6|9;3-in-1 Coffee|Kopiko|Kopiko Brown Coffee 25 g|Sachet|6|9;3-in-1 Coffee|Great Taste|Great Taste White 30 g|Sachet|7|10;Tea|Lipton|Lipton Yellow Label Tea Bag|Piece|3|5;Ready-to-Drink|Kopiko|Kopiko Lucky Day Cold Brew 180 mL|Bottle|22|30
+Snacks
+Chips|Oishi|Prawn Crackers 60 g|Pack|18|24;Chips|Piattos|Piattos Cheese 40 g|Pack|18|25;Chips|Nova|Nova Country Cheddar 40 g|Pack|17|24;Chips|Chippy|Chippy Barbecue 27 g|Pack|9|13;Chips|Clover|Clover Chips Cheese 27 g|Pack|9|13;Crackers|Skyflakes|Skyflakes Crackers 10s|Pack|24|32;Crackers|Rebisco|Rebisco Crackers 10s|Pack|20|27;Nuts|Cracklings|Peanuts Garlic 100 g|Pack|18|25;Biscuits|Oreo|Oreo Vanilla 28 g|Pack|9|13;Biscuits|Fita|Fita Crackers 10s|Pack|24|32;Popcorn|Pop Corn|Butter Popcorn 60 g|Pack|15|22
+Candies and Chocolates
+Candy|Maxx|Maxx Menthol Candy 20s|Pack|18|25;Candy|Halls|Halls Menthol Candy 9s|Pack|22|30;Candy|Chupa Chups|Chupa Chups Lollipop|Piece|6|9;Chocolate|Cadbury|Cadbury Dairy Milk 30 g|Piece|28|38;Chocolate|Toblerone|Toblerone Milk Chocolate 35 g|Piece|55|72;Chocolate|Snickers|Snickers Bar 51 g|Piece|36|48;Chocolate|Choc-Nut|Choc-Nut 24 g|Pack|9|13;Gum|Bubblicious|Bubble Gum 4s|Pack|10|15;Mints|Mentos|Mentos Mint Roll|Pack|16|22
+Noodles and Instant Meals
+Instant Noodles|Lucky Me!|Lucky Me! Beef Mami 55 g|Pack|9|12;Instant Noodles|Lucky Me!|Lucky Me! Chicken Mami 55 g|Pack|9|12;Stir-Fry Noodles|Lucky Me!|Pancit Canton Original 60 g|Pack|13|17;Stir-Fry Noodles|Lucky Me!|Pancit Canton Chilimansi 60 g|Pack|13|17;Cup Noodles|Nissin|Cup Noodles Seafood 60 g|Piece|24|31;Cup Noodles|Nissin|Cup Noodles Spicy Beef 60 g|Piece|24|31;Instant Rice Meals|Maling|Instant Rice Bowl 150 g|Piece|28|38
+Canned Goods
+Sardines|Ligo|Sardines in Tomato Sauce 155 g|Can|21|26;Sardines|555|555 Sardines in Tomato Sauce 155 g|Can|19|24;Tuna|Century|Tuna Flakes in Oil 180 g|Can|36|45;Corned Beef|Argentina|Corned Beef 175 g|Can|38|47;Meat Loaf|CDO|Meat Loaf 150 g|Can|22|28;Vienna Sausage|Purefoods|Vienna Sausage 130 g|Can|24|32
+Condiments and Sauces
+Soy Sauce|Silver Swan|Soy Sauce 200 mL|Bottle|10|15;Vinegar|Datu Puti|Vinegar 200 mL|Bottle|9|14;Ketchup|UFC|Banana Ketchup 320 g|Bottle|24|32;Seasoning|Knorr|Knorr Sinigang Mix 44 g|Sachet|18|23;Seasoning|Maggi|Maggi Magic Sarap 8 g|Sachet|4|6
+Dairy and Eggs
+Milk|Alaska|Fresh Milk 1 L|Box|82|101;Milk|Bear Brand|Powdered Milk 33 g|Sachet|9|13;Milk|Nestle|Chuckie Chocolate Milk 110 mL|Box|13|18;Yogurt|Nestle|Strawberry Yogurt 125 g|Piece|28|36;Cheese|Eden|Cheese 165 g|Box|48|60;Eggs|Unbranded|Medium Eggs 6s|Tray|48|62
+Bread and Bakery
+Loaf Bread|Gardenia|White Bread 400 g|Pack|58|70;Buns|Gardenia|Burger Buns 6s|Pack|40|50;Pastries|Rebisco|Chocolate Muffin 40 g|Piece|10|14;Cakes|Fudgee Barr|Chocolate Cake Bar 10s|Pack|58|73;Pastries|Tasty Boy|Pandesal 10s|Pack|22|30
+Ready-to-Eat
+Sandwiches|Unbranded|Ham and Cheese Sandwich|Piece|32|45;Hot Food|Purefoods|Tender Juicy Hotdog Jumbo|Piece|18|28;Hot Food|Unbranded|Siopao Asado|Piece|22|35;Rice Meals|Unbranded|Chicken Adobo Rice Meal|Box|45|65
+Frozen Foods
+Ice Cream|Selecta|Selecta Cornetto Classic|Piece|24|35;Ice Cream|Magnolia|Magnolia Ice Cream Cup 100 mL|Cup|18|28;Frozen Meat|Purefoods|Frozen Hotdog 250 g|Pack|58|75
+Personal Care
+Soap|Safeguard|Safeguard Bar Soap 60 g|Piece|22|30;Shampoo|Sunsilk|Sunsilk Shampoo Sachet 12 mL|Sachet|4|6;Shampoo|Head and Shoulders|Head and Shoulders Sachet 12 mL|Sachet|5|8;Toothpaste|Colgate|Colgate Toothpaste 25 g|Tube|18|25;Toothbrush|Colgate|Colgate Toothbrush|Piece|20|29;Deodorant|Rexona|Rexona Roll-On 25 mL|Piece|42|58;Tissue|Kleenex|Pocket Tissue 10s|Pack|8|12;Alcohol|Green Cross|Green Cross Alcohol 60 mL|Bottle|18|26;Wet Wipes|Tender Care|Wet Wipes 10s|Pack|18|26
+Health Essentials
+Pain Relief|Biogesic|Biogesic Paracetamol 500 mg 4s|Pack|10|15;Pain Relief|Alaxan|Alaxan FR Capsule|Piece|9|13;Vitamins|Ceelin|Ceelin Plus Syrup 60 mL|Bottle|68|90;Face Mask|Unbranded|Surgical Face Mask 3s|Pack|12|18;First Aid|Band-Aid|Adhesive Bandage 5s|Pack|10|15
+Household Supplies
+Batteries|Eveready|AA Batteries 2s|Pack|32|45;Batteries|Panasonic|AAA Batteries 2s|Pack|30|42;Lighter|Cricket|Disposable Lighter|Piece|10|15;Matches|Unbranded|Matchbox 40 sticks|Piece|3|5;Cleaning|Joy|Joy Dishwashing Liquid 36 mL|Sachet|6|9;Laundry|Surf|Surf Powder Sachet 66 g|Sachet|8|12;Laundry|Tide|Tide Powder Sachet 66 g|Sachet|8|12;Plastic Ware|Unbranded|Plastic Cup 12 oz 25s|Pack|25|35;Charger|Unbranded|Phone Charging Cable|Piece|55|85;Umbrella|Unbranded|Pocket Umbrella|Piece|110|160;Bags|Unbranded|Plastic Bag Roll Medium|Roll|22|32
