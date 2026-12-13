@@ -857,6 +857,7 @@ this.setState({role,authStep:"in",screen:d,authenticatedUser:user,cashShift:null
     if(edited){await this.updateCartQuantity(edited.lineId,this.state.quantityDrafts[edited.lineId]);return;}
     if(this.checkoutInFlight || this.state.paymentState==="processing") return;
     if(this.state.cart.length===0){ this.toast("Cart is empty.","error"); return; }
+    if(!await this.requestConfirmation('Start the online payment of '+peso(this.computeTotals().grandTotal)+' for this sale?',{title:'Start Payment',confirmLabel:'Start Payment'}))return;
     const generation=this.cartGeneration||0,actor=this.state.authenticatedUser;
     const token={};this.stockCheckoutToken=token;this.stockCheckoutChecking=true;this.setState({checkoutStockChecking:true,checkoutStockError:''});
     let fresh;
@@ -905,11 +906,13 @@ this.setState({role,authStep:"in",screen:d,authenticatedUser:user,cashShift:null
   switchToCash=()=>this.setState({paymentMethod:"cash",paymentState:"idle"});
   cancelPayment=()=>this.setState({paymentState:"cancelled"});
   toggleCommit=()=>this.setState(s=>({commitOpen:!s.commitOpen}));
-  finalizeTransaction=()=>{
+  finalizeTransaction=async()=>{
     if(this.checkoutInFlight) return;
     const totals=this.computeTotals();
     const tendered=this.cashTendered(totals.grandTotal);
     if(tendered===null)return;
+    if(!await this.requestConfirmation('Complete this sale of '+peso(totals.grandTotal)+' paid by '+(this.state.paymentMethod==="cash"?'cash':this.state.ewalletProvider)+'?',{title:'Complete Sale',confirmLabel:'Complete Sale'}))return;
+    if(this.checkoutInFlight) return;
     this.checkoutInFlight=true;
     this.setState({paymentState:"processing"});
     const uuid=this.checkoutUuid||(this.checkoutUuid="TXN-"+crypto.randomUUID().replace(/-/g,"").slice(0,26));
@@ -970,6 +973,8 @@ this.setState({role,authStep:"in",screen:d,authenticatedUser:user,cashShift:null
     const generation=this.cartGeneration||0,actor=this.state.authenticatedUser;
     markFields([['declineReason',this.state.overrideDeclineReason?.trim()?'':'Reason is required.']]);
     if(!items.length||!this.state.overrideDeclineReason?.trim()){this.toast('Enter a reason for declining the override.','error');return;}
+    if(!await this.requestConfirmation('Decline the price override request? The reason you entered will be recorded.',{title:'Decline Override',confirmLabel:'Decline',danger:true}))return;
+    if(this.overrideDeclining)return;
     this.overrideDeclining=true;this.setState({overrideDeclining:true});
     try{
       const result=await this.authPost('/api/price-overrides/decline',{requestKey:crypto.randomUUID(),manager_id:this.state.discountManagerId,manager_pin:this.state.discountManagerPin,reason:this.state.overrideDeclineReason,items});
@@ -979,6 +984,7 @@ this.setState({role,authStep:"in",screen:d,authenticatedUser:user,cashShift:null
 
   saveExpiryWindow=async()=>{
     const days=Number(this.state.expiryAlertDays??this.state.data?.EXPIRY_ALERT_DAYS??30);
+    if(!await this.requestConfirmation('Change the near-expiry alert window to '+days+' day(s)?',{title:'Save Expiry Window',confirmLabel:'Save'}))return;
     try{const r=await this.authPost('/api/inventory/expiry-settings',{days},'PATCH');await this.reloadCatalog();this.setState({expiryDays:days});this.toast(r.message);}catch(e){this.toast(e.message,'error');}
   };
   buildExpirySettings(){
@@ -1000,6 +1006,8 @@ this.setState({role,authStep:"in",screen:d,authenticatedUser:user,cashShift:null
     const f=this.state.supplierContactForm;if(!f)return;
     const checks=[['contactDate','Contact date'],['person','Contact person'],['notes','Discussion'],['outcome','Outcome']].map(([key,label])=>['contact-'+key,String(f[key]||'').trim()?'':label+' is required.']);
     markFields(checks);if(checks.some(c=>c[1]))return;
+    if(!await this.requestConfirmation('Save this supplier contact record?',{title:'Save Supplier Contact',confirmLabel:'Save'}))return;
+    if(this.contactSaving)return;
     this.contactSaving=true;
     try{const r=await this.authPost('/api/receipts/'+encodeURIComponent(f.receiptId)+'/supplier-contacts',f);this.setState({supplierContactForm:null});await this.reloadPurchasing();this.toast(r.message);}catch(e){this.toast(e.message,'error');}finally{this.contactSaving=false;}
   };
@@ -1024,7 +1032,7 @@ this.setState({role,authStep:"in",screen:d,authenticatedUser:user,cashShift:null
   setRefundClass=cls=>()=>this.setState({refundClass:cls});
   processRefund=()=>this.submitManagerAction("refund");
   chooseRefundAction=action=>{ if(this.approvalBusy) return; this.setState({refundAction:action,returnRequestKey:null,refundQuantities:{},refundClass:"",approvalManagerId:"",approvalPin:"",exchangeReplacement:"",exchangeTendered:"",refundRestock:true,refundError:""}); };
-  submitManagerAction=action=>{
+  submitManagerAction=async action=>{
     if(!action || action!==this.state.refundAction) return;
     if(this.approvalBusy || !this.state.refundTxn) return;
     {const m=this.state,lines=action==="refund"?(m.refundTxn.lines||[]):[],qty=l=>String(m.refundQuantities?.[l.productId]??'').trim(),none=!lines.some(l=>Number(qty(l))>0);
@@ -1034,6 +1042,8 @@ this.setState({role,authStep:"in",screen:d,authenticatedUser:user,cashShift:null
     const returnItems=action==="refund"?Object.entries(this.state.refundQuantities||{}).filter(([id,qty])=>Number(qty)>0).map(([id,qty])=>({productId:Number(id),qty:Number(qty)})):null;
     if(action==="refund"&&(!returnItems.length||returnItems.some(l=>!Number.isInteger(l.qty)))){this.setState({refundError:"Enter a positive whole refund quantity for at least one item."});return;}
     if(returnItems?.some(item=>{const line=(this.state.refundTxn.lines||[]).find(l=>Number(l.productId)===item.productId);return !line||item.qty>line.qty-line.refundedQty;})){this.setState({refundError:"Refund quantity exceeds the remaining purchased quantity."});return;}
+    if(!await this.requestConfirmation('Submit this '+action+' for transaction '+this.state.refundTxn.uuid+'? This uses the manager approval PIN you entered and cannot be undone.',{title:action.charAt(0).toUpperCase()+action.slice(1)+' Transaction',confirmLabel:'Submit '+action.charAt(0).toUpperCase()+action.slice(1),danger:action==='void'}))return;
+    if(this.approvalBusy)return;
     const requestKey=this.state.returnRequestKey||crypto.randomUUID();this.setState({returnRequestKey:requestKey});
     this.approvalBusy=true;
     this.authPost(`/api/transactions/${encodeURIComponent(this.state.refundTxn.uuid)}`,{
@@ -1047,16 +1057,17 @@ this.setState({role,authStep:"in",screen:d,authenticatedUser:user,cashShift:null
     }).catch(error=>this.setState({refundError:error.message,approvalPin:""})).finally(()=>{this.approvalBusy=false;});
   };
   setExchangeReplacement=e=>this.setState({exchangeReplacement:e.target.value,exchangeTendered:"",returnRequestKey:null});
-  saveManagerPin=()=>{
+  saveManagerPin=async()=>{
     const pin=this.state.newApprovalPin||'',again=this.state.confirmApprovalPin||'';
     const checks=[['newApprovalPin',/^\d{4}$/.test(pin)?'':'Enter exactly 4 digits.'],['confirmApprovalPin',!again?'Confirm the new PIN.':again!==pin?'PINs do not match.':'']];
     markFields(checks);if(checks.some(c=>c[1]))return;
+    if(!await this.requestConfirmation('Change your manager approval PIN? The new PIN will be required for refunds, voids and overrides.',{title:'Change Approval PIN',confirmLabel:'Change PIN'}))return;
     this.authPost("/manager/approval-pin",{pin:this.state.newApprovalPin||"",pin_confirmation:this.state.confirmApprovalPin||"",current_pin:this.state.currentApprovalPin||null})
       .then(res=>{this.setState({newApprovalPin:"",confirmApprovalPin:"",currentApprovalPin:""});this.toast(res.message);})
       .catch(error=>this.toast(error.message,"error"));
   };
   openPinReset=async()=>{this.setState({pinResetOpen:true,pinResetSent:'',pinResetCode:'',pinResetNew:'',pinResetConfirm:'',pinResetBusy:true});try{const res=await this.authPost('/manager/approval-pin/code',{});this.setState({pinResetSent:res.message,pinResetBusy:false});}catch(e){this.setState({pinResetBusy:false,pinResetOpen:false});this.toast(e.message,'error');}};
-  submitPinReset=async()=>{const s=this.state;const checks=[['pinResetCode',/^\d{6}$/.test(s.pinResetCode)?'':'Enter the 6-digit code.'],['pinResetNew',/^\d{4}$/.test(s.pinResetNew)?'':'Enter exactly 4 digits.'],['pinResetConfirm',s.pinResetConfirm!==s.pinResetNew?'PINs do not match.':'']];markFields(checks);if(checks.some(c=>c[1]))return;this.setState({pinResetBusy:true});try{const res=await this.authPost('/manager/approval-pin/reset',{code:s.pinResetCode,pin:s.pinResetNew,pin_confirmation:s.pinResetConfirm});this.setState({pinResetOpen:false,pinResetBusy:false,pinResetCode:'',pinResetNew:'',pinResetConfirm:''});this.toast(res.message);}catch(e){this.setState({pinResetBusy:false});this.toast(e.message,'error');}};
+  submitPinReset=async()=>{const s=this.state;const checks=[['pinResetCode',/^\d{6}$/.test(s.pinResetCode)?'':'Enter the 6-digit code.'],['pinResetNew',/^\d{4}$/.test(s.pinResetNew)?'':'Enter exactly 4 digits.'],['pinResetConfirm',s.pinResetConfirm!==s.pinResetNew?'PINs do not match.':'']];markFields(checks);if(checks.some(c=>c[1]))return;if(!await this.requestConfirmation('Reset your manager approval PIN with the new PIN you entered?',{title:'Reset Approval PIN',confirmLabel:'Reset PIN'}))return;this.setState({pinResetBusy:true});try{const res=await this.authPost('/manager/approval-pin/reset',{code:s.pinResetCode,pin:s.pinResetNew,pin_confirmation:s.pinResetConfirm});this.setState({pinResetOpen:false,pinResetBusy:false,pinResetCode:'',pinResetNew:'',pinResetConfirm:''});this.toast(res.message);}catch(e){this.setState({pinResetBusy:false});this.toast(e.message,'error');}};
   buildPinResetDialog(){
     const h=React.createElement,s=this.state;if(!s.pinResetOpen)return null;
     const input=(key,label,props={})=>h('label',{key,className:'field-group'},[label,h('input',{type:'password',inputMode:'numeric','data-field':key,autoComplete:'off',value:s[key],onChange:e=>this.setState({[key]:e.target.value.replace(/\D/g,'')}),...props})]);
@@ -1130,19 +1141,20 @@ this.setState({role,authStep:"in",screen:d,authenticatedUser:user,cashShift:null
   openSupplierDetail=id=>()=>this.setState({supplierDetailId:id,supplierDetailTab:'performance',supplierBalanceDetail:null});
   closeSupplierDetail=()=>this.setState({supplierDetailId:null});
   approveAdjustment=id=>async()=>{ const a=(this.state.adjustmentsLocal||[]).find(x=>x.id===id),p=(this.state.data?.PRODUCTS||[]).find(x=>String(x.id)===String(a?.productId)),stock=Number(p?.stockOnHand??p?.stock); if(!await this.requestConfirmation('Approve this adjustment'+(p?' for '+this.productLabel(p)+'? Stock on hand will change from '+stock+' to '+(stock+Number(a.qtyChange))+'.':'? Stock will change immediately.'),{title:'Approve Adjustment'}))return; this.authPost(`/api/inventory/adjustments/${encodeURIComponent(id)}`,{status:"Approved"},"PATCH").then(()=>{ this.setState(s=>({adjustmentsLocal:s.adjustmentsLocal.map(a=>a.id===id?{...a,status:"Approved"}:a)})); this.reloadCatalog().catch(()=>{}); this.pushMgrNotification("Adjustment Approved",`Inventory Adjustment ${id} was Approved by Admin`,"Standard",null); }).catch(error=>this.toast("Adjustment approval could not be saved: "+error.message,"error")); };
-  rejectAdjustment=id=>()=>{ this.authPost(`/api/inventory/adjustments/${encodeURIComponent(id)}`,{status:"Rejected"},"PATCH").then(()=>{ this.setState(s=>({adjustmentsLocal:s.adjustmentsLocal.map(a=>a.id===id?{...a,status:"Rejected"}:a)})); this.pushMgrNotification("Adjustment Rejected",`Inventory Adjustment ${id} was Rejected by Admin`,"Critical",null); }).catch(error=>this.toast("Adjustment rejection could not be saved: "+error.message,"error")); };
+  rejectAdjustment=id=>async()=>{ if(!await this.requestConfirmation('Reject adjustment '+id+'? The stock will not change.',{title:'Reject Adjustment',confirmLabel:'Reject',danger:true}))return; this.authPost(`/api/inventory/adjustments/${encodeURIComponent(id)}`,{status:"Rejected"},"PATCH").then(()=>{ this.setState(s=>({adjustmentsLocal:s.adjustmentsLocal.map(a=>a.id===id?{...a,status:"Rejected"}:a)})); this.pushMgrNotification("Adjustment Rejected",`Inventory Adjustment ${id} was Rejected by Admin`,"Critical",null); }).catch(error=>this.toast("Adjustment rejection could not be saved: "+error.message,"error")); };
   setNewAdjField=field=>e=>this.setState(s=>({newAdjForm:{...s.newAdjForm,[field]:e.target.value}}));
-  submitAdjustment=()=>{
+  submitAdjustment=async()=>{
     const f=this.state.newAdjForm,q=Number(f.qtyChange);
     markFields([['adjProduct',f.productId?'':'Select a product.'],['adjQty',Number.isInteger(q)&&q>0?'':'Enter a whole quantity above zero.'],['adjComment',f.comment.trim()?'':'Comment is required.']]);
     if(!f.productId||!Number.isInteger(q)||q<=0||!f.comment.trim()||!f.reason.trim()){this.toast("Select an item, positive whole quantity, reason, and comment.","error");return;}
+    if(!await this.requestConfirmation('Submit this adjustment of '+q+' unit(s) ('+f.reason+')? It will wait for Admin approval.',{title:'Submit Adjustment',confirmLabel:'Submit'}))return;
     this.authPost("/api/inventory/adjustments",{productId:Number(f.productId),qtyChange:-q,reason:f.reason,comment:f.comment})
       .then(res=>{this.setState({newAdjForm:{productId:"",qtyChange:"",reason:"Shrinkage",comment:""}});this.toast(res.message);return this.reloadCatalog();}).catch(error=>this.toast(error.message,"error"));
   };
-  requestConfirmation=(message,{title='Confirm Action',reason=false}={})=>{
+  requestConfirmation=(message,{title='Confirm Action',reason=false,confirmLabel='Confirm',danger=false}={})=>{
     if(this.confirmationResolve)return Promise.resolve(false);
     this.confirmationFocus=typeof document!=='undefined'?document.activeElement:null;
-    return new Promise(resolve=>{this.confirmationResolve=resolve;this.setState({confirmation:{title,message,reason},confirmationReason:'',confirmationError:''});});
+    return new Promise(resolve=>{this.confirmationResolve=resolve;this.setState({confirmation:{title,message,reason,confirmLabel,danger},confirmationReason:'',confirmationError:''});});
   };
   finishConfirmation=accepted=>{
     const dialog=this.state.confirmation;
@@ -1172,7 +1184,7 @@ this.setState({role,authStep:"in",screen:d,authenticatedUser:user,cashShift:null
       h('h2',{id:'confirmation-title'},d.title),h('p',{id:'confirmation-message'},d.message),
       d.reason?h('label',{className:'field-group'},['Reason *',h('textarea',{maxLength:2000,value:this.state.confirmationReason||'',onChange:e=>this.setState({confirmationReason:e.target.value,confirmationError:''})})]):null,
       this.state.confirmationError?h('p',{role:'alert',className:'form-error'},this.state.confirmationError):null,
-      h('footer',{className:'dialog-actions'},[h('button',{type:'button',className:'kita-button',autoFocus:true,onClick:()=>this.finishConfirmation(false)},'Cancel'),h('button',{type:'button',...(/archive|deactivate|cancel remaining|removal|recall|delete|reject|void|^end |close this cash/i.test(d.title+' '+d.message)&&!/reactivate|release recall|leave/i.test(d.title+' '+d.message)?{className:'kita-button kita-button--danger','data-action-tone':'red'}:{className:'kita-button kita-button--primary'}),onClick:()=>this.finishConfirmation(true)},'Confirm')])]);
+      h('footer',{className:'dialog-actions'},[h('button',{type:'button',className:'kita-button',autoFocus:true,onClick:()=>this.finishConfirmation(false)},'Cancel'),h('button',{type:'button',...(d.danger||/archive|deactivate|cancel remaining|removal|recall|delete|reject|void|^end |close this cash/i.test(d.title+' '+d.message)&&!/reactivate|release recall|leave/i.test(d.title+' '+d.message)?{className:'kita-button kita-button--danger','data-action-tone':'red'}:{className:'kita-button kita-button--primary'}),onClick:()=>this.finishConfirmation(true)},d.confirmLabel||'Confirm')])]);
   }
   openCashierModal=(mode,cashier)=>this.openAcctModal(mode==="add"?"create":"edit",cashier);
   closeCashierModal=this.closeAcctModal;
@@ -1181,11 +1193,12 @@ this.setState({role,authStep:"in",screen:d,authenticatedUser:user,cashShift:null
   closePriceEdit=()=>this.setState({priceEditOpen:false,priceEditTarget:null});
   setPriceEditValue=e=>this.setState({priceEditValue:e.target.value});
   setPriceEditReason=e=>this.setState({priceEditReason:e.target.value});
-  savePriceEdit=()=>{
+  savePriceEdit=async()=>{
     const {priceEditTarget:t,priceEditValue,priceEditReason}=this.state;
     markFields([['priceValue',this.validAmount(priceEditValue)&&(t.field!=='price'||Number(priceEditValue)>0)?'':'Enter a valid price.'],['priceReason',priceEditReason.trim()?'':'Reason is required.']]);
     if(!priceEditReason.trim()||!this.validAmount(priceEditValue)||(t.field==='price'&&Number(priceEditValue)<=0)){this.toast("Enter a positive unit price and a reason.","error");return;}
     const p=this.state.productsLocal.find(p=>p.id===t.productId);
+    if(!await this.requestConfirmation('Change the '+(t.field==='price'?'Selling Price':'Unit Cost')+' of '+this.productLabel(p)+' from '+peso(p[t.field])+' to '+peso(Number(priceEditValue))+'?',{title:'Change Price',confirmLabel:'Save'}))return;
     this.authPost(`/api/products/${p.id}`,{...p,[t.field]:Number(priceEditValue),reason:priceEditReason},"PATCH")
       .then(()=>{this.setState({priceEditOpen:false});this.toast("Price saved.");return this.reloadCatalog();}).catch(error=>this.toast(error.message,"error"));
   };
@@ -1196,9 +1209,10 @@ this.setState({role,authStep:"in",screen:d,authenticatedUser:user,cashShift:null
   setDamagePickerSearch=e=>this.setState({damagePickerSearch:e.target.value});
   selectDamageProduct=id=>()=>this.setState(s=>({addDamageForm:{...s.addDamageForm,productId:id},damagePickerOpen:false}));
   stepDamageQty=delta=>()=>this.setState(s=>({addDamageForm:{...s.addDamageForm,qty:Math.max(1,(parseInt(s.addDamageForm.qty,10)||1)+delta)}}));
-  confirmAddDamage=()=>{
+  confirmAddDamage=async()=>{
     const {productId,qty}=this.state.addDamageForm,q=Number(qty);
     if(!productId||!Number.isInteger(q)||q<=0){this.toast("Select a product and enter a positive whole quantity.","error");return;}
+    if(!await this.requestConfirmation('Report '+q+' damaged unit(s)? This submits an adjustment for Admin approval.',{title:'Report Damage',confirmLabel:'Submit',danger:true}))return;
     this.authPost("/api/inventory/adjustments",{productId:Number(productId),qtyChange:-q,reason:"Damaged",comment:"Damaged item reported from inventory"})
       .then(()=>{this.setState({addDamageOpen:false});this.toast("Damage adjustment submitted for Admin approval.");return this.reloadCatalog();}).catch(error=>this.toast(error.message,"error"));
   };
@@ -1216,6 +1230,8 @@ this.setState({role,authStep:"in",screen:d,authenticatedUser:user,cashShift:null
     const f=this.state.categoryForm;
     markFields([['categoryName',(f.name||'').trim()?'':'Category name is required.'],['categoryClass',["Perishable","Non-Perishable"].includes(f.classification)?'':'Select a classification.']]);
     if(!(f.name||"").trim()||!["Perishable","Non-Perishable"].includes(f.classification)){this.setState({categoryError:"Enter a category name and classification."});return;}
+    if(!await this.requestConfirmation((this.state.categoryEditing?'Save the changes to category ':'Add category ')+(f.name||'').trim()+'?',{title:this.state.categoryEditing?'Save Category':'Add Category',confirmLabel:this.state.categoryEditing?'Save':'Add'}))return;
+    if(this.categoryBusy)return;
     this.categoryBusy=true;
     try{
       const original=this.state.categoryEditing?this.state.categoryOriginalName:null;
@@ -1248,8 +1264,9 @@ this.setState({role,authStep:"in",screen:d,authenticatedUser:user,cashShift:null
   toggleInvSelect=id=>()=>this.setState(s=>({invSelected:{...s.invSelected,[id]:!s.invSelected[id]}}));
   moveInvSelectedToArchive=()=>this.archiveAction('archive','products',Object.keys(this.state.invSelected||{}).filter(k=>this.state.invSelected[k]));
   toggleCatSelect=name=>()=>this.setState(s=>({catSelected:{...s.catSelected,[name]:!s.catSelected[name]}}));
-  moveCatSelectedToArchive=()=>{ const names=Object.keys(this.state.catSelected).filter(k=>this.state.catSelected[k]);
+  moveCatSelectedToArchive=async()=>{ const names=Object.keys(this.state.catSelected).filter(k=>this.state.catSelected[k]);
     if(!names.length){ this.toast("Select at least one category.","error"); return; }
+    if(!await this.requestConfirmation('Archive '+names.length+' categor'+(names.length===1?'y':'ies')+'? Records remain available in Archive.',{title:'Archive Categories',confirmLabel:'Archive',danger:true}))return;
     this.authPost('/api/inventory/workflows/archive',{kind:'categories',ids:names}).then(r=>{this.setState({catSelected:{}});this.toast(r.message);return this.reloadCatalog();}).catch(e=>this.toast(e.message,'error'));
   };
   // ---- Manager Supplier module ----
@@ -1269,6 +1286,8 @@ this.setState({role,authStep:"in",screen:d,authenticatedUser:user,cashShift:null
     const badEmail=!!String(f.email||'').trim()&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(f.email).trim());
     markFields([['sup-name',f.name.trim()?'':'Supplier name is required.'],['sup-email',badEmail?'Enter a valid email.':'']]);
     if(!f.name.trim()){this.toast('Supplier name is required.','error');return;}
+    if(!await this.requestConfirmation((f.id?'Save the changes to supplier ':'Add supplier ')+f.name.trim()+'?',{title:f.id?'Save Supplier':'Add Supplier',confirmLabel:f.id?'Save':'Add'}))return;
+    if(this.supplierSaving)return;
     this.supplierSaving=true;
     try{
       const payload=Object.fromEntries(['name','contact','phone','email','address','notes'].map(key=>[key,f[key]||'']));
@@ -1287,6 +1306,8 @@ this.setState({role,authStep:"in",screen:d,authenticatedUser:user,cashShift:null
   persistSupplierProducts=async(supplierId,products)=>{
     if(this.supplierSaving)return;
     const supplier=this.state.suppliersLocal.find(s=>s.id===supplierId);if(!supplier)return;
+    if(!await this.requestConfirmation('Save the changes to the products of '+supplier.name+'?',{title:'Save Supplier Products',confirmLabel:'Save'})){try{await this.reloadCatalog();}catch(e){}this.setState({supMgrProductPickerOpen:false});return;}
+    if(this.supplierSaving)return;
     this.supplierSaving=true;
     try{await this.authPost('/api/suppliers/'+supplierId,{...supplier,products},'PATCH');await this.reloadCatalog();this.setState({supMgrProductPickerOpen:false});this.toast('Supplier products saved.');}
     catch(e){this.toast(e.message,'error');}finally{this.supplierSaving=false;}
@@ -1313,7 +1334,9 @@ this.setState({role,authStep:"in",screen:d,authenticatedUser:user,cashShift:null
       this.setState({acctError:"Enter first name, last name, and a valid email."});return;
     }
     const original=(this.state.accountsLocal||[]).find(a=>a.id===f.id&&a.role===f.role);
-    if(!creating&&original&&original.status!==f.status&&!await this.confirmAccountStatus(f))return;
+    const statusChanged=!creating&&original&&original.status!==f.status;
+    if(statusChanged&&!await this.confirmAccountStatus(f))return;
+    if(!statusChanged&&!await this.requestConfirmation(creating?'Create a '+f.role+' account for '+f.email+'? A setup email will be sent to this address.':'Save the changes to '+((f.first_name||'')+' '+(f.last_name||'')).trim()+'?',{title:creating?'Create Account':'Save Account',confirmLabel:creating?'Create':'Save'}))return;
     if(this.accountBusy)return;
     this.accountBusy=true;
     const payload={first_name:f.first_name,last_name:f.last_name,email:f.email,...(this.state.role==="superadmin"?{}:{username:f.username||null}),role:creating?(this.state.role==="manager"?"cashier":this.state.role==="admin"?"manager":"admin"):f.role,status:f.status,...(this.state.role==="superadmin"?{}:{schedule:f.schedule||null})};
@@ -1353,7 +1376,7 @@ this.setState({role,authStep:"in",screen:d,authenticatedUser:user,cashShift:null
   suppliersForCategory=category=>{
     return (this.state.data?.SUPPLIERS||[]).filter(s=>s.status==='Active'&&!s.archivedAt);
   };
-  saveRegistration=()=>{
+  saveRegistration=async()=>{
     if(this.registrationBusy)return;
     const requiredFields={regProductName:'Product Name',regCategory:'Category',regBrandId:'Brand',regSize:'Size',regSizeUnit:'Size Unit',regStockUnit:'Stock Unit',regUnitPrice:'Unit Cost',...(this.state.regParentId?{regVariantLabel:'Variant label'}:{}),...(this.state.regEditing?{regEditReason:'Reason for changes'}:{})};
     const missing=Object.entries(requiredFields).filter(([key])=>this.state[key]==null||String(this.state[key]).trim()==='').map(([,label])=>label);
@@ -1392,7 +1415,7 @@ this.setState({role,authStep:"in",screen:d,authenticatedUser:user,cashShift:null
     const nextId=Math.max(0,...catalog.map(p=>Number(p.id)||0))+1;
     const supplier=(data.SUPPLIERS||[]).find(s=>s.name===regSupplier);
     const product={id:nextId,name,category:regCategory,vatClass:"VAT-Exempt",price,cost,stock:qty,minStock:0,unit:regStockUnit||"Piece",status:regStatus||"Active",batch:regBatch||"",lot:regLot||"",expiry:regExpiry||"",barcode,supplierId:supplier?supplier.id:regSupplier,parentId:null,variantLabel:"",purchaseUnit,stockUnit:regStockUnit||"Piece",conversionFactor,barcodeStatus:barcode?"Scanned":"Pending receiving",archivedAt:null,archivedBy:null,unitPrice:Number(unitPrice)};
-    const editing=!!this.state.regEditing;this.registrationBusy=true;this.setState({registrationSaving:true,registrationError:"",registrationNotice:null});
+    const editing=!!this.state.regEditing;if(!await this.requestConfirmation((editing?'Save the changes to ':'Register ')+'product '+name+'?',{title:editing?'Save Product':'Register Product',confirmLabel:editing?'Save':'Register'}))return;if(this.registrationBusy)return;this.registrationBusy=true;this.setState({registrationSaving:true,registrationError:"",registrationNotice:null});
     this.authPost("/api/products"+(this.state.regEditing?"/"+this.state.regEditing:""),{parentId:this.state.regParentId?Number(this.state.regParentId):null,variantLabel:this.state.regVariantLabel||'',reason:this.state.regEditReason||null,manufacturer:this.state.regManufacturer||null,description:this.state.regDescription||null,unitPrice:Number(unitPrice),brandId:this.state.regBrandId||null,subcategoryId:this.state.regSubcategoryId||null,size:this.state.regSize||null,sizeUnit:this.state.regSizeUnit||null,name,category:regCategory,vatClass:"VAT-Exempt",...(hasPrice?{price}:{}),cost,stock:qty,purchaseUnit,stockUnit:regStockUnit,conversionFactor},this.state.regEditing?"PATCH":"POST").then(response=>{
       const savedProduct={...product,...response.product};
       this.setState({productsLocal:[...catalog.filter(p=>p.id!==savedProduct.id),savedProduct],regSaved:true,regSavedEdit:editing,regSku:String(response.product.id),regBarcode:barcode,regRegisteredQty:qty});
@@ -1443,6 +1466,8 @@ this.setState({role,authStep:"in",screen:d,authenticatedUser:user,cashShift:null
     for(const pid of productIds){ const conflict=promotionsLocal.find(pr=>!pr.endedAt && pr.productIds.includes(pid) && !(promoEndDate<pr.startDate||promoStartDate>pr.endDate));
       if(conflict){ const p=data.PRODUCTS.find(pp=>pp.id===pid); markFields([[promoType==='Category-Wide'?'promoCategory':'promoItems','Overlaps an existing promotion.']]); this.toast(`Conflict: "${p.name}" already has an overlapping promotion "${conflict.name}".`,"error"); return; } }
     const name = promoType==="Category-Wide" ? promoCategory+" Category Promo" : promoType==="Seasonal" ? (promoOccasionName||"Seasonal Promo") : promoType+" Promo";
+    if(!await this.requestConfirmation('Create the "'+name+'" promotion of '+pct+'% from '+promoStartDate+' to '+promoEndDate+'?',{title:'Create Promotion',confirmLabel:'Create'}))return;
+    if(this.promotionSaving)return;
     this.promotionSaving=true;
     try{
       await this.authPost('/api/promotions',{name,productIds,type:promoType,discountPct:pct,startDate:promoStartDate,endDate:promoEndDate,occasionName:promoOccasionName||null,category:promoType==='Category-Wide'?promoCategory:null});
@@ -1736,8 +1761,8 @@ this.setState({role,authStep:"in",screen:d,authenticatedUser:user,cashShift:null
   loadCashShiftHistory=async()=>{try{const r=await this.sessionFetch('/api/cashier-shifts/history',{headers:{Accept:'application/json'},credentials:'same-origin'});const d=await r.json();if(!r.ok)throw new Error(d.message);this.setState({cashShiftHistory:d.shifts||[]});}catch(e){this.toast(e.message,'error');}};
   amountError=(value,label,zeroAllowed=true)=>String(value??'').trim()===''?label+' is required.':!this.validAmount(String(value).trim())||(!zeroAllowed&&Number(value)<=0)?'Enter a valid amount'+(zeroAllowed?'.':' above zero.'):'';
   checkFields=checks=>{markFields(checks);return !checks.some(c=>c[1]);};
-  openCashShift=async()=>{if(!this.checkFields([['openingCash',this.amountError(this.state.openingCash,'Starting cash')]]))return;try{await this.authPost('/api/cashier-shifts',{openingCash:this.state.openingCash});this.setState({openingCash:''});await this.loadCashShift();this.toast('Cash drawer shift opened.');}catch(e){this.toast(e.message,'error');}};
-  moveCashShift=async()=>{const m=this.state;if(!this.checkFields([['moveAmount',this.amountError(m.cashMoveAmount,'Amount',false)],['moveReason',String(m.cashMoveReason||'').trim()?'':'Reason is required.'],['moveManager',m.cashMoveManagerId?'':'Select the approving manager.'],['movePin',/^\d{4}$/.test(m.cashMovePin||'')?'':'Enter the 4-digit PIN.']]))return;try{await this.authPost('/api/cashier-shifts/movement',{type:this.state.cashMoveType,amount:this.state.cashMoveAmount,reason:this.state.cashMoveReason,manager_id:this.state.cashMoveManagerId,manager_pin:this.state.cashMovePin});this.setState({cashMoveAmount:'',cashMoveReason:'',cashMovePin:'',cashDialog:null});await this.loadCashShift();this.toast('Cash movement recorded.');}catch(e){this.setState({cashMovePin:''});this.toast(e.message,'error');}};
+  openCashShift=async()=>{if(!this.checkFields([['openingCash',this.amountError(this.state.openingCash,'Starting cash')]]))return;if(!await this.requestConfirmation('Open the cash drawer shift with starting cash of '+peso(this.state.openingCash)+'?',{title:'Open Shift',confirmLabel:'Open Shift'}))return;try{await this.authPost('/api/cashier-shifts',{openingCash:this.state.openingCash});this.setState({openingCash:''});await this.loadCashShift();this.toast('Cash drawer shift opened.');}catch(e){this.toast(e.message,'error');}};
+  moveCashShift=async()=>{const m=this.state;if(!this.checkFields([['moveAmount',this.amountError(m.cashMoveAmount,'Amount',false)],['moveReason',String(m.cashMoveReason||'').trim()?'':'Reason is required.'],['moveManager',m.cashMoveManagerId?'':'Select the approving manager.'],['movePin',/^\d{4}$/.test(m.cashMovePin||'')?'':'Enter the 4-digit PIN.']]))return;if(!await this.requestConfirmation('Record cash '+String(m.cashMoveType||'movement').toLowerCase()+' of '+peso(m.cashMoveAmount)+'? Reason: '+String(m.cashMoveReason||'').trim()+'.',{title:'Record Cash Movement',confirmLabel:'Record'}))return;try{await this.authPost('/api/cashier-shifts/movement',{type:this.state.cashMoveType,amount:this.state.cashMoveAmount,reason:this.state.cashMoveReason,manager_id:this.state.cashMoveManagerId,manager_pin:this.state.cashMovePin});this.setState({cashMoveAmount:'',cashMoveReason:'',cashMovePin:'',cashDialog:null});await this.loadCashShift();this.toast('Cash movement recorded.');}catch(e){this.setState({cashMovePin:''});this.toast(e.message,'error');}};
   closeCashShift=async()=>{const m=this.state,over=String(m.countedCash??'').trim()!==''&&Math.round((Number(m.countedCash)-Number(m.cashShiftExpected||0))*100)!==0;if(!this.checkFields([['countedCash',this.amountError(m.countedCash,'Cash counted')],['differenceReason',over&&!String(m.differenceReason||'').trim()?'Explain the shortage or excess.':'']]))return;if(!await this.requestConfirmation('Close this cash drawer shift? Expected '+peso(m.cashShiftExpected)+', counted '+peso(m.countedCash)+'. A closed shift cannot be reopened.',{title:'Close Shift'}))return;try{const r=await this.authPost('/api/cashier-shifts/close',{countedCash:this.state.countedCash,differenceReason:this.state.differenceReason});this.setState({countedCash:'',differenceReason:'',cashDialog:null,cashShift:r.shift,cashShiftExpected:r.shift.expected_cash});await this.loadCashShift();await this.loadCashShiftHistory();window.open('/api/cashier-shifts/'+r.shift.id+'/report','_blank','noopener');this.toast('Shift closed.');}catch(e){this.toast(e.message,'error');}};
   buildCashShift=(asPrompt=false)=>{
     const h=React.createElement,s=this.state,shift=s.cashShift,field=(label,value,onChange,extra={})=>h('label',{className:'field-group'},[label,h('input',{type:'number',min:0,step:'0.01',value,onChange,...extra})]);
@@ -1974,6 +1999,8 @@ this.setState({role,authStep:"in",screen:d,authenticatedUser:user,cashShift:null
     markFields(lines.flatMap((l,i)=>[['cart-qty-'+i,Number.isInteger(l.qty)&&l.qty>0?'':'Enter a whole quantity above zero.'],['cart-pieces-'+i,Object.hasOwn(l,'stockUnitsPerOrder')&&(!Number.isInteger(l.stockUnitsPerOrder)||l.stockUnitsPerOrder<1)?'Required':''],['cart-cost-'+i,this.validAmount(String(l.unitCost))&&Number(l.unitCost)>0?'':'Enter a cost above zero.']]));
     if(lines.some(l=>Object.hasOwn(l,'stockUnitsPerOrder')&&(!Number.isInteger(l.stockUnitsPerOrder)||l.stockUnitsPerOrder<1||l.qty*l.stockUnitsPerOrder>1000000))){this.toast('Enter a positive whole number of stock units per package. Total stock units cannot exceed 1,000,000.','error');return;}
     if(!lines.length||lines.some(l=>!l.supplierId||!Number.isInteger(l.qty)||l.qty<=0)||new Set(lines.map(l=>l.supplierId)).size!==1){this.toast('Add positive whole quantities and select one supplier for this PO.','error');return;}
+    if(!await this.requestConfirmation('Submit this purchase request with '+lines.length+' item(s) for approval?',{title:'Submit Purchase Request',confirmLabel:'Submit'}))return;
+    if(this.purchaseBusy)return;
     this.purchaseBusy=true;
     // The database assigns the PO number; retain a separate retry key after network errors.
     this.purchaseSubmissionKey=this.purchaseSubmissionKey||crypto.randomUUID();
@@ -1986,6 +2013,8 @@ this.setState({role,authStep:"in",screen:d,authenticatedUser:user,cashShift:null
   savePurchaseSupplier=async()=>{
     if(this.supplierSaving)return;
     const named=String(this.state.purchaseSupplierDraft?.name||'').trim();markFields([['quick-name',named?'':'Supplier name is required.']]);if(!named)return;
+    if(!await this.requestConfirmation('Add supplier '+named+'?',{title:'Add Supplier',confirmLabel:'Add'}))return;
+    if(this.supplierSaving)return;
     this.supplierSaving=true;
     try{const result=await this.authPost('/api/suppliers',this.state.purchaseSupplierDraft||{});this.setState({newReqSupplier:String(result.supplier.id),purchaseSupplierOpen:false,purchaseSupplierDraft:{}});await this.reloadCatalog();this.toast(result.message);}
     catch(error){this.toast(error.message,'error');}finally{this.supplierSaving=false;}
@@ -2056,6 +2085,8 @@ this.setState({role,authStep:"in",screen:d,authenticatedUser:user,cashShift:null
     if(action==='modify'&&!edited)return;
     if(action!=='disapproved'&&edited&&!note.trim()){markFields([['reviewReason','Reason is required for changes.']]);this.setState({purchaseReviewError:'Enter a reason for changing purchase quantities or removing items.'});return;}
     if(action!=='disapproved'&&(!lines.length||lines.some(l=>!Number.isInteger(l.qty)||l.qty<=0))){this.setState({purchaseReviewError:'Keep at least one item with positive whole quantities.'});return;}
+    if(!await this.requestConfirmation((action==='disapproved'?'Disapprove':action==='modify'?'Save the changes to':'Approve')+' purchase request '+record.id+'?',{title:action==='disapproved'?'Disapprove Request':action==='modify'?'Save Changes':'Approve Request',confirmLabel:action==='disapproved'?'Disapprove':action==='modify'?'Save':'Approve',danger:action==='disapproved'}))return;
+    if(this.reviewBusy)return;
     this.reviewBusy=true;this.setState({purchaseReviewSaving:record.id,purchaseReviewAction:action,purchaseReviewError:''});
     try{const result=await this.authPost(`/api/purchase-requests/${encodeURIComponent(record.id)}`,{action,note,revision:record.revision,...(action==='disapproved'?{}:{lines})},'PATCH');this.setState({purchaseReviewId:null,purchaseReviewRecord:null,purchaseReviewLines:[]});this.toast(result.message);await Promise.all([this.reloadPurchasing(),this.reloadCatalog()]);}
     catch(error){this.setState({purchaseReviewError:error.message});}finally{this.reviewBusy=false;this.setState({purchaseReviewSaving:null,purchaseReviewAction:null});}
@@ -2064,11 +2095,15 @@ this.setState({role,authStep:"in",screen:d,authenticatedUser:user,cashShift:null
     if(this.budgetBusy)return;
     const draft=this.state.receivingBudgetDraft||{};
     if(!this.validAmount(draft.amount)||Number(draft.amount)<=0||!String(draft.reason||'').trim()){this.setState({receiveError:'Enter the additional amount and explain the price increase.'});return;}
+    if(!await this.requestConfirmation('Request an additional budget of '+peso(Number(draft.amount))+' for '+order.id+'? It needs Admin approval.',{title:'Request Budget',confirmLabel:'Submit'}))return;
+    if(this.budgetBusy)return;
     this.budgetBusy=true;this.setState({budgetSaving:true,receiveError:''});
     try{const result=await this.authPost(`/api/purchase-orders/${encodeURIComponent(order.id)}/budget-requests`,{requestKey:draft.key||crypto.randomUUID(),version:this.state.receiveVersion,amount:Number(draft.amount),reason:draft.reason});this.toast(result.message);await this.reloadPurchasing();}
     catch(error){this.setState({receiveError:error.message});}finally{this.budgetBusy=false;this.setState({budgetSaving:false});}
   };
   reviewReceivingBudget=async(entry,action)=>{
+    if(this.budgetBusy)return;
+    {const label=String(action||'').toLowerCase().startsWith('rej')?'Reject':'Approve';if(!await this.requestConfirmation(label+' this budget request?',{title:label+' Budget Request',confirmLabel:label,danger:label==='Reject'}))return;}
     if(this.budgetBusy)return;
     this.budgetBusy=true;this.setState({budgetSaving:true});
     try{const result=await this.authPost(`/api/purchase-budget-requests/${entry.id}`,{action},'PATCH');this.toast(result.message);await this.reloadPurchasing();}
@@ -2190,6 +2225,8 @@ this.setState({role,authStep:"in",screen:d,authenticatedUser:user,cashShift:null
   saveCarryover=async()=>{
     if(this.carryoverBusy)return;
     const f=this.state.carryoverForm;if(!f)return;
+    if(!await this.requestConfirmation('Save this carryover for the unreceived units of '+f.sourcePo+'?',{title:'Save Carryover',confirmLabel:'Save'}))return;
+    if(this.carryoverBusy)return;
     this.carryoverBusy=true;this.setState({carryoverSaving:true});
     try{const result=await this.authPost('/api/purchase-orders/'+encodeURIComponent(f.sourcePo)+'/carryovers',f);this.setState({carryoverForm:null});await this.reloadPurchasing();this.toast(result.message);}catch(e){this.toast(e.message,'error');}finally{this.carryoverBusy=false;this.setState({carryoverSaving:false});}
   };
@@ -2303,6 +2340,8 @@ this.setState({role,authStep:"in",screen:d,authenticatedUser:user,cashShift:null
   submitInspection=async()=>{
     if(this.receivingBusy||!this.state.inspectionReview)return;
     if(!this.reviewInspection())return;
+    if(!await this.requestConfirmation('Submit this stock receipt inspection? Items with issues will wait for Admin review.',{title:'Submit Stock Receipt',confirmLabel:'Submit'}))return;
+    if(this.receivingBusy)return;
     this.receivingBusy=true;this.setState({receivingSaving:true,receiveError:''});
     try{
       const result=await this.authPost('/api/stock-receipts',this.inspectionPayload());
@@ -2318,6 +2357,7 @@ this.setState({role,authStep:"in",screen:d,authenticatedUser:user,cashShift:null
     const note=this.state.stockReceiptReviewNotes?.[record.id]||'';
     if(action!=='post'&&!note.trim()){markFields([['receiptNote-'+record.id,'Review note is required.']]);this.toast('Enter a review note.','error');return;}
     if(action==='post'&&!await this.requestConfirmation('Post accepted inventory for '+record.id+'?'))return;
+    if(action!=='post'){const label=String(action).toLowerCase().startsWith('rej')||String(action).toLowerCase().startsWith('dec')?'Reject':'Approve';if(!await this.requestConfirmation(label+' stock receipt '+record.id+'?',{title:label+' Stock Receipt',confirmLabel:label,danger:label==='Reject'}))return;}
     this.receivingBusy=true;this.setState({receivingSaving:true});
     try{const result=await this.authPost('/api/stock-receipts/'+encodeURIComponent(record.id)+(action==='post'?'/post':'/review'),action==='post'?{}:{action,note},action==='post'?'POST':'PATCH');this.toast(result.message);await Promise.all([this.reloadPurchasing(),this.reloadCatalog()]);}
     catch(error){this.toast(error.message,'error');}finally{this.receivingBusy=false;this.setState({receivingSaving:false});}
@@ -2407,13 +2447,14 @@ this.setState({role,authStep:"in",screen:d,authenticatedUser:user,cashShift:null
   }
   receivingActivity=order=>String(order.received_at||(order.receipts||[]).map(r=>r.received_at||r.date||'').sort().at(-1)||order.request?.approved_at||order.created||'');
   receivingPriceInput=(product,id,disabled=false)=>React.createElement('input',{type:'number',min:'0.01',step:'0.01','aria-label':'Unit price for '+(product?.name||id),value:this.state.receivingPriceDrafts?.[id]??product?.price??'',disabled,onChange:e=>this.setState(s=>({receivingPriceDrafts:{...(s.receivingPriceDrafts||{}),[id]:e.target.value}}))});
-  assignReceivedBarcode=(productId,receiptId)=>{
+  assignReceivedBarcode=async(productId,receiptId)=>{
     const barcode=String(this.state.receivingBarcodeDrafts?.[productId]||'').trim();
     markFields([['barcode-'+productId,barcode?'':'Barcode is required.']]);
     if(!barcode){this.toast('Enter the barcode before assigning it.','error');return;}
     const product=(this.state.productsLocal||this.state.data?.PRODUCTS||[]).find(p=>Number(p.id)===Number(productId));
     const price=this.state.receivingPriceDrafts?.[productId]??product?.price;
     if(!this.validAmount(price)||Number(price)<=0){this.toast('Enter a unit price greater than zero before registering the barcode.','error');return;}
+    if(!await this.requestConfirmation('Assign barcode '+barcode+' to '+this.productLabel(product||{name:'product '+productId})+' at '+peso(Number(price))+'?',{title:'Assign Barcode',confirmLabel:'Assign'}))return;
     this.authPost('/api/products/'+productId+'/barcode',{barcode,receiptId,price:Number(price)}).then(()=>this.reloadCatalog()).then(()=>this.setState(s=>({receivingBarcodeDrafts:{...(s.receivingBarcodeDrafts||{}),[productId]:''},receivingPriceDrafts:{...(s.receivingPriceDrafts||{}),[productId]:undefined}}))).then(()=>this.toast('Barcode and unit price saved.')).catch(error=>this.toast(error.message,'error'));
   };
   deliveryOverdue(order){
@@ -2509,7 +2550,7 @@ this.setState({role,authStep:"in",screen:d,authenticatedUser:user,cashShift:null
   saveDeliveryPlan=async order=>{
     if(this.state.deliveryPlanSaving)return;
     const f=this.deliveryPlanFor(order);
-    if(!this.checkFields([['supplierSentVia',f.supplierSentDate&&!f.supplierSentVia?'Select how it was sent.':''],['supplierSentDate',!f.supplierSentDate&&f.supplierSentVia?'Enter the date it was sent.':'']]))return;this.setState({deliveryPlanSaving:true});
+    if(!this.checkFields([['supplierSentVia',f.supplierSentDate&&!f.supplierSentVia?'Select how it was sent.':''],['supplierSentDate',!f.supplierSentDate&&f.supplierSentVia?'Enter the date it was sent.':'']]))return;if(!await this.requestConfirmation('Save the delivery plan for '+f.id+'?',{title:'Save Delivery Plan',confirmLabel:'Save'}))return;this.setState({deliveryPlanSaving:true});
     try{const result=await this.authPost('/api/purchase-orders/'+encodeURIComponent(f.id)+'/plan',{expectedDeliveryDate:f.expectedDeliveryDate||null,supplierSentDate:f.supplierSentDate||null,supplierSentVia:f.supplierSentVia||null,supplierSentNote:f.supplierSentNote||''},'PATCH');this.setState({deliveryPlan:null});await this.reloadPurchasing();this.toast(result.message);}catch(e){this.toast(e.message,'error');}finally{this.setState({deliveryPlanSaving:false});}
   };
   buildPurchaseTracking(order,request=null){
@@ -2688,6 +2729,12 @@ this.setState({role,authStep:"in",screen:d,authenticatedUser:user,cashShift:null
   };
   saveInventoryWorkflow=async(path,payload)=>{
     if(this.workflowBusy)return;
+    {const t=String(payload?.type||'').trim(),act=String(payload?.action||'').trim();
+     const [title,msg,label,danger]=path==='counts'?['Start Inventory Count','Start a new '+(payload?.mode||'Cycle')+' inventory count?','Start',false]
+       :path.startsWith('counts/')?(act==='Cancel'?['Cancel Count','Cancel this inventory count? Entered counts are discarded.','Cancel Count',true]:['Complete Count','Complete this count? Stock on hand will be adjusted to the counted quantities.','Complete',false])
+       :['Record Inventory Action','Record this '+(t||'inventory')+' action? Stock will change immediately.','Record',/write|dispos|return|recall/i.test(t)];
+     if(!await this.requestConfirmation(msg,{title,confirmLabel:label,danger}))return;}
+    if(this.workflowBusy)return;
     this.workflowBusy=true;this.setState({workflowSaving:true,workflowError:''});
     try{const r=await this.authPost('/api/inventory/workflows/'+path,payload);this.toast(r.message);this.setState({workflowForm:{},workflowKey:null,countValues:{},countReason:''});await Promise.all([this.loadInventoryWorkflows(),this.reloadCatalog()]);}
     catch(e){this.setState({workflowError:e.message});}finally{this.workflowBusy=false;this.setState({workflowSaving:false});}
@@ -2860,7 +2907,7 @@ this.setState({role,authStep:"in",screen:d,authenticatedUser:user,cashShift:null
   buildMinimumStockDialog(){
     const h=React.createElement,s=this.state,p=s.minimumStockProduct;if(!p)return null;
     const close=()=>{if(!this.minimumStockBusy)this.setState({minimumStockProduct:null,minimumStockError:''});};
-    const save=async()=>{if(this.minimumStockBusy)return;const value=String(this.state.minimumStockValue??'');const invalid=!/^\d+$/.test(value)||Number(value)>2147483647;markFields([['minimumStock',invalid?'Enter a whole number of zero or more.':'']]);if(invalid){this.setState({minimumStockError:'Enter a whole number of zero or more.'});return;}this.minimumStockBusy=true;this.setState({minimumStockSaving:true});try{await this.authPost('/api/products/'+p.id+'/inventory-settings',{minStock:Number(value)},'PATCH');this.setState({minimumStockProduct:null});await this.reloadCatalog();this.toast('Minimum stock saved.');}catch(e){this.setState({minimumStockError:e.message});}finally{this.minimumStockBusy=false;this.setState({minimumStockSaving:false});}};
+    const save=async()=>{if(this.minimumStockBusy)return;const value=String(this.state.minimumStockValue??'');const invalid=!/^\d+$/.test(value)||Number(value)>2147483647;markFields([['minimumStock',invalid?'Enter a whole number of zero or more.':'']]);if(invalid){this.setState({minimumStockError:'Enter a whole number of zero or more.'});return;}if(!await this.requestConfirmation('Change the minimum stock to '+value+'?',{title:'Save Minimum Stock',confirmLabel:'Save'}))return;if(this.minimumStockBusy)return;this.minimumStockBusy=true;this.setState({minimumStockSaving:true});try{await this.authPost('/api/products/'+p.id+'/inventory-settings',{minStock:Number(value)},'PATCH');this.setState({minimumStockProduct:null});await this.reloadCatalog();this.toast('Minimum stock saved.');}catch(e){this.setState({minimumStockError:e.message});}finally{this.minimumStockBusy=false;this.setState({minimumStockSaving:false});}};
     return h('dialog',{className:'purchase-details-dialog','aria-label':'Minimum Stock',ref:n=>{if(n&&!n.open)n.showModal();},onCancel:e=>{e.preventDefault();close();}},[
       h('h2',null,'Minimum Stock — '+p.name),h('label',null,['Minimum Stock ('+(p.stockUnit||p.unit||'units')+')',h('input',{autoFocus:true,'data-field':'minimumStock',type:'number',min:0,step:1,value:s.minimumStockValue,onChange:e=>this.setState({minimumStockValue:e.target.value})})]),
       h('p',null,'Set 0 if no minimum-stock threshold is needed.'),s.minimumStockError?h('p',{role:'alert'},s.minimumStockError):null,
@@ -2972,11 +3019,15 @@ this.setState({role,authStep:"in",screen:d,authenticatedUser:user,cashShift:null
     markFields([['masterCategory',noCategory?'Select a main category.':''],['masterName',noName?'Name is required.':'']]);
     if(noCategory){this.toast('Select a main category before saving.','error');return;}
     if(noName)return;
+    if(!await this.requestConfirmation((f.id?'Save the changes to ':'Add ')+(f.kind==='brands'?'brand ':'subcategory ')+String(f.name||'').trim()+'?',{title:f.id?'Save Record':'Add Record',confirmLabel:f.id?'Save':'Add'}))return;
+    if(this.masterBusy)return;
     this.masterBusy=true;
     try{await this.authPost('/api/product-master/'+f.kind+(f.id?'/'+f.id:''),{name:f.name,category:f.category,status:f.status,...(f.kind==='brands'?{subcategoryId:f.subcategoryId||null}:{})},f.id?'PATCH':'POST');await this.reloadCatalog();this.setState({masterForm:null});this.toast('Saved.');}
     catch(e){this.toast(e.message,'error');}finally{this.masterBusy=false;}
   };
   populateSubcategories=async()=>{
+    if(this.subcategoryImportBusy)return;
+    if(!await this.requestConfirmation('Add the standard subcategories to your list? Existing ones are kept.',{title:'Add Standard Subcategories',confirmLabel:'Add'}))return;
     if(this.subcategoryImportBusy)return;
     this.subcategoryImportBusy=true;
     this.setState({subcategoryImportMessage:'Adding standard subcategories...'});
@@ -2988,6 +3039,8 @@ this.setState({role,authStep:"in",screen:d,authenticatedUser:user,cashShift:null
     finally{this.subcategoryImportBusy=false;}
   };
   populateBrands=async()=>{
+    if(this.brandImportBusy)return;
+    if(!await this.requestConfirmation('Add the standard brands to your list? Existing ones are kept.',{title:'Add Standard Brands',confirmLabel:'Add'}))return;
     if(this.brandImportBusy)return;
     this.brandImportBusy=true;
     this.setState({brandImportMessage:'Adding standard brands...'});
@@ -3774,6 +3827,7 @@ A password reset code will be emailed to ${account.email}.`))return;
     }catch(e){this.toast(e.message,'error');}
   };
   monitoringStatus=async(status)=>{
+    if(!await this.requestConfirmation('Mark this error as '+status+'?',{title:'Update Error Status',confirmLabel:'Update'}))return;
     try{await this.authPost('/api/super-admin/errors/'+this.state.monitoringError.id,{status},'PATCH');
       this.setState({monitoringError:null});this.reloadSaDashboard();
     }catch(e){this.toast(e.message,'error');}
@@ -3837,6 +3891,9 @@ A password reset code will be emailed to ${account.email}.`))return;
   };
   changeRolesScope=e=>{this.setState({rolesScope:e.target.value,rolesRowError:{}},()=>this.loadSaRoles());};
   toggleRole=(module,role,allowed)=>async()=>{
+    if(this.state.rolesBusy)return;
+    {const d=this.state.rolesData||{},mod=(d.modules||[]).find(x=>x.key===module),scopeId=this.state.rolesScope||'all',who=scopeId==='all'?'all admins':((d.admins||[]).find(a=>String(a.workspace_id)===String(scopeId))?.name||'this admin')+"'s store";
+     if(!await this.requestConfirmation('Turn '+(allowed?'ON ':'OFF ')+(mod?mod.label:module)+' for '+role.charAt(0).toUpperCase()+role.slice(1)+' ('+who+')? This takes effect immediately.',{title:allowed?'Turn On Access':'Turn Off Access',confirmLabel:allowed?'Turn On':'Turn Off',danger:!allowed}))return;}
     if(this.state.rolesBusy)return;this.setState({rolesBusy:true});
     try{const scope=this.state.rolesScope||'all';const token=(window.KITA_AUTH&&window.KITA_AUTH.csrfToken)||document.querySelector('meta[name="csrf-token"]')?.content||'';
       const r=await this.sessionFetch('/api/role-permissions',{method:'PATCH',credentials:'same-origin',headers:{'Content-Type':'application/json',Accept:'application/json','X-CSRF-TOKEN':token},body:JSON.stringify({module,role,allowed,...(scope==='all'?{}:{workspace_id:Number(scope)})})});
@@ -3855,11 +3912,15 @@ A password reset code will be emailed to ${account.email}.`))return;
     }catch(e){this.setState({saRecordsError:e.message});}finally{this.setState({saRecordsBusy:false});}
   };
   createSaBackup=async()=>{
+    if(this.backupBusy)return;
+    if(!await this.requestConfirmation('Create a database backup now?',{title:'Create Backup',confirmLabel:'Create Backup'}))return;
     if(this.backupBusy)return;this.backupBusy=true;this.setState({saBackupCreating:true,saRecordsError:''});
     try{await this.authPost('/api/backups',{});await this.loadSaRecords('backup');}
     catch(e){this.setState({saRecordsError:e.message});}finally{this.backupBusy=false;this.setState({saBackupCreating:false});}
   };
   saveSaBackupSettings=async()=>{
+    if(this.state.saBackupSaving)return;
+    if(!await this.requestConfirmation('Save the backup schedule ('+this.state.saBackupTime+') and keep backups for '+this.state.saBackupRetention+' day(s)?',{title:'Save Backup Settings',confirmLabel:'Save'}))return;
     if(this.state.saBackupSaving)return;
     this.setState({saBackupSaving:true,saRecordsError:'',saBackupMessage:''});
     try{
