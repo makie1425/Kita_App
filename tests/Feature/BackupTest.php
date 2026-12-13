@@ -32,6 +32,15 @@ class BackupTest extends TestCase
         parent::tearDown();
     }
 
+    public function test_history_marks_scheduled_backups(): void
+    {
+        $this->artisan('backup:run', ['--scheduled' => true])->assertExitCode(0);
+        $this->travel(2)->seconds();
+        $this->artisan('backup:run')->assertExitCode(0);
+        $types = array_column(app(DatabaseBackup::class)->history(), 'type');
+        $this->assertEqualsCanonicalizing(['manual', 'scheduled'], $types);
+    }
+
     public function test_backup_endpoints_require_super_admin(): void
     {
         $this->getJson('/api/backups')->assertUnauthorized();

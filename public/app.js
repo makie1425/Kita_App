@@ -3932,19 +3932,37 @@ A password reset code will be emailed to ${account.email}.`))return;
     finally{this.setState({saBackupSaving:false});}
   };
   buildSaBackup(){const h=React.createElement,d=this.state.saBackupData;
-    return h('section',{className:'sa-panel'},[
-      h('p',null,'Encrypted full-database snapshots. Download and retain your backup securely. Local files can be lost when this service restarts or redeploys; persistent private storage is required for server retention.'),
-      h('p',null,'Restore requires the matching application version and encryption key, and is performed by the server operator.'),
-      d?h('div',{className:'form-grid'},[
-        h('label',{key:'time'},['Daily Backup Time ('+d.timezone+')',h('input',{type:'time',value:this.state.saBackupTime??d.schedule,onChange:e=>this.setState({saBackupTime:e.target.value})})]),
-        h('label',{key:'retention'},['Keep backups for days (1–365)',h('input',{type:'number',min:1,max:365,step:1,value:this.state.saBackupRetention??String(d.retention_days),onChange:e=>this.setState({saBackupRetention:e.target.value})})]),
-        h('button',{key:'save',className:'kita-button',disabled:this.state.saBackupSaving,onClick:this.saveSaBackupSettings},this.state.saBackupSaving?'Saving...':'Save backup settings')
+    const when=value=>new Date(value).toLocaleString('en-US',{timeZone:d.timezone,month:'short',day:'numeric',year:'numeric',hour:'numeric',minute:'2-digit'});
+    const size=bytes=>(bytes/1048576).toFixed(2)+' MB';
+    const card=(label,value,note,warn)=>h('div',{key:label,className:'backup-card'},[h('span',{key:'l'},label),h('strong',{key:'v'},value),h('small',{key:'n',className:warn?'is-warning':''},note)]);
+    let cards=null;
+    if(d){
+      const last=d.backups[0],now=new Date().toLocaleTimeString('en-GB',{timeZone:d.timezone,hour:'2-digit',minute:'2-digit'});
+      const [hour,minute]=d.schedule.split(':').map(Number),clock=((hour%12)||12)+':'+String(minute).padStart(2,'0')+(hour<12?' AM':' PM');
+      cards=h('div',{className:'backup-cards'},[
+        card('Last backup',last?when(last.created_at):'None yet',last?size(last.bytes)+', encrypted':'Create your first backup'),
+        card('Automatic backup','Daily, '+clock,'Next: '+(d.schedule>now?'today':'tomorrow')+' ('+d.timezone+'), if the server is awake'),
+        card('Server storage','Temporary','May be cleared on every redeploy',true),
+      ]);
+    }
+    return h('section',{className:'backup-page'},[
+      cards,
+      h('p',{key:'warn',className:'backup-warning',role:'note'},'Download each backup and keep it safe. Server copies can be lost when the service restarts or redeploys. Restoring needs the matching application version and encryption key, and is done by the server operator.'),
+      h('div',{key:'history',className:'sa-panel'},[
+        h('div',{key:'head',className:'backup-head'},[h('h2',{key:'t'},'Backup history'),h('div',{key:'a',className:'backup-actions'},[btn('Refresh',()=>this.loadSaRecords('backup')),h('button',{key:'c',type:'button',className:'kita-button kita-button--primary',style:{background:COLORS.brand,color:'#fff',border:'none'},disabled:this.state.saBackupCreating,onClick:this.createSaBackup},this.state.saBackupCreating?'Creating backup...':'Create backup')])]),
+        this.state.saRecordsError?h('p',{key:'e',role:'alert'},this.state.saRecordsError):null,
+        d?this.recordTable('sa-backups',['Created','Size','Type','Actions'],d.backups.map(b=>tr([td(when(b.created_at)),td(size(b.bytes)),td(b.type==='scheduled'?'Scheduled':'Manual'),td(h('a',{className:'kita-button kita-button--ghost',href:'/api/backups/'+encodeURIComponent(b.id)+'/download','aria-label':'Download encrypted backup from '+when(b.created_at)},'Download'))],b.id))):h('p',{key:'none'},'Open or refresh to load backups.'),
+      ]),
+      d?h('div',{key:'settings',className:'sa-panel'},[
+        h('h2',{key:'t'},'Schedule settings'),
+        h('div',{key:'f',className:'backup-settings'},[
+          h('label',{key:'time'},['Daily time ('+d.timezone+')',h('input',{type:'time',value:this.state.saBackupTime??d.schedule,onChange:e=>this.setState({saBackupTime:e.target.value})})]),
+          h('label',{key:'retention'},['Keep for days (1–365)',h('input',{type:'number',min:1,max:365,step:1,value:this.state.saBackupRetention??String(d.retention_days),onChange:e=>this.setState({saBackupRetention:e.target.value})})]),
+          h('button',{key:'save',type:'button',className:'kita-button',disabled:this.state.saBackupSaving,onClick:this.saveSaBackupSettings},this.state.saBackupSaving?'Saving...':'Save settings')
+        ]),
+        this.state.saBackupMessage?h('p',{key:'m',role:'status'},this.state.saBackupMessage):null,
       ]):null,
-      this.state.saBackupMessage?h('p',{role:'status'},this.state.saBackupMessage):null,
-      h('p',null,'Scheduled backups require the server scheduler to run. Confirm that a new backup appears after the chosen time.'),
-      h('button',{className:'kita-button',disabled:this.state.saBackupCreating,onClick:this.createSaBackup},this.state.saBackupCreating?'Creating backup...':'Create backup'),btn('Refresh',()=>this.loadSaRecords('backup')),
-      this.state.saRecordsError?h('p',{role:'alert'},this.state.saRecordsError):null,
-      d?this.recordTable('sa-backups',['Created','Size','Actions'],d.backups.map(b=>tr([td(new Date(b.created_at).toLocaleString()),td((b.bytes/1048576).toFixed(2)+' MB'),td(h('a',{href:'/api/backups/'+encodeURIComponent(b.id)+'/download'},'Download encrypted backup'))],b.id))):h('p',null,'Open or refresh to load backups.')]);
+    ]);
   }
   buildSaAudit(){const h=React.createElement,d=this.state.saAuditData,f=this.state.auditFilters||{};
     return h('section',{className:'sa-panel'},[h('p',null,'Your administrative actions, recorded from activation of audit logging. Latest 100 matching events; timestamps shown in Asia/Manila.'),

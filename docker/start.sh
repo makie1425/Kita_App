@@ -72,8 +72,10 @@ php-fpm -t
 php_pid=''
 nginx_pid=''
 import_pid=''
+scheduler_pid=''
 stop_services() {
     trap - TERM INT
+    [[ -z "$scheduler_pid" ]] || kill -TERM "$scheduler_pid" 2>/dev/null || true
     [[ -z "$import_pid" ]] || kill -TERM "$import_pid" 2>/dev/null || true
     [[ -z "$nginx_pid" ]] || kill -QUIT "$nginx_pid" 2>/dev/null || true
     [[ -z "$php_pid" ]] || kill -QUIT "$php_pid" 2>/dev/null || true
@@ -105,6 +107,9 @@ fi
 echo 'PHP-FPM listener ready; starting Nginx.'
 nginx -g 'daemon off;' &
 nginx_pid=$!
+# Runs the daily backup at the saved time, only while this instance is awake.
+gosu www-data php artisan schedule:work &
+scheduler_pid=$!
 # Imports can take several minutes over a remote database. Never delay the web
 # listener for this optional job, and never let its exit stop the web servers.
 if [[ "${LOAD_GROCERY_PRESENTATION:-false}" == 'true' ]]; then

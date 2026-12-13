@@ -15,8 +15,8 @@ Artisan::command('inventory:expiry-alerts', function () {
 })->purpose('Notify managers and administrators about expired stock and stock nearing expiry');
 Schedule::command('inventory:expiry-alerts')->hourly()->withoutOverlapping();
 
-Artisan::command('backup:run', function (DatabaseBackup $backups) {
-    $this->info('Backup created: '.$backups->create());
+Artisan::command('backup:run {--scheduled}', function (DatabaseBackup $backups) {
+    $this->info('Backup created: '.$backups->create((bool) $this->option('scheduled')));
     $backups->prune();
 })->purpose('Create an encrypted database snapshot and prune expired backups');
 
@@ -30,7 +30,7 @@ Artisan::command('backup:restore {id} {--confirm=}', function (DatabaseBackup $b
     $this->info('Database restored. Safety backup: '.$safety.'. Verify data before running artisan up.');
 })->purpose('Restore a matching database snapshot in maintenance mode');
 
-Schedule::command('backup:run')
+Schedule::command('backup:run --scheduled')
     ->everyMinute()->when(function () {
         $settings = BackupSettings::current();
         return now($settings['timezone'])->format('H:i') === $settings['time'];

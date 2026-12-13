@@ -32,7 +32,7 @@ class DatabaseBackup
         $files = glob($this->directory().'/*.backup') ?: [];
         rsort($files);
 
-        return array_map(fn ($path) => ['id' => basename($path), 'created_at' => gmdate('c', filemtime($path)), 'bytes' => filesize($path)], $files);
+        return array_map(fn ($path) => ['id' => basename($path), 'created_at' => gmdate('c', filemtime($path)), 'bytes' => filesize($path), 'type' => is_file($path.'.scheduled') ? 'scheduled' : 'manual'], $files);
     }
 
     private function locked(callable $callback): mixed
@@ -74,9 +74,14 @@ class DatabaseBackup
         return $result;
     }
 
-    public function create(): string
+    public function create(bool $scheduled = false): string
     {
-        return $this->locked(fn () => $this->snapshot());
+        $id = $this->locked(fn () => $this->snapshot());
+        if ($scheduled) {
+            File::put($this->path($id).'.scheduled', '');
+        }
+
+        return $id;
     }
 
     private function snapshot(): string
@@ -134,7 +139,8 @@ class DatabaseBackup
             $retentionDays = BackupSettings::current()['retention_days'];
             foreach (array_slice($history, 1) as $backup) {
                 if (filemtime($this->path($backup['id'])) < now()->subDays($retentionDays)->timestamp) {
-                    File::delete($this->path($backup['id']));
+                    $path = $this->path($backup['id']);
+                    File::delete([$path, $path.'.scheduled']);
                 }
             }
         });
