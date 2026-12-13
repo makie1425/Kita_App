@@ -150,7 +150,10 @@ function countLabel(n,word){return n+' '+word+(Number(n)===1?'':'s');}
 function stockReceiptNo(data,receiptId){return ((data&&data.stockReceipts)||[]).find(s=>(s.receipts||[]).some(x=>String(x.receiptId)===String(receiptId)))?.id||'';}
 function purchaseStatusGroup(status){const label=statusLabel(status);return label==='Approved'?'Approved / Waiting for Delivery':label;}
 function auditActionLabel(action){
-  const text=String(action||''),known={'POST otp/request':'Requested OTP','POST otp/verify':'Verified OTP','POST login':'Signed In','POST logout':'Signed Out'};
+  const text=String(action||''),known={'POST otp/request':'Requested a login code','POST otp/verify':'Signed in (login code verified)','POST login':'Entered email and password','POST logout':'Signed out',
+    'GET api/backups/{id}/download':'Downloaded a database backup','POST api/backups':'Created a database backup','PATCH api/backups/settings':'Changed backup settings','PATCH api/role-permissions':'Changed role permissions',
+    'POST api/accounts':'Created an account','PATCH api/accounts/{role}/{id}':'Updated an account','POST api/accounts/{role}/{id}/resend-setup':'Resent account setup email','POST api/accounts/{role}/{id}/send-reset':'Sent a password reset email',
+    'PATCH api/super-admin/errors/{id}':'Updated a system error status','POST api/workspaces/select':'Switched store'};
   if(known[text])return known[text];
   const match=text.match(/^(POST|PUT|PATCH|DELETE) (?:api\/)?(.+)$/);
   if(!match)return text;
@@ -3904,9 +3907,9 @@ A password reset code will be emailed to ${account.email}.`))return;
       else throw new Error(body.message||'Unable to save this change.');
     }catch(e){this.setState({rolesBusy:false});this.toast(e.message,'error');}
   };
-  loadSaRecords=async(kind)=>{
+  loadSaRecords=async(kind,filters)=>{
     this.setState({saRecordsError:'',saRecordsBusy:true});
-    try { const query=kind==='audit'?'?'+new URLSearchParams(this.state.auditFilters||{}):'';
+    try { const query=kind==='audit'?'?'+new URLSearchParams(filters||this.state.auditFilters||{}):'';
       const r=await this.sessionFetch(kind==='audit'?'/api/super-admin/audit'+query:'/api/backups',{credentials:'same-origin',headers:{Accept:'application/json'}});
       const body=await r.json();this.handleSessionResponse(r,body);if(!r.ok)throw new Error(body.message||'Unable to load records.');
       this.setState(kind==='audit'?{saAuditData:body}:{saBackupData:body,saBackupTime:body.schedule,saBackupRetention:String(body.retention_days)});
@@ -3965,11 +3968,26 @@ A password reset code will be emailed to ${account.email}.`))return;
     ]);
   }
   buildSaAudit(){const h=React.createElement,d=this.state.saAuditData,f=this.state.auditFilters||{};
-    return h('section',{className:'sa-panel'},[h('p',null,'Your administrative actions, recorded from activation of audit logging. Latest 100 matching events; timestamps shown in Asia/Manila.'),
-      h('div',{className:'form-grid'},['from','to','action'].map(key=>h('label',{key},[key.replace(/^./,c=>c.toUpperCase()),h('input',{type:key==='action'?'search':'date',value:f[key]||'',onChange:e=>this.setState({auditFilters:{...f,[key]:e.target.value}})})]))),
-      h('label',null,['Result',h('select',{value:f.result||'',onChange:e=>this.setState({auditFilters:{...f,result:e.target.value}})},['','success','failure'].map(v=>h('option',{value:v,key:v},v?v.replace(/^./,c=>c.toUpperCase()):'All')))]),btn('Apply Filters',()=>this.loadSaRecords('audit')),
-      this.state.saRecordsError?h('p',{role:'alert'},this.state.saRecordsError):null,
-      d?this.recordTable('sa-audit',['Date and Time','Actor','Action','Result'],d.events.map(e=>tr([td(new Date(e.occurred_at.replace(' ','T')+'Z').toLocaleString('en-PH',{timeZone:'Asia/Manila'})),td(d.actor),td(auditActionLabel(e.action)),td(e.status<400?'Success':'Failed ('+e.status+')')],e.id))):h('p',null,'Open or refresh to load audit logs.')]);
+    const apply=next=>{this.setState({auditFilters:next});this.loadSaRecords('audit',next);};
+    const when=value=>new Date(value.replace(' ','T')+'Z').toLocaleString('en-US',{timeZone:'Asia/Manila',month:'short',day:'numeric',year:'numeric',hour:'numeric',minute:'2-digit'});
+    const notes={403:'Not allowed for this account',419:'The session had expired',422:'Not saved: the system did not accept this change',429:'Too many attempts'};
+    const result=status=>status<400?h('span',{className:'audit-result is-success'},'Success'):status<500?h('span',{className:'audit-result is-blocked'},'Blocked'):h('span',{className:'audit-result is-failed'},'Failed');
+    const what=event=>h('div',null,[h('div',{key:'a'},auditActionLabel(event.action)),event.status<400?null:h('small',{key:'n',className:'audit-note'},(notes[event.status]||'The request did not complete')+' ('+event.status+')')]);
+    return h('section',{className:'backup-page'},[
+      h('div',{key:'filters',className:'sa-panel'},[
+        h('p',{key:'p',className:'audit-intro'},'Your administrative actions. Latest 100 matching events, shown in Asia/Manila time.'),
+        h('div',{key:'r',className:'inventory-view-tabs','aria-label':'Result'},[['','All'],['success','Success'],['failure','Blocked or failed']].map(([value,label])=>h('button',{key:label,type:'button',className:'kita-button kita-button--'+((f.result||'')===value?'primary':'ghost'),'data-action-tone':(f.result||'')===value?'blue':'outline','aria-pressed':(f.result||'')===value,onClick:()=>apply({...f,result:value})},label))),
+        h('div',{key:'d',className:'backup-settings'},[
+          ...['from','to'].map(key=>h('label',{key},[key==='from'?'From':'To',h('input',{type:'date',value:f[key]||'',onChange:e=>this.setState({auditFilters:{...f,[key]:e.target.value}})})])),
+          h('button',{key:'apply',type:'button',className:'kita-button kita-button--primary',style:{background:COLORS.brand,color:'#fff',border:'none'},onClick:()=>this.loadSaRecords('audit')},'Apply dates'),
+          btn('Clear',()=>apply({})),
+        ]),
+      ]),
+      h('div',{key:'list',className:'sa-panel'},[
+        this.state.saRecordsError?h('p',{key:'e',role:'alert'},this.state.saRecordsError):null,
+        d?this.recordTable('sa-audit',['Date and Time','Actor','Action','Result'],d.events.map(e=>tr([td(when(e.occurred_at)),td(d.actor),td(what(e)),td(result(e.status))],e.id))):h('p',{key:'none'},'Open or refresh to load audit logs.'),
+      ]),
+    ]);
   }
   buildSaRoles(){
     const h=React.createElement,d=this.state.rolesData,dlg=this.state.rolesDialog,closeDlg=()=>this.setState({rolesDialog:null});
