@@ -12,7 +12,7 @@ use Illuminate\Support\Facades\{Auth, DB};
 /** Replaces one workspace's business records with sample grocery data. Accounts are never touched. */
 class LoadDemoData extends Command
 {
-    protected $signature = 'demo:load {admin} {manager} {--sales=300} {--store=grocery : grocery or convenience} {--apply}';
+    protected $signature = 'demo:load {admin} {manager} {--sales=300} {--store=grocery : grocery or convenience} {--link : give the Admin access to the Manager workspace when missing} {--apply}';
     protected $description = 'Replace business records of the manager workspace with sample grocery data (accounts are kept)';
 
     // Children first.
@@ -41,6 +41,9 @@ class LoadDemoData extends Command
             $this->line(sprintf('  %s: role=%s workspace=%s status=%s membership=%s scope=%s', $account->email, $account->normalizedRole(), $account->workspace_id, $account->status,
                 DB::table('workspace_memberships')->where('user_id', $account->id)->where('user_role', $account->normalizedRole())->where('workspace_id', $account->workspace_id)->where('active', true)->exists() ? 'yes' : 'NO', var_export(WorkspaceRead::forUser($account), true)));
         }
+        $adminAccess = DB::table('workspace_memberships')->where('user_id', $this->admin->id)->where('user_role', $this->admin->normalizedRole())->where('workspace_id', $this->workspace)->where('active', true)->exists();
+        $this->line('  Admin access to workspace '.$this->workspace.': '.($adminAccess ? 'yes' : 'NO (add --link to grant it)'));
+        if (!$adminAccess && !$this->option('link')) { $this->error('The Admin cannot approve in the Manager workspace. Re-run with --link.'); return self::FAILURE; }
         $this->line('Workspace '.$this->workspace.' records that will be REPLACED (accounts are kept):');
         foreach (self::TABLES as $table) {
             $count = DB::table($table)->where('workspace_id', $this->workspace)->count();
@@ -53,6 +56,13 @@ class LoadDemoData extends Command
         request()->attributes->set('workspace_scope_snapshot', true);
         try {
             DB::transaction(function () {
+                // The Admin acts inside the Manager workspace for approvals; restored below.
+                $adminWorkspace = $this->admin->workspace_id;
+                if (!DB::table('workspace_memberships')->where('user_id', $this->admin->id)->where('user_role', $this->admin->normalizedRole())->where('workspace_id', $this->workspace)->exists()) {
+                    DB::table('workspace_memberships')->insert(['workspace_id' => $this->workspace, 'user_id' => $this->admin->id, 'user_role' => $this->admin->normalizedRole(), 'can_manage_accounts' => true, 'active' => true, 'created_at' => now(), 'updated_at' => now()]);
+                }
+                DB::table('users')->where('id', $this->admin->id)->where('role', $this->admin->role)->update(['workspace_id' => $this->workspace]);
+                $this->admin->forceFill(['workspace_id' => $this->workspace])->syncOriginal();
                 $uuids = DB::table('transactions')->where('workspace_id', $this->workspace)->pluck('uuid');
                 foreach ($uuids->chunk(500) as $chunk) DB::table('transaction_numbers')->whereIn('transaction_uuid', $chunk)->delete();
                 foreach (self::TABLES as $table) DB::table($table)->where('workspace_id', $this->workspace)->delete();
@@ -61,6 +71,8 @@ class LoadDemoData extends Command
                 $this->sales();
                 $this->operations();
                 $this->extras();
+                DB::table('users')->where('id', $this->admin->id)->where('role', $this->admin->role)->update(['workspace_id' => $adminWorkspace]);
+                $this->admin->forceFill(['workspace_id' => $adminWorkspace])->syncOriginal();
             });
         } finally {
             Carbon::setTestNow($clock);
