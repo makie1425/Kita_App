@@ -37,6 +37,10 @@ class LoadDemoData extends Command
         if (!$this->workspace) { $this->error('The Manager has no workspace.'); return self::FAILURE; }
         $this->cashier = User::where('workspace_id', $this->workspace)->where('role', 'cashier')->where('status', 'Active')->first() ?? $this->manager;
 
+        foreach ([$this->admin, $this->manager, $this->cashier] as $account) {
+            $this->line(sprintf('  %s: role=%s workspace=%s status=%s membership=%s scope=%s', $account->email, $account->normalizedRole(), $account->workspace_id, $account->status,
+                DB::table('workspace_memberships')->where('user_id', $account->id)->where('user_role', $account->normalizedRole())->where('workspace_id', $account->workspace_id)->where('active', true)->exists() ? 'yes' : 'NO', var_export(WorkspaceRead::forUser($account), true)));
+        }
         $this->line('Workspace '.$this->workspace.' records that will be REPLACED (accounts are kept):');
         foreach (self::TABLES as $table) {
             $count = DB::table($table)->where('workspace_id', $this->workspace)->count();
