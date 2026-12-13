@@ -58,9 +58,9 @@ Route::middleware('role:cashier,manager')->group(function () {
 });
 Route::middleware('role:manager,admin')->group(function () {
     Route::get('/reports/data', ReportController::class);
-    Route::post('/api/inventory/adjustments', [OperationsController::class, 'storeAdjustment'])->name('adjustments.store');
-    Route::post('/api/purchase-requests', [OperationsController::class, 'storeRequest'])->name('purchase-requests.store');
-    Route::post('/api/purchase-orders/{id}/items', [OperationsController::class, 'addPurchaseOrderItems']);
+    Route::post('/api/inventory/adjustments', [OperationsController::class, 'storeAdjustment'])->name('adjustments.store')->middleware('permission:inventory_adjustments');
+    Route::post('/api/purchase-requests', [OperationsController::class, 'storeRequest'])->name('purchase-requests.store')->middleware('permission:item_requests');
+    Route::post('/api/purchase-orders/{id}/items', [OperationsController::class, 'addPurchaseOrderItems'])->middleware('permission:purchase_orders');
     Route::post('/api/products', [ProductController::class, 'store'])->name('products.store');
     Route::patch('/api/products/{id}', [ProductController::class, 'update']);
     Route::patch('/api/products/{id}/inventory-settings', [ProductController::class, 'inventorySettings']);
@@ -75,8 +75,8 @@ Route::middleware('role:manager,admin,super_admin')->group(function () {
     Route::patch('/api/accounts/{role}/{id}', [AccountController::class, 'update']);
 });
 Route::middleware('role:admin')->group(function () {
-    Route::patch('/api/inventory/adjustments/{id}', [OperationsController::class, 'updateAdjustment'])->name('adjustments.status');
-    Route::patch('/api/purchase-requests/{id}', [OperationsController::class, 'updateRequest'])->name('purchase-requests.status');
+    Route::patch('/api/inventory/adjustments/{id}', [OperationsController::class, 'updateAdjustment'])->name('adjustments.status')->middleware('permission:inventory_adjustments');
+    Route::patch('/api/purchase-requests/{id}', [OperationsController::class, 'updateRequest'])->name('purchase-requests.status')->middleware('permission:item_requests');
 });
 Route::post('/api/payments/paymongo/webhook', [PayMongoController::class, 'webhook'])->name('paymongo.webhook');
 Route::view('/payment/success', 'payment-success')->name('payment.success');
@@ -110,7 +110,7 @@ Route::middleware('role:manager,admin')->group(function () {
     Route::get('/receipts/{id}/report', [PurchasingController::class, 'receiptReport']);
     Route::get('/purchase-orders/{id}/report', [PurchasingController::class, 'report']);
 });
-Route::post('/api/purchase-orders/{id}/receive', [PurchasingController::class, 'receive'])->middleware('role:manager');
+Route::post('/api/purchase-orders/{id}/receive', [PurchasingController::class, 'receive'])->middleware(['role:manager','permission:receiving']);
 
 Route::middleware('role:cashier,manager,admin,super_admin')->group(function () {
     Route::get('/api/notifications', [NotificationController::class, 'index']);
@@ -135,11 +135,11 @@ Route::middleware('role:manager,admin')->prefix('api/inventory/workflows')->grou
     Route::post('/counts/{id}', [\App\Http\Controllers\InventoryWorkflowController::class, 'close'])->whereNumber('id');
 });
 
-Route::post('/api/purchase-orders/{id}/carryovers', [PurchasingController::class, 'carryover'])->middleware(['auth','role:manager']);
-Route::post('/api/receiving-carryovers/{id}/release', [PurchasingController::class, 'releaseCarryover'])->middleware(['auth','role:manager']);
+Route::post('/api/purchase-orders/{id}/carryovers', [PurchasingController::class, 'carryover'])->middleware(['auth','role:manager','permission:receiving']);
+Route::post('/api/receiving-carryovers/{id}/release', [PurchasingController::class, 'releaseCarryover'])->middleware(['auth','role:manager','permission:receiving']);
 
 Route::middleware('role:manager,admin')->group(function () {
-    Route::patch('/api/purchase-orders/{id}/plan', [\App\Http\Controllers\PurchasingWorkflowController::class, 'plan']);
+    Route::patch('/api/purchase-orders/{id}/plan', [\App\Http\Controllers\PurchasingWorkflowController::class, 'plan'])->middleware('permission:purchase_orders');
     Route::get('/api/supplier-accounts', [\App\Http\Controllers\PurchasingWorkflowController::class, 'accounts']);
 });
 Route::middleware('role:admin')->group(function () {
@@ -147,16 +147,16 @@ Route::middleware('role:admin')->group(function () {
     Route::post('/api/supplier-settlements/{id}/void', [\App\Http\Controllers\PurchasingWorkflowController::class, 'voidSettlement'])->whereNumber('id');
 });
 
-Route::post('/api/purchase-orders/{id}/cancel-remainder', [\App\Http\Controllers\PurchasingWorkflowController::class, 'cancelRemainder'])->middleware('role:admin');
+Route::post('/api/purchase-orders/{id}/cancel-remainder', [\App\Http\Controllers\PurchasingWorkflowController::class, 'cancelRemainder'])->middleware(['role:admin','permission:purchase_orders']);
 
-Route::post('/api/purchase-orders/{id}/budget-requests', [\App\Services\PurchaseBudget::class, 'request'])->middleware(['auth','role:manager']);
+Route::post('/api/purchase-orders/{id}/budget-requests', [\App\Services\PurchaseBudget::class, 'request'])->middleware(['auth','role:manager','permission:purchase_orders']);
 Route::patch('/api/purchase-budget-requests/{id}', [\App\Services\PurchaseBudget::class, 'review'])->middleware(['auth','role:admin']);
 
-Route::post('/api/receiving-deliveries', [\App\Services\ReceivingDelivery::class, 'store'])->middleware(['auth','role:manager']);
+Route::post('/api/receiving-deliveries', [\App\Services\ReceivingDelivery::class, 'store'])->middleware(['auth','role:manager','permission:receiving']);
 
-Route::post('/api/stock-receipts', [\App\Services\StockReceiptWorkflow::class, 'submit'])->middleware(['auth','role:manager']);
+Route::post('/api/stock-receipts', [\App\Services\StockReceiptWorkflow::class, 'submit'])->middleware(['auth','role:manager','permission:receiving']);
 Route::patch('/api/stock-receipts/{id}/review', [\App\Services\StockReceiptWorkflow::class, 'review'])->middleware(['auth','role:admin']);
-Route::post('/api/stock-receipts/{id}/post', [\App\Services\StockReceiptWorkflow::class, 'post'])->middleware(['auth','role:manager']);
+Route::post('/api/stock-receipts/{id}/post', [\App\Services\StockReceiptWorkflow::class, 'post'])->middleware(['auth','role:manager','permission:receiving']);
 Route::get('/stock-receipts/{id}/report', [\App\Services\StockReceiptWorkflow::class, 'report'])->middleware(['auth','role:manager,admin']);
 
 Route::get('/password/setup', [\App\Http\Controllers\PasswordSetupController::class,'page'])->middleware('auth');

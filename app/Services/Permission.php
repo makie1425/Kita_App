@@ -18,10 +18,10 @@ class Permission
     public const MODULES = [
         'checkout' => ['Checkout', ['cashier' => true, 'manager' => true], false],
         'refunds' => ['Refunds', ['cashier' => true, 'manager' => true], false],
-        'item_requests' => ['Item Requests', ['admin' => true, 'manager' => true], false],
-        'purchase_orders' => ['Purchase Orders', ['admin' => true, 'manager' => true], false],
-        'receiving' => ['Receiving', ['manager' => true], false],
-        'inventory_adjustments' => ['Inventory Adjustments', ['admin' => true, 'manager' => true], false],
+        'item_requests' => ['Purchase Requests', ['admin' => true, 'manager' => true], true],
+        'purchase_orders' => ['Purchase Orders', ['admin' => true, 'manager' => true], true],
+        'receiving' => ['Receiving', ['manager' => true], true],
+        'inventory_adjustments' => ['Inventory Adjustments', ['admin' => true, 'manager' => true], true],
         'promotions' => ['Promotions', ['admin' => true, 'manager' => true], true],
         'analytics' => ['Analytics', ['admin' => true, 'manager' => true], false],
         'approvals' => ['Approvals', ['admin' => true], false],
@@ -109,6 +109,21 @@ class Permission
             if ($active > 0) {
                 $reasons[] = ($active === 1 ? 'There is 1 active or scheduled promotion.' : 'There are '.$active.' active or scheduled promotions.').' End them first.';
             }
+        }
+        $scope = fn ($q) => $q->when($workspaceId, fn ($q) => $q->where('workspace_id', $workspaceId));
+        $count = fn (string $table, array $statuses, bool $not = false) => $scope(DB::table($table))->{$not ? 'whereNotIn' : 'whereIn'}('status', $statuses)->count();
+        $plural = fn (int $n, string $one, string $many) => $n === 1 ? 'There is 1 '.$one.'.' : 'There are '.$n.' '.$many.'.';
+        if ($module === 'item_requests' && ($n = $count('item_requests', ['Pending', 'Pending Approval', 'Proceed to Purchase'])) > 0) {
+            $reasons[] = $plural($n, 'item request waiting for approval', 'item requests waiting for approval').' Approve or decline them first.';
+        }
+        if ($module === 'purchase_orders' && ($n = $count('purchase_orders', ['Fully Received', 'Cancelled', 'Completed', 'Received with Discrepancy', 'Rejected', 'Declined'], true)) > 0) {
+            $reasons[] = $plural($n, 'purchase order still open', 'purchase orders still open').' Complete or cancel them first.';
+        }
+        if ($module === 'receiving' && ($n = $count('purchase_orders', ['Approved / Waiting for Delivery', 'Partially Received'])) > 0) {
+            $reasons[] = $plural($n, 'purchase order waiting for delivery', 'purchase orders waiting for delivery').' Receive or cancel them first.';
+        }
+        if ($module === 'inventory_adjustments' && ($n = $count('adjustments', ['Pending Admin Approval'])) > 0) {
+            $reasons[] = $plural($n, 'inventory adjustment waiting for approval', 'inventory adjustments waiting for approval').' Approve or reject them first.';
         }
         if (in_array($module, ['manager_accounts', 'cashier_accounts'], true) && ! $others) {
             $reasons[] = 'No other role can manage '.Str::lower(Str::before($label, ' Accounts')).' accounts. At least one role must keep this access.';

@@ -112,6 +112,28 @@ class RolePermissionTest extends TestCase
         $this->assertTrue($modules['promotions']['cells']['manager']['allowed']);
     }
 
+    public function test_purchasing_switches_are_enforced_and_blocked_by_open_work(): void
+    {
+        $manager = $this->actor('manager');
+        $workspace = $manager->workspace_id;
+        $this->set('manager', 'receiving', false)->assertOk();
+        $this->actingAs($manager)->postJson('/api/receiving-deliveries', [])->assertForbidden();
+        $this->set('manager', 'receiving', true)->assertOk();
+
+        $this->set('manager', 'inventory_adjustments', false)->assertOk();
+        $this->actingAs($manager)->postJson('/api/inventory/adjustments', [])->assertForbidden();
+        $this->set('manager', 'inventory_adjustments', true)->assertOk();
+
+        DB::table('adjustments')->insert(['id' => 'ADJ-T1', 'productId' => 1, 'qtyChange' => 1, 'reason' => 'x', 'status' => 'Pending Admin Approval', 'date' => now()->toDateString(), 'workspace_id' => $workspace]);
+        $this->set('manager', 'inventory_adjustments', false)->assertUnprocessable()
+            ->assertJsonPath('blockers.0', 'There is 1 inventory adjustment waiting for approval. Approve or reject them first.');
+
+        DB::table('item_requests')->insert(['id' => 'REQ-T1', 'category' => 'Food', 'status' => 'Pending Approval', 'dateRequested' => now()->toDateString(), 'workspace_id' => $workspace]);
+        $this->set('admin', 'item_requests', false)->assertUnprocessable();
+
+        $this->assertSame('Purchase Requests', collect($this->actingAs($this->super)->getJson('/api/role-permissions')->json('modules'))->firstWhere('key', 'item_requests')['label']);
+    }
+
     public function test_unconnected_and_inapplicable_switches_are_rejected(): void
     {
         $this->set('cashier', 'checkout', false)->assertUnprocessable();

@@ -46,7 +46,7 @@ class RolePermissionController extends Controller
         ]);
         $scope = $this->scope($request);
         [$label, , $enforced] = Permission::MODULES[$data['module']];
-        abort_unless($enforced, 422, $label.' permissions are not connected yet and cannot be changed.');
+        abort_unless($enforced, 422, $label.' permissions are fixed for now and cannot be changed.');
         abort_unless(Permission::applicable($data['module'], $data['role']), 422, ucfirst($data['role']).' does not use '.$label.'.');
         $who = $scope ? (collect($this->admins())->firstWhere('workspace_id', $scope)['name'] ?? 'admin')."'s workspace" : 'all admins';
         if (! $data['allowed']) {
