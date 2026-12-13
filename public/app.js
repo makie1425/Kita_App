@@ -424,7 +424,10 @@ class Component extends DCLogic {
     // before triggering updates so nested state changes use the correct snapshot.
     const prevState=this.previousAppState||{};
     this.previousAppState=this.state;
-    if(this.state.discountManagerPin && this.checkoutApprovalSignature(prevState)!==this.checkoutApprovalSignature(this.state)){
+    // Admins can own several stores; load them once after sign-in so the store switcher can appear.
+    if(this.state.role==='admin'&&this.state.authenticatedUser&&!this.workspacesRequested){this.workspacesRequested=true;this.loadWorkspaces();}
+    if(!this.state.authenticatedUser)this.workspacesRequested=false;
+    if(this.state.discountManagerPin &&this.checkoutApprovalSignature(prevState)!==this.checkoutApprovalSignature(this.state)){
       this.setState({discountManagerPin:""});
     }
   }
@@ -519,7 +522,9 @@ class Component extends DCLogic {
     this.setState({assignedWorkspaces:body.workspaces,currentWorkspace:body.current});
   }).catch(e=>this.toast(e.message,'error'));
   selectWorkspace=async e=>{
-    const workspace_id=Number(e.target.value);if(!workspace_id)return;
+    const select=e.target,workspace_id=Number(select.value);if(!workspace_id)return;
+    const target=(this.state.assignedWorkspaces||[]).find(w=>Number(w.id)===workspace_id);
+    if(!await this.requestConfirmation('Switch to '+String(target?.name||'this store').replace(/ workspace$/i,'')+'? The page will reload with the records of that store.',{title:'Switch Store',confirmLabel:'Switch'})){select.value=String(this.state.currentWorkspace);return;}
     try{await this.authPost('/api/workspaces/select',{workspace_id});window.location.reload();}
     catch(error){this.toast(error.message,'error');}
   };
@@ -4040,6 +4045,7 @@ A password reset code will be emailed to ${account.email}.`))return;
       navigationInert:s.sidebarOpen&&s.compactNavigation?"":undefined,
       navigationHidden:s.sidebarOpen&&s.compactNavigation?true:undefined,
       role:s.role,currentUserName:this.currentUser().name,roleIcon:(portalMeta[s.role]||portalMeta.cashier).icon,roleLabel:(portalMeta[s.role]||portalMeta.cashier).label,logout:this.logout,navGroups,screenTitle:titles[s.screen]||"",screenGroup:(navGroups.find(g=>g.items.some(item=>item.key===navScreen))?.label)||"Workspace",
+      showWorkspaceSwitch:s.role==='admin'&&(s.assignedWorkspaces||[]).length>1,workspaceOptions:(s.assignedWorkspaces||[]).map(w=>({id:w.id,name:w.name.replace(/ workspace$/i,''),selected:Number(w.id)===Number(s.currentWorkspace)})),selectWorkspace:this.selectWorkspace,
       showMgrBell:!!s.role, toggleMgrNotif:this.toggleMgrNotif, mgrNotifOpen:s.mgrNotifOpen,
       mgrNotifUnreadCount: s.notificationUnread || null,
       mgrNotifEmpty: !s.notificationLoading&&!s.notificationError&&(s.mgrNotificationsLocal||[]).length===0,

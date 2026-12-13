@@ -2459,3 +2459,8 @@ button.cash-tab.is-active { background: #1747e8 !important; color: #fff !importa
 .roles-switch[aria-disabled="true"] { opacity: .55; cursor: not-allowed; }
 .roles-knob { width: 18px; height: 18px; border-radius: 50%; background: #fff; position: absolute; top: 3px; left: 3px; transition: left .15s; }
 .roles-switch.on .roles-knob { left: 23px; }
+
+.workspace-switch { display: inline-flex; align-items: center; gap: 8px; min-width: 0; }
+.workspace-switch__label { font-size: 12px; font-weight: 600; color: var(--muted, #6b7280); }
+.workspace-switch__select { max-width: 220px; min-height: 36px; padding: 6px 10px; border: 1px solid var(--border, #d6dbe4); border-radius: 8px; background: #fff; font: inherit; font-size: 13px; color: inherit; text-overflow: ellipsis; }
+@media (max-width: 760px) { .workspace-switch__label { display: none; } .workspace-switch__select { max-width: 130px; } }

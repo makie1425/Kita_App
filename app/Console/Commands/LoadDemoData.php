@@ -282,7 +282,7 @@ class LoadDemoData extends Command
         // Delivered goods that still need a barcode, plus inactive and discontinued records.
         $base = $this->products[array_key_last($this->products)];
         $extra = function (array $changes) use ($base) {
-            $row = array_merge($base, ['id' => (int) DB::table('products')->max('id') + 1, 'brandId' => null, 'stock' => 0, 'barcode' => null], $changes);
+            $row = array_merge($base, ['id' => (int) DB::table('products')->max('id') + 1, 'brandId' => null, 'stock' => 0, 'barcode' => null, 'unit' => 'Piece', 'stockUnit' => 'Piece'], $changes);
             DB::table('products')->insert($row + ['workspace_id' => $this->workspace]);
             $this->insert('supplier_products', ['supplierId' => $row['supplierId'], 'productId' => $row['id'], 'costPrice' => $row['unitPrice'], 'preferred' => true]);
             return $row;
