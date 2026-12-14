@@ -1108,13 +1108,15 @@ this.setState({...view?.tabs,role,authStep:"in",screen:view?.screen||d,authentic
   viewRecentTransaction=number=>()=>this.setState({refundLookup:number},this.doRefundLookup);
   closeRefundView=()=>{if(this.approvalBusy)return;this.setState({refundTxn:null,refundAction:"",approvalManagerId:"",approvalPin:"",approvalResult:"",refundError:""});};
   recentRefundable(){
-    const rows=(this.state.data?.TRANSACTIONS||[]).filter(t=>["Unused","Paid","Partially Refunded"].includes(t.status))
+    const active=this.state.refundTab||'All';
+    const rows=(this.state.data?.TRANSACTIONS||[]).filter(t=>["Unused","Paid","Partially Refunded"].includes(t.status)&&(active==='All'||t.paymentMode===active))
       .sort((a,b)=>String(b.date).localeCompare(String(a.date))||String(transactionNo(b)).localeCompare(String(transactionNo(a)))).slice(0,10)
       .map(t=>tr([td(transactionNo(t)),td(t.date),td(t.paymentMode),td(badge(transactionStatus(t))),td(peso(t.total)),
         td(React.createElement("button",{type:"button",className:"kita-button","aria-label":"View "+transactionNo(t),onClick:this.viewRecentTransaction(transactionNo(t))},"View"))],t.uuid));
     return React.createElement("div",{key:"recent",style:{marginTop:16}},[
       React.createElement("h3",{key:"title"},"Recent Transactions"),
-      rows.length?this.recordTable("refundRecent",["Transaction No.","Date","Payment","Status","Amount","Actions"],rows,{externalSearch:true}):card("No transactions can be refunded, exchanged, or voided yet."),
+      React.createElement('div',{key:'tabs',className:'inventory-view-tabs',role:'group','aria-label':'Payment type'},['All','Cash','QR Ph'].map(tab=>React.createElement('button',{key:tab,type:'button',className:'kita-button kita-button--'+(tab===active?'primary':'ghost'),'data-action-tone':tab===active?'blue':'outline','aria-pressed':tab===active,onClick:()=>this.setState({refundTab:tab})},tab))),
+      rows.length?this.recordTable("refundRecent",["Transaction No.","Date","Payment","Status","Amount","Actions"],rows,{externalSearch:true}):card(active==='All'?"No transactions can be refunded, exchanged, or voided yet.":"No "+active+" transactions yet."),
     ]);
   }
   setRefundClass=cls=>()=>this.setState({refundClass:cls});
