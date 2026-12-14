@@ -1091,6 +1091,18 @@ this.setState({...view?.tabs,role,authStep:"in",screen:view?.screen||d,authentic
     if(!["Unused","Paid","Partially Refunded"].includes(t.status)){ this.setState({refundError:`Cannot refund — this transaction is already ${statusLabel(transactionStatus(t))}${t.refundDate?" ("+t.refundDate+")":""}.`,refundTxn:null}); return; }
     this.setState({refundTxn:t,refundAction:"",refundQuantities:{},refundRestock:true,providerRefundId:"",returnRequestKey:null,approvalManagerId:"",refundError:"",refundClass:"",refundSelectedLines:[],approvalPin:"",approvalResult:"",exchangeTransaction:null,exchangeReceiptOpen:false,exchangeReplacement:"",exchangeTendered:""});
   };
+  viewRecentTransaction=number=>()=>this.setState({refundLookup:number},this.doRefundLookup);
+  closeRefundView=()=>{if(this.approvalBusy)return;this.setState({refundTxn:null,refundAction:"",approvalManagerId:"",approvalPin:"",approvalResult:"",refundError:""});};
+  recentRefundable(){
+    const rows=(this.state.data?.TRANSACTIONS||[]).filter(t=>["Unused","Paid","Partially Refunded"].includes(t.status))
+      .sort((a,b)=>String(b.date).localeCompare(String(a.date))||String(transactionNo(b)).localeCompare(String(transactionNo(a)))).slice(0,10)
+      .map(t=>tr([td(transactionNo(t)),td(t.date),td(t.paymentMode),td(badge(transactionStatus(t))),td(peso(t.total)),
+        td(React.createElement("button",{type:"button",className:"kita-button","aria-label":"View "+transactionNo(t),onClick:this.viewRecentTransaction(transactionNo(t))},"View"))],t.uuid));
+    return React.createElement("div",{key:"recent",style:{marginTop:16}},[
+      React.createElement("h3",{key:"title"},"Recent Transactions"),
+      rows.length?this.recordTable("refundRecent",["Transaction No.","Date","Payment","Status","Amount","Actions"],rows,{externalSearch:true}):card("No transactions can be refunded, exchanged, or voided yet."),
+    ]);
+  }
   setRefundClass=cls=>()=>this.setState({refundClass:cls});
   processRefund=()=>this.submitManagerAction("refund");
   chooseRefundAction=action=>{ if(this.approvalBusy) return; this.setState({refundAction:action,returnRequestKey:null,refundQuantities:{},refundClass:"",approvalManagerId:"",approvalPin:"",exchangeReplacement:"",exchangeTendered:"",refundRestock:true,refundError:""}); };
@@ -1792,8 +1804,8 @@ this.setState({...view?.tabs,role,authStep:"in",screen:view?.screen||d,authentic
     return React.createElement("div",null,[
       moduleTitle("Refunds, Exchanges & Voids"),
       card([field("refundLookup","Transaction Number"),btn("Find Transaction",this.doRefundLookup,"primary")],{marginBottom:16}),
-      refundError?React.createElement("p",{key:"error",role:"alert",style:{color:COLORS.red}},refundError):null,
-      refundTxn?card([
+      refundError&&!refundTxn?React.createElement("p",{key:"error",role:"alert",style:{color:COLORS.red}},refundError):null,
+      refundTxn?React.createElement("dialog",{key:"refund-view",className:"purchase-details-dialog refund-dialog","aria-label":"Transaction details",ref:node=>{if(node&&!node.open)node.showModal();},onCancel:e=>{e.preventDefault();this.closeRefundView();}},[
         React.createElement("h3",{key:"transaction"},transactionNo(refundTxn)+" · "+peso(refundTxn.total)+" · "+statusLabel(transactionStatus(refundTxn))),
         (refundTxn.lines||[]).length?React.createElement("div",{key:"items",className:"table-scroll"},table(["Product Name","Quantity","Line Total"],refundTxn.lines.map((line,i)=>tr([td(line.name),td(line.qty),td(peso(line.lineTotal))],i)))):null,
         refundTxn.promotionDiscount!=null?React.createElement('dl',{className:'transaction-discount-breakdown'},[['Promotion Discount',refundTxn.promotionDiscount],[refundTxn.discountType==='pwd'?'PWD Discount':refundTxn.discountType==='senior'?'Senior Discount':refundTxn.discountType==='employee'?'Employee Discount':'Customer Discount',refundTxn.customerDiscount],['Price Override Discount',refundTxn.overrideDiscount]].map(([label,value])=>React.createElement('div',{key:label},[React.createElement('dt',null,label),React.createElement('dd',null,peso(value))]))):null,
@@ -1826,7 +1838,10 @@ this.setState({...view?.tabs,role,authStep:"in",screen:view?.screen||d,authentic
           btn("Approve "+this.state.refundAction.charAt(0).toUpperCase()+this.state.refundAction.slice(1),()=>this.submitManagerAction(this.state.refundAction),this.state.refundAction==="void"?"danger":"primary"),
           ]):null,
         ]):null,
+        refundError?React.createElement("p",{key:"error",role:"alert",style:{color:COLORS.red}},refundError):null,
+        btn("Close",this.closeRefundView),
       ]):null,
+      this.recentRefundable(),
     ]);
   }
   loadCashShift=async()=>{
