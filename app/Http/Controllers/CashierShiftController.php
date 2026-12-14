@@ -62,12 +62,15 @@ class CashierShiftController extends Controller
     public function close(Request $request)
     {
         WorkspaceWrite::requireId();
-        $data=$request->validate(['countedCash'=>['required','numeric','min:0','max:99999999.99','decimal:0,2'], 'differenceReason'=>['nullable','string','max:255']]);
-        return DB::transaction(function () use ($request,$data) {
+        $data=$request->validate(['countedCash'=>['required','numeric','min:0','max:99999999.99','decimal:0,2'], 'differenceReason'=>['nullable','string','max:255'],
+            'manager_id'=>['required','integer'], 'manager_pin'=>['required','digits:4']]);
+        $manager = ManagerApproval::verify($request, $data['manager_id'], $data['manager_pin']);
+        return DB::transaction(function () use ($request,$data,$manager) {
             $shift=CashierShift::requireActive($request);
             $expected=CashierShift::balance($shift); $counted=SaleCheckout::cents($data['countedCash']);
             if ($expected!==$counted && !trim($data['differenceReason']??'')) throw ValidationException::withMessages(['differenceReason'=>'Explain the cash difference before closing.']);
             WorkspaceRead::table('cashier_shifts')->where('id',$shift->id)->update(['closed_at'=>now(),'expected_cash'=>$expected/100,'counted_cash'=>$counted/100,'difference_reason'=>$data['differenceReason']??null]);
+            \App\Services\InventoryRules::audit($request->user()->name, 'Closed cash shift', 'Shift '.$shift->id, null, 'Approved by '.$manager->name);
             return response()->json(['shift'=>WorkspaceRead::table('cashier_shifts')->where('id',$shift->id)->first()]);
         });
     }

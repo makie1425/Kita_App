@@ -18,10 +18,19 @@ class CashierShiftTest extends TestCase {
   $this->postJson('/api/transactions',$sale)->assertCreated();
   $this->getJson('/api/cashier-shifts/current')->assertOk()->assertJsonPath('expectedCash',110)->assertJsonCount(1,'entries');
   $this->assertDatabaseHas('cashier_shift_entries',['shift_id'=>$id,'type'=>'sale','amount'=>10]);
-  $this->postJson('/api/cashier-shifts/close',['countedCash'=>109])->assertUnprocessable()->assertJsonValidationErrors('differenceReason');
-  $this->postJson('/api/cashier-shifts/close',['countedCash'=>109,'differenceReason'=>'One peso short'])->assertOk()->assertJsonPath('shift.expected_cash',110)->assertJsonPath('shift.counted_cash',109);
+  $this->postJson('/api/cashier-shifts/close',['countedCash'=>109]+$this->approval())->assertUnprocessable()->assertJsonValidationErrors('differenceReason');
+  $this->postJson('/api/cashier-shifts/close',['countedCash'=>109,'differenceReason'=>'One peso short']+$this->approval())->assertOk()->assertJsonPath('shift.expected_cash',110)->assertJsonPath('shift.counted_cash',109);
   $this->postJson('/api/transactions',['uuid'=>'SHIFT-SALE-2','items'=>[['productId'=>1,'qty'=>1]],'paymentMode'=>'Cash','tendered'=>10])->assertUnprocessable()->assertJsonValidationErrors('shift');
   $this->get('/api/cashier-shifts/'.$id.'/report')->assertOk()->assertSee('One peso short');
+ }
+ private function approval(string $pin='1234'):array {return ['manager_id'=>$this->manager->id,'manager_pin'=>$pin];}
+ public function test_closing_a_shift_requires_the_manager_pin():void {
+  $id=$this->postJson('/api/cashier-shifts',['openingCash'=>100])->assertCreated()->json('shift.id');
+  $this->postJson('/api/cashier-shifts/close',['countedCash'=>100])->assertUnprocessable()->assertJsonValidationErrors(['manager_id','manager_pin']);
+  $this->postJson('/api/cashier-shifts/close',['countedCash'=>100]+$this->approval('9999'))->assertUnprocessable()->assertJsonValidationErrors('manager_pin');
+  $this->assertDatabaseHas('cashier_shifts',['id'=>$id,'closed_at'=>null]);
+  $this->postJson('/api/cashier-shifts/close',['countedCash'=>100]+$this->approval())->assertOk();
+  $this->assertDatabaseHas('audit_logs',['action'=>'Closed cash shift','record'=>'Shift '.$id,'afterValue'=>'Approved by '.$this->manager->name]);
  }
  public function test_manager_can_review_shift_and_other_cashiers_cannot():void {
   $id=$this->postJson('/api/cashier-shifts',['openingCash'=>75])->assertCreated()->json('shift.id');
