@@ -427,6 +427,7 @@ class Component extends DCLogic {
     // before triggering updates so nested state changes use the correct snapshot.
     const prevState=this.previousAppState||{};
     this.previousAppState=this.state;
+    this.saveView();
     // Admins can own several stores; load them once after sign-in so the store switcher can appear.
     if(this.state.role==='admin'&&this.state.authenticatedUser&&!this.workspacesRequested){this.workspacesRequested=true;this.loadWorkspaces();}
     if(!this.state.authenticatedUser)this.workspacesRequested=false;
@@ -615,9 +616,10 @@ class Component extends DCLogic {
     if(!d || !user?.name){ this.setState({authStep:"login",role:null,screen:null,loginError:"Your session could not be loaded. Refresh the page and sign in again."}); return; }
 // Purchasing and account management load through goScreen when opened, so
 // their requests do not compete with the initial dashboard/catalog request.
-this.setState({role,authStep:"in",screen:d,authenticatedUser:user,cashShift:null,cashShiftLoaded:false,cashShiftEntries:[],cashShiftExpected:null,cashShiftHistory:[],mgrNotificationsLocal:[],notificationUnread:0,notificationNext:null,mgrNotifOpen:false},()=>{this.reloadNotifications();this.reloadCatalog().catch(()=>{});if(["cashier","manager"].includes(role))this.loadCashShift();if(role==="superadmin")this.reloadSaDashboard();});
+const view=this.savedView(role,user);
+this.setState({...view?.tabs,role,authStep:"in",screen:view?.screen||d,authenticatedUser:user,cashShift:null,cashShiftLoaded:false,cashShiftEntries:[],cashShiftExpected:null,cashShiftHistory:[],mgrNotificationsLocal:[],notificationUnread:0,notificationNext:null,mgrNotifOpen:false},()=>{this.reloadNotifications();this.reloadCatalog().catch(()=>{});if(["cashier","manager"].includes(role))this.loadCashShift();if(view){this.loadScreen(view.screen);this.restoreSubView(view);}else if(role==="superadmin")this.reloadSaDashboard();});
   };
-  logout=()=>{ this.authPost((window.KITA_AUTH&&window.KITA_AUTH.logoutUrl)||"/logout",{}).then(res=>{ if(window.KITA_AUTH) window.KITA_AUTH.csrfToken=res.csrf_token; this.endClientSession('',res.csrf_token); this.newSale(); this.setState({role:null,authenticatedUser:null,mgrNotificationsLocal:[],notificationUnread:0,mgrNotifOpen:false,data:null,accountsLocal:null,purchaseData:null,purchaseReceivingId:null,purchaseRequestDetail:null,newReqCart:[],cart:[],discountManagerPin:"",approvalPin:"",approvalManagerId:"",newApprovalPin:"",confirmApprovalPin:"",currentApprovalPin:"",refundTxn:null,authStep:"login",screen:null,pendingRole:null,loginUsername:"",loginPassword:"",otpEmail:"",loginError:""}); }).catch(error=>this.toast(error.message,"error")); };
+  logout=()=>{ this.authPost((window.KITA_AUTH&&window.KITA_AUTH.logoutUrl)||"/logout",{}).then(res=>{ this.forgetView(); if(window.KITA_AUTH) window.KITA_AUTH.csrfToken=res.csrf_token; this.endClientSession('',res.csrf_token); this.newSale(); this.setState({role:null,authenticatedUser:null,mgrNotificationsLocal:[],notificationUnread:0,mgrNotifOpen:false,data:null,accountsLocal:null,purchaseData:null,purchaseReceivingId:null,purchaseRequestDetail:null,newReqCart:[],cart:[],discountManagerPin:"",approvalPin:"",approvalManagerId:"",newApprovalPin:"",confirmApprovalPin:"",currentApprovalPin:"",refundTxn:null,authStep:"login",screen:null,pendingRole:null,loginUsername:"",loginPassword:"",otpEmail:"",loginError:""}); }).catch(error=>this.toast(error.message,"error")); };
   toggleSidebar=()=>this.setState(s=>({sidebarOpen:!s.sidebarOpen}),()=>{
     if(this.state.sidebarOpen && typeof document!=="undefined")document.querySelector("#app-sidebar .drawer-close")?.focus();
   });
@@ -636,7 +638,37 @@ this.setState({role,authStep:"in",screen:d,authenticatedUser:user,cashShift:null
     const dirty=(this.state.screen==='mgrRequest'&&this.state.newReqCart?.length)||(this.state.screen==='mgrRegistration'&&!this.state.regSaved&&(this.state.regEditing||this.state.regProductName));
     return !dirty||await this.requestConfirmation('You have an unfinished form. Leave this page? Your form remains available until cleared or saved.',{title:'Leave Form'});
   };
-  goScreen=key=>async()=>{ if(key===this.state.screen){this.setState({supMgrScreen:"list",supMgrDetailId:null,supplierDetailId:null,inventoryHistoryOpen:false,supplierBalanceDetail:null,sidebarOpen:false});return;}if(!await this.confirmNavigation())return;this.setState({screen:key,supMgrScreen:key==='mgrSupplier'?'list':this.state.supMgrScreen,supMgrDetailId:key==='mgrSupplier'?null:this.state.supMgrDetailId,supplierDetailId:key==='admSuppliers'?null:this.state.supplierDetailId,inventoryHistoryOpen:key==='mgrInventory'?false:this.state.inventoryHistoryOpen,sidebarOpen:false}); if(key==='cashDrawers'){this.loadCashShift();this.loadCashShiftHistory();} if(["mgrRequest","mgrRequestView","mgrPurchaseHistory","mgrPO","mgrSupplier","admSuppliers","admPurchasedOrders","admForwarded","admDisapproved","admReceivingApprovals"].includes(key)&&!this.state.purchaseData&&!this.state.purchaseLoading)this.reloadPurchasing().catch(()=>{}); if(key==="supplierAccounts")this.loadSupplierAccounts(); if(key==="purchaseOrders"&&!this.state.purchaseData&&!this.state.purchaseLoading)this.reloadPurchasing().catch(()=>{}); if(key==="saDashboard")this.reloadSaDashboard(); if(key==="saBackup")this.loadSaRecords("backup"); if(key==="saAudit")this.loadSaRecords("audit");if(key==="saRoles")this.loadSaRoles(); if(["mgrCashiers","admManagers","saAdmins"].includes(key)&&!this.state.accountsLocal)this.reloadAccounts().catch(error=>this.toast(error.message,"error")); if(key==="shift") this.reloadCatalog().catch(()=>this.toast("Could not refresh shift transactions.","error")); };
+  // A reload keeps the current module and tab. Kept per browser tab, only for the same account, and cleared on logout.
+  viewScreens={
+    cashier:['pos','refunds','shift'],
+    manager:['mgrDashboard','pos','refunds','shift','cashDrawers','mgrRequest','mgrRequestView','purchaseOrders','mgrPO','mgrPurchaseHistory','mgrInventory','mgrCategories','mgrRegistration','archive','admReports','mgrCashiers','mgrPromotions','mgrSupplier','supplierAccounts'],
+    admin:['admDashboard','admPurchasedOrders','admForwarded','admDisapproved','purchaseOrders','admReceivingApprovals','mgrCategories','mgrRegistration','mgrInventory','admInventoryApprovals','admSuppliers','admReports','archive','admManagers','admNotifications','supplierAccounts'],
+    superadmin:['saDashboard','saAdmins','saRoles','saBackup','saAudit'],
+  };
+  viewTabs=['invTab','receivingTab','cashTab','archiveTab','catTab','promoTab','promoSideTab','rolesTab','inventoryHistoryOpen','inventoryView'];
+  saveView(){
+    const {authStep,authenticatedUser,screen}=this.state;
+    if(authStep!=='in'||!screen)return;
+    const tabs=Object.fromEntries(this.viewTabs.filter(k=>this.state[k]!==undefined).map(k=>[k,this.state[k]]));
+    try{window.sessionStorage.setItem('kita.view',JSON.stringify({user:authenticatedUser?.email,screen,tabs}));}catch(error){/* Storage can be unavailable; the app then opens on the dashboard. */}
+  }
+  savedView(role,user){
+    try{
+      const view=JSON.parse(window.sessionStorage.getItem('kita.view'));
+      if(!view||view.user!==user.email||!this.viewScreens[role]?.includes(view.screen))return null;
+      return {screen:view.screen,tabs:Object.fromEntries(this.viewTabs.filter(k=>view.tabs?.[k]!==undefined).map(k=>[k,view.tabs[k]]))};
+    }catch(error){return null;}
+  }
+  forgetView(){try{window.sessionStorage.removeItem('kita.view');}catch(error){/* Nothing was saved. */}}
+  restoreSubView({screen,tabs}){
+    if(screen!=='mgrInventory')return;
+    if(tabs.inventoryHistoryOpen)this.openInventoryView(tabs.inventoryView);
+    else if(['writeoffs','recall','reconciliation','expiry'].includes(tabs.invTab))this.loadInventoryWorkflows();
+  }
+  loadScreen(key){
+    if(key==='cashDrawers'){this.loadCashShift();this.loadCashShiftHistory();} if(["mgrRequest","mgrRequestView","mgrPurchaseHistory","mgrPO","mgrSupplier","admSuppliers","admPurchasedOrders","admForwarded","admDisapproved","admReceivingApprovals"].includes(key)&&!this.state.purchaseData&&!this.state.purchaseLoading)this.reloadPurchasing().catch(()=>{}); if(key==="supplierAccounts")this.loadSupplierAccounts(); if(key==="purchaseOrders"&&!this.state.purchaseData&&!this.state.purchaseLoading)this.reloadPurchasing().catch(()=>{}); if(key==="saDashboard")this.reloadSaDashboard(); if(key==="saBackup")this.loadSaRecords("backup"); if(key==="saAudit")this.loadSaRecords("audit");if(key==="saRoles")this.loadSaRoles(); if(["mgrCashiers","admManagers","saAdmins"].includes(key)&&!this.state.accountsLocal)this.reloadAccounts().catch(error=>this.toast(error.message,"error")); if(key==="shift") this.reloadCatalog().catch(()=>this.toast("Could not refresh shift transactions.","error"));
+  }
+  goScreen=key=>async()=>{ if(key===this.state.screen){this.setState({supMgrScreen:"list",supMgrDetailId:null,supplierDetailId:null,inventoryHistoryOpen:false,supplierBalanceDetail:null,sidebarOpen:false});return;}if(!await this.confirmNavigation())return;this.setState({screen:key,supMgrScreen:key==='mgrSupplier'?'list':this.state.supMgrScreen,supMgrDetailId:key==='mgrSupplier'?null:this.state.supMgrDetailId,supplierDetailId:key==='admSuppliers'?null:this.state.supplierDetailId,inventoryHistoryOpen:key==='mgrInventory'?false:this.state.inventoryHistoryOpen,sidebarOpen:false}); this.loadScreen(key); };
 
   simScannerDisconnect=()=>{ this.setState({scannerConnected:false}); this.toast("Scanner disconnected — use manual entry.","warn"); };
   simPaymentTimeout=()=>{ if(this.state.paymentState==="processing"||this.state.paymentState==="pending"){ this.setState({paymentState:"timeout"}); this.toast("Payment timed out.","error"); } else this.toast("Start an e-wallet payment first.","warn"); };
