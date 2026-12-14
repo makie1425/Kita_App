@@ -157,6 +157,12 @@ function PinInput({style,...props}){
     h('span',{className:'password-toggle',role:'button',tabIndex:0,'aria-label':shown?'Hide PIN':'Show PIN','aria-pressed':shown?'true':'false',onClick:toggle,
       onKeyDown:e=>{if(e.key==='Enter'||e.key===' ')toggle(e);}},eye(false),eye(true)));
 }
+// Product name plus only the brand and size the name does not already say.
+function lookupLabel(name,brand,size,unit){
+  const plain=v=>String(v||'').toLowerCase().replace(/\s+/g,''),has=plain(name);
+  const amount=size?Number(size)||size:'',measure=[amount,unit].filter(Boolean).join(' ');
+  return [name,brand&&!has.includes(plain(brand))?brand:null,measure&&!has.includes(plain(measure))?measure:null].filter(Boolean).join(' ');
+}
 function transactionNo(t){return t?.transactionNumber||t?.uuid||'';}
 function supplierLotLabel(value){return /^LOT-[0-9A-F]{28}$/i.test(String(value||''))?'Assigned automatically':(value||'Not recorded');}
 function transactionStatus(t){return (t.status==='Closed'&&t.closedAs)||t.status;}
@@ -1700,7 +1706,7 @@ this.setState({...view?.tabs,role,authStep:"in",screen:view?.screen||d,authentic
     const brands=data.BRANDS||[];
     if(this.manualLookupIndex?.catalog!==catalog||this.manualLookupIndex?.brands!==brands){
       const names=new Map(brands.map(b=>[String(b.id),b.name]));
-      const rows=catalog.filter(p=>p.barcodeStatus!=='Pending receiving').map(p=>({p,category:String(p.category||'').trim()||'Uncategorized',label:[p.name,names.get(String(p.brandId)),p.size,p.sizeUnit].filter(Boolean).join(' '),search:[p.name,names.get(String(p.brandId)),p.size,p.sizeUnit,p.barcode,p.category].filter(Boolean).join(' ')}));
+      const rows=catalog.filter(p=>p.barcodeStatus!=='Pending receiving').map(p=>({p,category:String(p.category||'').trim()||'Uncategorized',label:lookupLabel(p.name,names.get(String(p.brandId)),p.size,p.sizeUnit),search:[p.name,names.get(String(p.brandId)),p.size,p.sizeUnit,p.barcode,p.category].filter(Boolean).join(' ')}));
       this.manualLookupIndex={catalog,brands,rows,categories:[...new Set(rows.map(r=>r.category))].sort((a,b)=>a.localeCompare(b))};
     }
     const {rows,categories}=this.manualLookupIndex,categoryOf=p=>String(p.category||'').trim()||'Uncategorized';
@@ -1712,16 +1718,19 @@ this.setState({...view?.tabs,role,authStep:"in",screen:view?.screen||d,authentic
           h("h2",{style:{fontSize:18,margin:0}},"Manual Product Lookup")
         ]),
         h("div",{key:"body",className:"dialog-scroll manual-lookup-body",tabIndex:0,"aria-label":"Product lookup results and filters",style:{minHeight:0,overflowY:"auto",padding:20}},[
-        h("label",{key:"label",htmlFor:"manual-category",style:{display:"block",fontSize:12,fontWeight:700,marginBottom:6}},"Category"),
-        h("select",{key:"category",id:"manual-category",value:manualCategory,onChange:e=>this.setState({manualCategory:e.target.value,manualSubcategoryId:"",manualLookupPage:0}),style:{width:"100%",padding:10,border:"1px solid "+COLORS.border,borderRadius:8,marginBottom:10}},[
-          h("option",{key:"all",value:""},"All categories"),
-          ...categories.map(category=>h("option",{key:category,value:category},category)),
+        h("div",{key:"filters",className:"manual-lookup-filters"},[
+          h("label",{key:"category",className:"field-group",htmlFor:"manual-category"},["Category",
+            h("select",{key:"select",id:"manual-category",value:manualCategory,onChange:e=>this.setState({manualCategory:e.target.value,manualSubcategoryId:"",manualLookupPage:0})},[
+              h("option",{key:"all",value:""},"All categories"),
+              ...categories.map(category=>h("option",{key:category,value:category},category)),
+            ])]),
+          this.buildSubcategorySelect(manualCategory,this.state.manualSubcategoryId,e=>this.setState({manualSubcategoryId:e.target.value,manualLookupPage:0})),
         ]),
-        this.buildSubcategorySelect(manualCategory,this.state.manualSubcategoryId,e=>this.setState({manualSubcategoryId:e.target.value,manualLookupPage:0})),
-        h("input",{key:"search",value:manualSearch,onChange:this.setManualSearch,"aria-label":"Search products",placeholder:"Search products in selected category",style:{width:"100%",boxSizing:"border-box",padding:10,border:"1px solid "+COLORS.border,borderRadius:8,marginBottom:10}}),
+        h("label",{key:"search-label",className:"manual-lookup-search-label",htmlFor:"manual-search"},"Search"),
+        h("input",{key:"search",id:"manual-search",value:manualSearch,onChange:this.setManualSearch,"aria-label":"Search products",placeholder:"Search products...",style:{width:"100%",boxSizing:"border-box",padding:10,border:"1px solid "+COLORS.border,borderRadius:8,marginBottom:10}}),
         h("div",{key:"count",style:{fontSize:12,color:COLORS.textSoft,marginBottom:12}},results.length+" product(s) found"),
-        ...categories.filter(category=>visible.some(r=>r.category===category)).map(category=>h("section",{key:category,style:{marginBottom:16}},[
-          h("h3",{key:"heading",style:{fontSize:13,margin:"0 0 6px",padding:"8px 10px",background:COLORS.brandBg,color:COLORS.brandDark,borderRadius:6}},category),
+        ...categories.filter(category=>visible.some(r=>r.category===category)).map(category=>h("section",{key:category,style:{marginBottom:10}},[
+          h("h3",{key:"heading",className:"manual-lookup-category"},category),
           ...visible.filter(r=>r.category===category).map(({p,label})=>{
             const available=p.status==="Active"&&this.sellableStock(p)>0;
             return h("button",{key:p.id,type:"button",disabled:!available||!!this.state.stockSelectionPending||!!this.state.checkoutStockChecking,onClick:this.addManualProduct(p),style:{width:"100%",background:"transparent",border:0,borderBottom:"1px solid #eef1f6",display:"flex",justifyContent:"space-between",gap:12,textAlign:"left",padding:"12px 8px",cursor:available?"pointer":"not-allowed",opacity:available?1:0.5}},[
@@ -1733,7 +1742,7 @@ this.setState({...view?.tabs,role,authStep:"in",screen:view?.screen||d,authentic
         results.length>pageSize?h('div',{className:'manual-lookup-pagination'},[h('button',{type:'button',className:'kita-button',disabled:page===0,onClick:()=>this.setState({manualLookupPage:page-1})},'Previous'),h('span',{role:'status'},'Page '+(page+1)+' of '+pages),h('button',{type:'button',className:'kita-button',disabled:page>=pages-1,onClick:()=>this.setState({manualLookupPage:page+1})},'Next')]):null,
         !results.length?h("p",{key:"empty",style:{textAlign:"center",padding:16,color:COLORS.textSoft}},"No products match. Try another category or search."):null,
         ]),
-        h("div",{key:"footer",style:{flexShrink:0,padding:"12px 20px",background:"#fff",borderTop:"1px solid "+COLORS.border}},
+        h("div",{key:"footer",className:"manual-lookup-footer",style:{flexShrink:0,padding:"12px 20px",background:"#fff",borderTop:"1px solid "+COLORS.border}},
           h("button",{key:"close",type:"button",onClick:this.closeManualLookup,style:{width:"100%",minHeight:44,padding:10,background:COLORS.red,color:"#fff",border:"none",borderRadius:8,fontWeight:700,cursor:"pointer"}},"Close")),
       ]));
   }

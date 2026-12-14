@@ -2516,3 +2516,10 @@ button.cash-tab.is-active { background: #1747e8 !important; color: #fff !importa
 .pin-field .password-toggle { display: block; box-sizing: border-box; }
 .pin-field[data-error] .password-toggle { top: calc(50% - 10px); }
 .pin-field input.pin-masked { -webkit-text-security: disc; }
+.manual-lookup-filters { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 12px; }
+.manual-lookup-filters .field-group { display: flex; flex-direction: column; gap: 6px; min-width: 0; margin: 0; font-size: 12px; font-weight: 700; }
+.manual-lookup-filters select { width: 100%; min-width: 0; margin: 0; padding: 10px; border: 1px solid var(--border); border-radius: 8px; font-weight: 400; }
+.manual-lookup-search-label { display: block; margin-bottom: 6px; font-size: 12px; font-weight: 700; }
+.kita-modal-overlay .manual-lookup-dialog h3.manual-lookup-category { margin: 0 0 2px; padding: 4px 8px; border-radius: 6px; background: var(--brand-bg); color: var(--brand); font-size: 11px !important; font-weight: 800; letter-spacing: .4px; text-transform: uppercase; }
+.manual-lookup-footer:has(> .popup-x-source) { display: none; }
+@media (max-width: 520px) { .manual-lookup-filters { grid-template-columns: 1fr; } }
