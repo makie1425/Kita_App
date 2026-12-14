@@ -58,7 +58,7 @@ class ProductController extends Controller
         foreach (['manufacturer', 'brandId', 'subcategoryId', 'size', 'sizeUnit', 'minStock', 'description', 'barcode', 'status', 'supplierId'] as $field) {
             if (! $request->exists($field)) $request->merge([$field => $current->{$field}]);
         }
-        $validated = $this->validateProduct($request, (int) $id);
+        $validated = $this->validateProduct($request, (int) $id, $current);
         try {
             $product = DB::transaction(function () use ($validated, $id, $request): object {
                 InventoryRules::lockActor($request);
@@ -191,8 +191,10 @@ class ProductController extends Controller
         }
     }
 
-    private function validateProduct(Request $request, ?int $id = null): array
+    private function validateProduct(Request $request, ?int $id = null, ?object $current = null): array
     {
+        // Required at registration. An edit cannot demand what an older or imported record never had.
+        $requiredUnlessNeverSet = fn (string $field) => $current && blank($current->{$field}) ? 'nullable' : 'required';
         foreach (['name', 'barcode', 'stockUnit', 'purchaseUnit', 'sizeUnit'] as $field) {
             if (is_string($request->input($field))) {
                 $request->merge([$field => trim($request->input($field))]);
@@ -209,10 +211,10 @@ class ProductController extends Controller
             'price' => ['nullable', 'numeric', 'decimal:0,2', 'gt:0', 'max:99999999.99'],
             'unitPrice' => InventoryRules::moneyRules(),
             'stock' => ['sometimes', 'integer', 'min:0', $id === null ? 'max:0' : 'max:2147483647'],
-            'brandId' => ['required', 'integer', Rule::exists('brands', 'id')->where('status', 'Active')->where(fn ($query) => \App\Services\WorkspaceWrite::scopeValidation($query))],
+            'brandId' => [$requiredUnlessNeverSet('brandId'), 'integer', Rule::exists('brands', 'id')->where('status', 'Active')->where(fn ($query) => \App\Services\WorkspaceWrite::scopeValidation($query))],
             'subcategoryId' => ['nullable', 'integer', Rule::exists('subcategories', 'id')->where('category', $request->input('category'))->where('status', 'Active')->where(fn ($query) => \App\Services\WorkspaceWrite::scopeValidation($query))],
-            'size' => ['required', 'numeric', 'gt:0', 'max:999999999', 'decimal:0,3'],
-            'sizeUnit' => ['required', 'string', 'max:20', 'regex:/^[^\x00-\x1F\x7F]+$/u'],
+            'size' => [$requiredUnlessNeverSet('size'), 'numeric', 'gt:0', 'max:999999999', 'decimal:0,3'],
+            'sizeUnit' => [$requiredUnlessNeverSet('sizeUnit'), 'string', 'max:20', 'regex:/^[^\x00-\x1F\x7F]+$/u'],
             'minStock' => ['sometimes', 'integer', 'min:0', 'max:2147483647'],
             'barcode' => ['nullable', 'string', 'max:80', Rule::unique('products', 'barcode')->ignore($id)->where(fn ($query) => \App\Services\WorkspaceWrite::scopeValidation($query))],
             'description' => ['nullable', 'string', 'max:2000'],

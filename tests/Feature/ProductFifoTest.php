@@ -60,6 +60,26 @@ class ProductFifoTest extends TestCase
         $this->actingAs($cashier)->patchJson('/api/products/'.$id.'/inventory-settings', ['minStock' => 1])->assertForbidden();
     }
 
+    public function test_price_can_be_changed_on_a_product_that_never_had_a_brand_or_size(): void
+    {
+        DB::table('products')->where('id', $this->product)->update(['brandId' => null, 'size' => null, 'sizeUnit' => null]);
+        $product = (array) DB::table('products')->where('id', $this->product)->first();
+
+        $this->patchJson('/api/products/'.$this->product, array_replace($product, ['price' => 90, 'reason' => 'New price']))
+            ->assertOk()->assertJsonPath('product.brandId', null)->assertJsonPath('product.size', null);
+        $this->assertDatabaseHas('products', ['id' => $this->product, 'price' => 90]);
+    }
+
+    public function test_edit_cannot_clear_a_brand_or_size_and_registration_still_requires_them(): void
+    {
+        $blank = ['brandId' => null, 'size' => null, 'sizeUnit' => null];
+
+        $this->patchJson('/api/products/'.$this->product, array_replace($this->input, $blank, ['reason' => 'Clear']))
+            ->assertUnprocessable()->assertJsonValidationErrors(array_keys($blank));
+        $this->postJson('/api/products', array_replace($this->input, $blank, ['name' => 'No brand', 'barcode' => 'NO-BRAND']))
+            ->assertUnprocessable()->assertJsonValidationErrors(array_keys($blank));
+    }
+
     public function test_brand_requires_category_and_accepts_optional_matching_subcategory(): void
     {
         $base = ['name' => 'New brand', 'status' => 'Active'];
