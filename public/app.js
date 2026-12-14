@@ -1902,8 +1902,11 @@ this.setState({...view?.tabs,role,authStep:"in",screen:view?.screen||d,authentic
     const cancel=h('button',{key:'c',type:'button',className:'kita-button',onClick:()=>this.setState({cashDialog:null})},'Cancel');
     const counted=String(s.countedCash??'').trim()!=='',hasDiff=counted&&Math.round(difference*100)!==0;
     return h('div',null,[
-      h('div',{key:'cards',className:'dashboard-metrics cash-metrics'},[kpi('Starting Cash',peso(shift.opening_cash),'Opening amount'),kpi('Expected Cash',peso(expected),'Now in the drawer'),kpi('Opened',String(shift.opened_at||'').slice(0,16),'Cashier: '+shift.cashier_name)]),
-      h('div',{key:'acts',className:'cash-actions'},[btn('Add or Remove Cash',()=>this.setState({cashDialog:'move'}),'primary'),btn('Close Shift',()=>this.setState({cashDialog:'close'}))]),
+      h('div',{key:'drawer',className:'drawer-bar'},[
+        h('dl',{key:'facts'},[['Opened',String(shift.opened_at||'').slice(0,16)],['Cashier',shift.cashier_name],['Starting Cash',peso(shift.opening_cash)],['Expected Cash',peso(expected)]].map(([label,value])=>h('div',{key:label},[h('dt',{key:'t'},label),h('dd',{key:'d'},value)]))),
+        h('div',{key:'acts',className:'drawer-bar-actions'},[btn('Add or Remove Cash',()=>this.setState({cashDialog:'move'}),'primary'),
+          h('button',{key:'close',type:'button',className:'kita-button','data-action-tone':'outline',onClick:()=>this.setState({cashDialog:'close'})},'Close Shift')]),
+      ]),
       s.cashDialog==='move'?modal('Add or remove cash','move',[
         h('label',{key:'ty',className:'field-group'},['Type *',h('select',{'aria-label':'Cash movement type',value:s.cashMoveType,onChange:e=>this.setState({cashMoveType:e.target.value})},[h('option',{value:'added'},'Add cash'),h('option',{value:'removed'},'Remove cash')])]),
         field('Amount (₱) *',s.cashMoveAmount,e=>this.setState({cashMoveAmount:e.target.value}),{'data-field':'moveAmount',placeholder:'0.00'}),
@@ -1946,16 +1949,22 @@ this.setState({...view?.tabs,role,authStep:"in",screen:view?.screen||d,authentic
     const sales=transactions.filter(t=>["Unused","Paid"].includes(t.status));
     const total=sales.reduce((sum,t)=>sum+Number(t.total),0);
     const rows=transactions.map(t=>tr([td(transactionNo(t)),td(t.date),td(t.paymentMode),td(badge(transactionStatus(t))),td(peso(t.total)),td(t.status==="Pending Payment"?React.createElement("a",{href:"/payment/cancelled?uuid="+encodeURIComponent(t.uuid),style:{color:COLORS.brand,fontWeight:700}},"Review payment"):null)],t.uuid));
+    const tab=this.state.shiftTab||"transactions";
+    const refresh=React.createElement("button",{key:"refresh",type:"button",className:"kita-button","data-action-tone":"outline",onClick:()=>this.reloadCatalog().catch(()=>this.toast("Could not refresh shift transactions.","error"))},"\u27f3 Refresh");
     return React.createElement("div",null,[
       moduleTitle("My Shift Transactions",`${me.name} · Today, ${today||""}`),
-      this.buildCashShift(),
-      React.createElement("div",{key:"past",className:"action-group"},[btn("View Past Shifts",this.loadCashShiftHistory)]),
-      (this.state.cashShiftHistory||[]).length?this.cashShiftTable('cash-shift-history',this.state.cashShiftHistory):null,
-      btn("Refresh Transactions",()=>this.reloadCatalog().catch(()=>this.toast("Could not refresh shift transactions.","error"))),
-      React.createElement("div",{style:{display:"flex",gap:14,marginTop:16,marginBottom:16}},[
-        kpi("Transactions Today",transactions.length),kpi("Completed Sales",sales.length),kpi("Total Sales",peso(total),null,COLORS.green),
-      ]),
-      transactions.length?this.recordTable("shift",["Transaction No.","Date","Payment","Status","Amount","Actions"],rows):card("No transactions recorded for you today."),
+      React.createElement("div",{key:"tabs",className:"cash-tabs",role:"group","aria-label":"Shift views"},[["transactions","Transactions"],["past","Past Shifts"]].map(([key,label])=>React.createElement("button",{key,type:"button","aria-pressed":tab===key,className:"cash-tab"+(tab===key?" is-active":""),onClick:()=>{this.setState({shiftTab:key});if(key==="past")this.loadCashShiftHistory();}},label))),
+      tab==="past"
+        ?React.createElement("div",{key:"past"},(this.state.cashShiftHistory||[]).length?this.cashShiftTable('cash-shift-history',this.state.cashShiftHistory):card("No past shifts yet."))
+        :React.createElement("div",{key:"transactions"},[
+          React.createElement("div",{key:"drawer"},this.buildCashShift()),
+          React.createElement("p",{key:"totals",className:"shift-totals"},[
+            React.createElement("span",{key:"n"},countLabel(transactions.length,"transaction")),
+            React.createElement("span",{key:"c"},countLabel(sales.length,"completed sale")),
+            React.createElement("span",{key:"t"},["Total ",React.createElement("strong",{key:"v"},peso(total))]),
+          ]),
+          transactions.length?this.recordTable("shift",["Transaction No.","Date","Payment","Status","Amount","Actions"],rows,{toolbarActions:refresh}):card([React.createElement("p",{key:"none"},"No transactions recorded for you today."),refresh]),
+        ]),
     ]);
   }
 

@@ -2526,3 +2526,10 @@ button.cash-tab.is-active { background: #1747e8 !important; color: #fff !importa
 .refund-summary { display: flex; flex-wrap: wrap; gap: 12px 40px; margin: 0 0 14px; }
 .refund-summary dt { margin-bottom: 4px; color: #667085; font-size: 11px; font-weight: 800; letter-spacing: .6px; text-transform: uppercase; }
 .refund-summary dd { margin: 0; font-size: 14px; font-weight: 700; }
+.drawer-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px 24px; margin-bottom: 14px; padding: 16px 20px; background: #fff; border: 1px solid var(--border); border-radius: 14px; }
+.drawer-bar dl { display: flex; flex-wrap: wrap; gap: 12px 36px; margin: 0; }
+.drawer-bar dt { margin-bottom: 4px; color: #667085; font-size: 11px; font-weight: 800; letter-spacing: .6px; text-transform: uppercase; }
+.drawer-bar dd { margin: 0; font-size: 16px; font-weight: 700; }
+.drawer-bar-actions { display: flex; flex-wrap: wrap; gap: 10px; }
+.shift-totals { display: flex; flex-wrap: wrap; gap: 8px 24px; margin: 0 0 14px; font-size: 14px; color: #526078; }
+.shift-totals strong { color: #15803d; }
