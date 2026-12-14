@@ -9,10 +9,13 @@ use App\Services\WorkspaceRead;
 use App\Services\WorkspaceWrite;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\PendingRequest;
+use Illuminate\Http\Client\Response;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
 class PayMongoController extends Controller
@@ -46,7 +49,10 @@ class PayMongoController extends Controller
             return $this->abandon($data['uuid'], $request, 'PayMongo could not be reached.');
         }
         if ($response->clientError()) {
-            return $this->abandon($data['uuid'], $request, 'PayMongo rejected the checkout request.');
+            $reason = $this->rejectionReason($response);
+            Log::error('PayMongo rejected a checkout request.', ['uuid' => $data['uuid'], 'status' => $response->status(), 'reason' => $reason]);
+
+            return $this->abandon($data['uuid'], $request, 'PayMongo rejected the checkout request: '.$reason);
         }
         $session = $response->json('data');
         if ($response->failed() || ! is_array($session) || ! preg_match('/^cs_[A-Za-z0-9]+$/', $session['id'] ?? '') || empty($session['attributes']['checkout_url'])) {
@@ -184,6 +190,18 @@ class PayMongoController extends Controller
         $this->release($uuid, $request, 'Payment Failed');
 
         return response()->json(['message' => $reason.' Stock has been released.', 'retryable' => true], 502);
+    }
+
+    /** PayMongo's own explanation, safe to show at the counter: API keys are masked and the length is capped. */
+    private function rejectionReason(Response $response): string
+    {
+        $reason = collect($response->json('errors'))
+            ->map(fn ($error) => data_get($error, 'detail') ?: data_get($error, 'code'))
+            ->filter(fn ($text) => is_string($text) && trim($text) !== '')
+            ->implode(' ');
+        $reason = preg_replace('/\b(sk|pk|whsk)_[A-Za-z0-9_*]+/', '[key hidden]', $reason);
+
+        return rtrim(Str::limit($reason !== '' ? $reason : 'HTTP '.$response->status().' with no reason given', 250), '. ').'.';
     }
 
     private function client(): PendingRequest

@@ -72,6 +72,18 @@ class PayMongoTest extends TestCase
         $this->assertDatabaseHas('products', ['id' => 1, 'stock' => 5]);
     }
 
+    public function test_rejected_checkout_shows_the_provider_reason_without_exposing_keys(): void
+    {
+        Http::fake(['*/checkout_sessions' => Http::response(['errors' => [
+            ['code' => 'parameter_below_minimum', 'detail' => 'The amount must be at least 2000.'],
+            ['code' => 'authentication_invalid', 'detail' => 'API key sk_test_abc123 is invalid.'],
+        ]], 400)]);
+
+        $this->checkout()->assertStatus(502)->assertJsonPath('message',
+            'PayMongo rejected the checkout request: The amount must be at least 2000. API key [key hidden] is invalid. Stock has been released.');
+        $this->assertDatabaseHas('products', ['id' => 1, 'stock' => 5]);
+    }
+
     private function deliver(array $session, int $timestamp, string $mode = 'te'): TestResponse
     {
         $raw = json_encode(['data' => ['type' => 'checkout_session.payment.paid', 'data' => $session]]);
