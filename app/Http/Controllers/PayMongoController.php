@@ -40,7 +40,7 @@ class PayMongoController extends Controller
                 'reference_number' => $data['uuid'],
                 'line_items' => [['currency' => 'PHP', 'amount' => SaleCheckout::cents($transaction['total']), 'name' => 'KITA purchase', 'quantity' => 1]],
                 'payment_method_types' => ['qrph'],
-                'description' => 'KITA checkout '.$data['uuid'], 'send_email_receipt' => false, 'show_description' => true, 'show_line_items' => true,
+                'description' => 'KITA checkout '.$data['uuid'], 'send_email_receipt' => false, 'show_description' => false, 'show_line_items' => true,
                 'success_url' => url('/payment/success?uuid='.urlencode($data['uuid'])),
                 'cancel_url' => url('/payment/cancelled?uuid='.urlencode($data['uuid'])), 'metadata' => ['transaction_uuid' => $data['uuid']],
             ]]]);
