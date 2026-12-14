@@ -825,15 +825,34 @@ this.setState({role,authStep:"in",screen:d,authenticatedUser:user,cashShift:null
   removeSenior=()=>this.setState({seniorApplied:false,seniorInfo:null});
   toggleEmployeeDiscount=()=>this.setState(s=>({employeeDiscount:!s.employeeDiscount,seniorApplied:false,seniorInfo:null}));
 
-  openOverride=lineId=>()=>this.setState({overrideLine:lineId,overrideReason:"",overridePin:""});
-  closeOverride=()=>this.setState({overrideLine:null});
-  setOverrideReason=e=>this.setState({overrideReason:e.target.value});
-  setOverridePin=e=>this.setState({overridePin:e.target.value});
-  confirmOverride=()=>{ if(this.overrideDeclining)return;const {overrideLine,overrideReason,overridePin}=this.state;
-    markFields([["overrideReason",overrideReason.trim()?"":"Reason is required."]]);
-    if(!overrideReason.trim()){ this.toast("A reason is required for price overrides.","error"); return; }
-    this.setState(s=>({cart:s.cart.map(l=>l.lineId===overrideLine?{...l,overridden:true,overrideReason,overrideApprover:"Pending manager approval at checkout",unitPrice:Math.round(l.originalPrice*0.85*100)/100}:l),overrideLine:null}));
-    this.toast("Price override prepared. Manager approval is required before payment.");
+  openOverride=lineId=>()=>{const managers=(this.state.data.USERS?.manager||[]).filter(m=>m.status==="Active");this.overrideBusy=false;this.setState({overrideLine:lineId,overrideStep:"pin",overrideManagerId:this.state.discountManagerId||(managers.length===1?String(managers[0].id):""),overridePin:"",overrideReason:"",overridePrice:"",overrideMin:0,overrideError:"",overrideBusy:false});};
+  closeOverride=()=>this.setState({overrideLine:null,overridePin:""});
+  setOverrideReason=e=>this.setState({overrideReason:e.target.value,overrideError:""});
+  setOverridePin=e=>this.setState({overridePin:e.target.value.replace(/\D/g,"").slice(0,4),overrideError:""});
+  setOverrideManager=e=>this.setState({overrideManagerId:e.target.value,overridePin:"",overrideError:""});
+  setOverridePrice=e=>this.setState({overridePrice:e.target.value,overrideError:""});
+  unlockOverride=async e=>{e?.preventDefault?.();
+    const {overrideLine,overrideManagerId,overridePin}=this.state;
+    if(this.overrideBusy)return;
+    if(!overrideManagerId||!/^\d{4}$/.test(overridePin)){this.setState({overrideError:"Select the manager and enter the 4-digit PIN."});return;}
+    const line=this.state.cart.find(l=>l.lineId===overrideLine);if(!line)return;
+    this.overrideBusy=true;this.setState({overrideBusy:true,overrideError:""});
+    try{const result=await this.authPost("/api/price-overrides/authorize",{manager_id:Number(overrideManagerId),manager_pin:overridePin,productId:line.productId});
+      if(this.state.overrideLine===overrideLine)this.setState({overrideStep:"price",overrideMin:Number(result.minimum)});}
+    catch(error){this.setState({overridePin:"",overrideError:error.message});}
+    finally{this.overrideBusy=false;this.setState({overrideBusy:false});}
+  };
+  confirmOverride=e=>{e?.preventDefault?.(); if(this.overrideDeclining||this.state.overrideStep!=="price")return;
+    const {overrideLine,overrideReason,overridePin,overrideManagerId,overridePrice,overrideMin}=this.state;
+    const line=this.state.cart.find(l=>l.lineId===overrideLine);if(!line)return;
+    const regular=Number(line.originalPrice??line.unitPrice),price=Number(overridePrice);
+    if(!this.validAmount(overridePrice)||price<overrideMin||price>=regular){this.setState({overrideError:"Enter a price from "+peso(overrideMin)+" to below "+peso(regular)+"."});return;}
+    if(!overrideReason.trim()){this.setState({overrideError:"Reason is required."});return;}
+    const approver=(this.state.data.USERS?.manager||[]).find(m=>String(m.id)===String(overrideManagerId))?.name||"Manager";
+    this.setState({cart:this.state.cart.map(l=>l.lineId===overrideLine?{...l,overridden:true,overrideReason:overrideReason.trim(),overrideApprover:approver,unitPrice:Math.round(price*100)/100}:l),overrideLine:null,overridePin:""});
+    // Set after the cart change, which clears any earlier PIN, so payment does not ask for it again.
+    setTimeout(()=>this.setState({discountManagerId:overrideManagerId,discountManagerPin:overridePin}),0);
+    this.toast("Price override approved.");
   };
 
   setPaymentMethod=m=>()=>this.setState({paymentMethod:m,paymentState:"idle"});
@@ -898,7 +917,7 @@ this.setState({role,authStep:"in",screen:d,authenticatedUser:user,cashShift:null
       total,
       provider:this.state.ewalletProvider,
       items:[{name:"KITA purchase",qty:1,amount:total}],
-      stockItems:this.state.cart.map(l=>({productId:l.productId,qty:l.qty,manualLookupQty:l.manualQty||0,overridden:!!l.overridden})),
+      stockItems:this.state.cart.map(l=>({productId:l.productId,qty:l.qty,manualLookupQty:l.manualQty||0,overridden:!!l.overridden,...(l.overridden?{overrideUnitPrice:l.unitPrice,overrideReason:l.overrideReason}:{})})),
     }).then(response=>{
       if(!response.checkoutUrl) throw new Error("PayMongo did not return a checkout URL.");
       window.location.assign(response.checkoutUrl);
@@ -933,7 +952,7 @@ this.setState({role,authStep:"in",screen:d,authenticatedUser:user,cashShift:null
 
     return this.authPost((window.KITA_AUTH&&window.KITA_AUTH.transactionUrl)||"/api/transactions",{
       ...this.discountApprovalPayload(),
-      items:result.cart.map(l=>({productId:l.productId,qty:l.qty,manualLookupQty:l.manualQty||0,overridden:!!l.overridden})),
+      items:result.cart.map(l=>({productId:l.productId,qty:l.qty,manualLookupQty:l.manualQty||0,overridden:!!l.overridden,...(l.overridden?{overrideUnitPrice:l.unitPrice,overrideReason:l.overrideReason}:{})})),
       uuid:result.uuid,status:result.status,cashier:result.cashier,total:Number(result.totals.grandTotal.toFixed(2)),
       paymentMode:result.paymentMode,tendered:result.tendered,paid:result.paid,change:result.change,referenceNo:result.referenceNo,
     }).then(response=>{
@@ -967,7 +986,7 @@ this.setState({role,authStep:"in",screen:d,authenticatedUser:user,cashShift:null
         ...(this.state.data.USERS?.manager||[]).filter(m=>m.status==="Active").map(m=>h("option",{key:m.id,value:m.id},m.name)),
       ]),
       h("input",{key:"pin",type:"password",inputMode:"numeric",maxLength:4,autoComplete:"off","aria-label":"Discount manager PIN","data-field":"discountPin",placeholder:"Manager 4-digit PIN",value:this.state.discountManagerPin||"",onChange:e=>this.setState({discountManagerPin:e.target.value}),style:{width:"100%",padding:10,marginBottom:8}}),
-      this.state.cart.some(l=>l.overridden)?h('div',{key:'decline'},[
+      this.state.cart.some(l=>l.overridden)?h('div',{key:'decline',className:'override-decline'},[
         h('input',{'aria-label':'Override decline reason','data-field':'declineReason',placeholder:'Reason for declining override',value:this.state.overrideDeclineReason||'',onChange:e=>this.setState({overrideDeclineReason:e.target.value})}),
         h('button',{type:'button',disabled:!!this.state.overrideDeclining,onClick:this.declinePriceOverride},'Decline Price Override')
       ]):null,
@@ -1545,7 +1564,7 @@ this.setState({role,authStep:"in",screen:d,authenticatedUser:user,cashShift:null
         React.createElement('div',{key:'q',className:'checkout-quantity-field'},[React.createElement('input',{type:'text',inputMode:'numeric',pattern:'[0-9]*',maxLength:7,'aria-label':'Quantity for '+l.name,'aria-invalid':!!this.state.quantityErrors?.[l.lineId],disabled:controlsBusy,value:this.state.quantityDrafts?.[l.lineId]??String(l.qty),onChange:this.setCartQuantityDraft(l.lineId),onBlur:e=>this.updateCartQuantity(l.lineId,e.target.value),onKeyDown:e=>{if(e.key==='Enter'){e.preventDefault();this.updateCartQuantity(l.lineId,e.target.value);}}}),this.state.quantityErrors?.[l.lineId]?React.createElement('small',{role:'alert'},this.state.quantityErrors[l.lineId]):null]),
         React.createElement("button",{key:"p",onClick:this.stepQty(l.lineId,1),disabled:controlsBusy,style:{width:24,height:24,borderRadius:6,border:"1px solid "+COLORS.border,background:"#fff",cursor:"pointer"}},"+"),
       ])),
-      td(l.overridden?React.createElement("div",null,[React.createElement("span",{key:"s",style:{textDecoration:"line-through",color:COLORS.textMuted,marginRight:6}},peso(l.originalPrice)),React.createElement("span",{key:"n",style:{color:COLORS.green}},peso(l.unitPrice))]):peso(l.unitPrice)),
+      td(l.overridden?React.createElement("div",{style:{whiteSpace:"nowrap"}},[React.createElement("span",{key:"s",style:{textDecoration:"line-through",color:COLORS.textMuted,marginRight:6}},peso(l.originalPrice)),React.createElement("span",{key:"n",style:{color:COLORS.green}},peso(l.unitPrice))]):peso(l.unitPrice)),
       td((()=>{const a=this.checkoutLineAmounts(l),line=(a.base-a.promotionDiscount-a.overrideDiscount)/100,full=l.unitPrice*l.qty;return line<full?React.createElement("div",null,[React.createElement("span",{key:"s",style:{textDecoration:"line-through",color:COLORS.textMuted,marginRight:6,fontWeight:400}},peso(full)),React.createElement("span",{key:"n"},peso(line))]):peso(full);})(),{fontWeight:700}),
       td(React.createElement("div",{style:{display:"flex",gap:6}},[
         React.createElement("button",{key:"ov",onClick:this.openOverride(l.lineId),disabled:controlsBusy,style:{fontSize:11,fontWeight:700,color:COLORS.brand,background:"none",border:"none",cursor:"pointer"}},"Override"),
@@ -1665,12 +1684,28 @@ this.setState({role,authStep:"in",screen:d,authenticatedUser:user,cashShift:null
       React.createElement("input",{key:"id","data-field":"seniorId",value:seniorForm.idNumber,onChange:this.setSeniorField("idNumber"),placeholder:"Senior/PWD ID number *",style:{width:"100%",padding:"9px 10px",border:"1px solid "+COLORS.border,borderRadius:8,marginBottom:12}}),
       React.createElement("div",{key:"a",style:{display:"flex",gap:8}},[React.createElement("button",{key:"c",onClick:this.closeSeniorPwd,style:{flex:1,padding:10,background:"#f7f9fc",border:"none",borderRadius:8,fontWeight:700,cursor:"pointer"}},"Cancel"),React.createElement("button",{key:"a",onClick:this.applySeniorPwd,style:{flex:1,padding:10,background:COLORS.brand,color:"#fff",border:"none",borderRadius:8,fontWeight:700,cursor:"pointer"}},"Apply Discount")]),
     ])); }
-  buildOverrideModal(){ const {overrideReason,overridePin}=this.state; return React.createElement("div",{key:"om",style:{position:"fixed",inset:0,background:"rgba(15,31,74,0.38)",display:"flex",alignItems:"center",justifyContent:"center",zIndex:50}},
-    React.createElement("div",{style:{width:360,maxWidth:'calc(100vw - 32px)',maxHeight:'calc(100dvh - 32px)',overflowY:'auto',background:"#fff",borderRadius:14,padding:20}},[
-      React.createElement("div",{key:"t",style:{fontWeight:800,marginBottom:10}},"Price Override - Approval Required at Checkout"),
-      React.createElement("textarea",{key:"r","data-field":"overrideReason",value:overrideReason,onChange:this.setOverrideReason,placeholder:"Reason for override *",style:{width:"100%",padding:"9px 10px",border:"1px solid "+COLORS.border,borderRadius:8,marginBottom:12,minHeight:60}}),
-      React.createElement("div",{key:"a",style:{display:"flex",gap:8}},[React.createElement("button",{key:"c",onClick:this.closeOverride,style:{flex:1,padding:10,background:"#f7f9fc",border:"none",borderRadius:8,fontWeight:700,cursor:"pointer"}},"Cancel"),React.createElement("button",{key:"a",onClick:this.confirmOverride,style:{flex:1,padding:10,background:COLORS.brand,color:"#fff",border:"none",borderRadius:8,fontWeight:700,cursor:"pointer"}},"Confirm Override")]),
-    ])); }
+  buildOverrideModal(){ const h=React.createElement,s=this.state,line=s.cart.find(l=>l.lineId===s.overrideLine);
+    if(!line)return null;
+    const regular=Number(line.originalPrice??line.unitPrice),unlocked=s.overrideStep==="price",managers=(s.data.USERS?.manager||[]).filter(m=>m.status==="Active");
+    const field={width:"100%",boxSizing:"border-box",padding:"10px",border:"1px solid "+COLORS.border,borderRadius:8,marginBottom:12,font:"inherit"};
+    return h("div",{key:"om",style:{position:"fixed",inset:0,background:"rgba(15,31,74,0.38)",display:"flex",alignItems:"center",justifyContent:"center",zIndex:50,padding:16},onKeyDown:e=>{if(e.key==="Escape")this.closeOverride();}},
+      h("form",{role:"dialog","aria-modal":true,"aria-labelledby":"override-title",noValidate:true,onSubmit:unlocked?this.confirmOverride:this.unlockOverride,style:{width:380,maxWidth:"100%",maxHeight:"calc(100dvh - 32px)",overflowY:"auto",background:"#fff",borderRadius:14,padding:20}},[
+        h("div",{key:"t",id:"override-title",style:{fontWeight:800,fontSize:16}},unlocked?"Price Override":"Manager Approval"),
+        h("p",{key:"p",style:{fontSize:12,color:COLORS.textSoft,margin:"4px 0 14px"}},(line.name||"Item")+". Regular price "+peso(regular)),
+        ...(unlocked?[
+          h("label",{key:"pl",htmlFor:"override-price",style:{fontSize:12,fontWeight:700}},"New price (₱)"),
+          h("input",{key:"pi",id:"override-price",type:"number",step:"0.01",min:s.overrideMin,max:regular,autoFocus:true,value:s.overridePrice,onChange:this.setOverridePrice,style:field}),
+          h("textarea",{key:"r","aria-label":"Reason for override",value:s.overrideReason,onChange:this.setOverrideReason,maxLength:500,placeholder:"Reason for override *",style:{...field,minHeight:60}}),
+        ]:[
+          h("select",{key:"m","aria-label":"Approving manager",value:s.overrideManagerId,onChange:this.setOverrideManager,style:field},[h("option",{key:"e",value:""},"Select approving manager"),...managers.map(m=>h("option",{key:m.id,value:m.id},m.name))]),
+          h("input",{key:"pin",type:"password",inputMode:"numeric",maxLength:4,autoComplete:"off",autoFocus:true,"aria-label":"Manager PIN",placeholder:"Manager 4-digit PIN (typed by the manager)",value:s.overridePin,onChange:this.setOverridePin,style:field}),
+        ]),
+        s.overrideError?h("p",{key:"err",role:"alert",style:{color:COLORS.red,fontSize:12,margin:"0 0 12px"}},s.overrideError):null,
+        h("div",{key:"a",style:{display:"flex",gap:8}},[
+          h("button",{key:"c",type:"button",onClick:this.closeOverride,style:{flex:1,padding:10,background:"#f7f9fc",border:"none",borderRadius:8,fontWeight:700,cursor:"pointer"}},"Cancel"),
+          h("button",{key:"ok",type:"submit",disabled:!!s.overrideBusy,style:{flex:1,padding:10,background:COLORS.brand,color:"#fff",border:"none",borderRadius:8,fontWeight:700,cursor:"pointer"}},unlocked?"Apply New Price":s.overrideBusy?"Checking...":"Continue"),
+        ]),
+      ])); }
   buildTransactionView(t,exchange=false){
     const h=React.createElement;
     const amount=value=>Number(value||0).toLocaleString("en-PH",{minimumFractionDigits:2,maximumFractionDigits:2});

@@ -17,6 +17,8 @@ class SaleCheckout
             $itemsKey.'.*.qty' => ['required', 'integer', 'min:1', 'max:1000000'],
             $itemsKey.'.*.manualLookupQty' => ['sometimes', 'required', 'integer', 'min:0'],
             $itemsKey.'.*.overridden' => ['sometimes', 'boolean'],
+            $itemsKey.'.*.overrideUnitPrice' => ['sometimes', 'required', 'numeric', 'min:0.01', 'max:99999999.99', 'decimal:0,2'],
+            $itemsKey.'.*.overrideReason' => ['sometimes', 'nullable', 'string', 'max:500'],
             'discountType' => ['sometimes', 'in:none,employee,senior,pwd'],
             // Display totals are optional; reject malformed values but never trust them.
             'total' => ['sometimes', 'required', 'numeric', 'min:0', 'max:99999999.99', 'decimal:0,2'],
@@ -42,7 +44,7 @@ class SaleCheckout
         $promotions = WorkspaceRead::table('promotions')->where('startDate', '<=', now()->toDateString())
             ->where('endDate', '>=', now()->toDateString())->whereNull('endedAt')->orderBy('id')->get();
         $promotionProducts = WorkspaceRead::table('promotion_products')->whereIn('promotionId', $promotions->pluck('id'))->get()->groupBy('promotionId');
-        $lines = [];
+        $lines = $overrides = [];
         $subtotal = $total = 0;
         $breakdown = ['promotionDiscount'=>0,'customerDiscount'=>0,'overrideDiscount'=>0];
         foreach (collect($data[$itemsKey])->sortBy('productId') as $item) {
@@ -67,8 +69,26 @@ class SaleCheckout
                 throw ValidationException::withMessages([$itemsKey => 'A cart product has an invalid selling price.']);
             }
             $base = $unitPrice * $item['qty'];
-            // Preserve the existing 15% override, followed by the selected discount priority.
-            $effectiveUnit = ($item['overridden'] ?? false) ? (int) round($unitPrice * 85 / 100) : $unitPrice;
+            // An override is applied first, followed by the selected discount priority.
+            $effectiveUnit = $unitPrice;
+            if ($item['overridden'] ?? false) {
+                if (isset($item['overrideUnitPrice'])) {
+                    $effectiveUnit = self::cents($item['overrideUnitPrice']);
+                    $reason = trim((string) ($item['overrideReason'] ?? ''));
+                    $cost = self::cents($product->unitPrice ?? 0);
+                    if ($effectiveUnit >= $unitPrice || $effectiveUnit < $cost) {
+                        throw ValidationException::withMessages([$itemsKey => 'The override price must be below the regular price and not below the cost price.']);
+                    }
+                    if ($reason === '') {
+                        throw ValidationException::withMessages([$itemsKey => 'A reason is required for price overrides.']);
+                    }
+                } else {
+                    // Older screens send no price: keep the previous fixed 15% override.
+                    $effectiveUnit = (int) round($unitPrice * 85 / 100);
+                    $reason = '';
+                }
+                $overrides[] = ['productId' => $product->id, 'regularPrice' => $unitPrice / 100, 'newPrice' => $effectiveUnit / 100, 'qty' => (int) $item['qty'], 'reason' => $reason];
+            }
             $promotion = $promotions->first(fn ($promo) => (($promo->type === 'Category-Wide' && $promo->category === $product->category)
                 || ($promotionProducts->get($promo->id)?->contains('productId', $product->id) ?? false)) && PromotionEligibility::reason($availability,$promo->type)===null);
             $rate = $promotion ? (float) $promotion->discountPct : 0;
@@ -92,7 +112,7 @@ class SaleCheckout
         }
         $approval = DiscountApproval::verify($request, $subtotal - $total);
 
-        return ['lines' => $lines, 'subtotal' => $subtotal, 'total' => $total,
+        return ['lines' => $lines, 'overrides' => $overrides, 'subtotal' => $subtotal, 'total' => $total,
             'breakdown'=>$breakdown,'discount' => $subtotal - $total, 'discountType' => $discountType, 'approval' => $approval];
     }
 
@@ -124,6 +144,10 @@ class SaleCheckout
             StockMovement::record($line['productId'], $before, $before - $line['qty'], $exchangeOriginal ? 'exchange_replacement' : ($status === 'Unused' ? 'checkout' : 'payment_reservation'), $data['uuid'], $request->user());
         }
         DiscountApproval::record($data['uuid'], $sale['approval']);
+        foreach ($sale['overrides'] ?? [] as $override) {
+            InventoryRules::audit($request->user()->name, 'Price override', $data['uuid'], (string) $override['regularPrice'],
+                json_encode($override + ['managerId' => $sale['approval']['manager_id'] ?? null]));
+        }
         if ($status === 'Unused') {
             self::recordSales($data['uuid']);
         }

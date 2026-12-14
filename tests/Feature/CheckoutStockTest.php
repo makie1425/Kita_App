@@ -42,6 +42,28 @@ class CheckoutStockTest extends TestCase
             + ($action === 'refund' ? ['refund_classification' => 'Returnable'] : []);
     }
 
+    public function test_price_override_needs_manager_pin_and_respects_price_limits(): void
+    {
+        DB::table('products')->where('id', 1)->update(['unitPrice' => 4]);
+        $gate = ['manager_id' => $this->manager->id, 'productId' => 1];
+        $this->postJson('/api/price-overrides/authorize', $gate + ['manager_pin' => '9999'])->assertUnprocessable();
+        $this->postJson('/api/price-overrides/authorize', $gate + ['manager_pin' => '1234'])->assertOk()->assertJsonPath('minimum', 4);
+
+        $body = $this->sale();
+        $body['items'][0] += ['overridden' => true, 'overrideUnitPrice' => 3, 'overrideReason' => 'Damaged box'];
+        $body += ['discount_manager_id' => $this->manager->id, 'discount_manager_pin' => '1234'];
+        $this->postJson('/api/transactions', $body)->assertUnprocessable();
+        $body['items'][0]['overrideUnitPrice'] = 10;
+        $this->postJson('/api/transactions', $body)->assertUnprocessable();
+        $body['items'][0]['overrideUnitPrice'] = 7;
+        $body['items'][0]['overrideReason'] = '';
+        $this->postJson('/api/transactions', $body)->assertUnprocessable();
+        $body['items'][0]['overrideReason'] = 'Damaged box';
+        $this->postJson('/api/transactions', $body)->assertSuccessful();
+        $this->assertDatabaseHas('transactions', ['uuid' => 'TXN-test', 'total' => 7, 'discountAmount' => 3]);
+        $this->assertDatabaseHas('audit_logs', ['action' => 'Price override']);
+    }
+
     public function test_checkout_computes_totals_and_deducts_stock_once(): void
     {
         $this->postJson('/api/transactions', $this->sale(5) + ['total' => 1, 'paid' => 1, 'change' => 99, 'cashier' => 'Spoof', 'status' => 'Closed'])

@@ -147,6 +147,18 @@ class ManagerWorkflowController extends Controller
         return response()->json(['batches' => InventoryAvailability::batches($batches), 'sales' => $sales])->header('Cache-Control', 'private, no-store');
     }
 
+    /** Manager PIN gate that must pass before the price can be edited. Checkout verifies again. */
+    public function authorizeOverride(Request $r)
+    {
+        InventoryRules::authorize($r, ['cashier', 'manager']);
+        $d = $r->validate(['manager_id' => ['required', 'integer'], 'manager_pin' => ['required', 'digits:4'], 'productId' => ['required', 'integer']]);
+        ManagerApproval::verify($r, $d['manager_id'], $d['manager_pin']);
+        $product = \App\Services\WorkspaceRead::table('products')->where('id', $d['productId'])->first();
+        abort_unless($product, 404, 'Product not found.');
+
+        return response()->json(['price' => (float) $product->price, 'minimum' => max(0.01, (float) ($product->unitPrice ?? 0))])->header('Cache-Control', 'no-store');
+    }
+
     public function declineOverride(Request $r)
     {
         InventoryRules::authorize($r, ['cashier', 'manager']);

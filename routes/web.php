@@ -33,6 +33,7 @@ Route::patch('/api/role-permissions', [\App\Http\Controllers\RolePermissionContr
 
 Route::get('/api/kita-data', KitaDataController::class)->middleware('role:cashier,manager,admin,super_admin')->name('kita.data');
 Route::get('/api/inventory/availability', \App\Http\Controllers\InventoryAvailabilityController::class)->middleware('role:cashier,manager,admin');
+Route::post('/api/price-overrides/authorize', [\App\Http\Controllers\ManagerWorkflowController::class, 'authorizeOverride'])->middleware('role:cashier,manager');
 Route::post('/api/price-overrides/decline', [\App\Http\Controllers\ManagerWorkflowController::class, 'declineOverride'])->middleware('role:cashier,manager');
 Route::middleware('role:manager,admin')->group(function () {
     Route::post('/api/promotions', [\App\Http\Controllers\ManagerWorkflowController::class, 'promotion'])->middleware('permission:promotions');
