@@ -2330,12 +2330,20 @@ this.setState({...view?.tabs,role,authStep:"in",screen:view?.screen||d,authentic
     if(mode==='orders'){const values=new Map((this.state.purchaseOrdersLocal||[]).map(po=>[po.id,po]));
       return h('section',{className:'supplier-performance'},[h('div',{className:'supplier-performance-metrics'},[kpi('Ordered Units',ordered),kpi('Accepted Units',accepted),kpi('Fulfillment Rate',ordered?(100*accepted/ordered).toFixed(1)+'%':'No orders'),kpi('Outstanding Units',Math.max(0,ordered-accepted))]),
         this.recordTable('supplier-orders-'+supplierId,['PO No.','Request Date','Status','Ordered (₱)','Undelivered (₱)','Actions'],orders.map(o=>{const v=values.get(o.id)||{};return tr([td(o.id),td(String(o.created||'').slice(0,10)),td(badge(o.status)),td(peso(v.orderedValue||0)),td(peso(v.outstandingValue||0)),td(btn('View',()=>this.setState({purchaseOrderDetail:o.id}),'primary'))],o.id);})),this.purchaseOrderDetails(),this.purchaseReviewDetails()]);}
-    return h('section',{className:'supplier-performance'},[h('div',{className:'supplier-performance-metrics'},[kpi('Initially Missing (recorded)',missing),kpi('Damaged (recorded)',damaged)]),
+    return h('section',{className:'supplier-performance'},[h('div',{className:'supplier-performance-metrics'},[kpi('Initially Missing (recorded)',missing),kpi('Damaged (recorded)',damaged),kpi('Average Delivery Time',this.averageArrivalLabel(orders))]),
       h('h4',null,'Shortage Resolution History'),this.recordTable('supplier-resolutions-'+supplierId,['Original PO','Received Under PO','Quantity','Received Date','Days to Resolve'],resolutions.map(r=>{const a=allocations.find(a=>a.id===r.carryoverId);return tr([td(a.sourcePo),td(a.targetPo),td(r.quantity),td(String(r.created_at).slice(0,10)),td(days(a,r)??'Not recorded')],r.id);})),
       h('h4',null,'Outstanding Shortages'),this.recordTable('supplier-open-'+supplierId,['Original PO','Product Name','Outstanding','First Receipt'],orders.flatMap(o=>o.receipts?.length?o.lines.filter(l=>this.receivingOutstanding(l)>0).map(l=>tr([td(o.id),td(l.name),td(this.receivingOutstanding(l)),td(o.receipts.map(r=>r.date).sort()[0])],l.id)):[])),
       h('h4',null,'Delivery and Replacement History'),this.recordTable('supplier-deliveries-'+supplierId,['PO No.','Receiving No.','Received','Product Name','Accepted','Batch','Condition / replacement'],history.map(({o,r,l})=>tr([td(o.id),td(r.deliveryReference||r.id),td(r.date),td(l.name),td(l.deliveredQty),td(l.internalBatch||l.batchNumber||l.lotNumber||'Not recorded'),td([l.conditionText,l.followupNote].filter(Boolean).join(' · ')||'Not recorded')],l.id)))
     ]);
   }
+  // Days from the PO date to each receipt, averaged and shown as whole days, e.g. 3.5 -> "3-4 days".
+  averageArrivalLabel=orders=>{
+    const day=v=>Date.parse(String(v||'').slice(0,10));
+    const waits=orders.flatMap(o=>(o.receipts||[]).map(r=>Math.round((day(r.date||r.received_at)-day(o.created))/86400000))).filter(n=>n>=0);
+    if(!waits.length)return 'No deliveries';
+    const average=waits.reduce((a,b)=>a+b,0)/waits.length,low=Math.floor(average),high=Math.ceil(average);
+    return low===high?low+(low===1?' day':' days'):low+'-'+high+' days';
+  };
   buildReceivingAuditFilter(){
     const h=React.createElement;
     return h('label',{className:'receiving-audit-filter'},['Discrepancy Audit',h('select',{'aria-label':'Discrepancy audit',value:this.state.receivingAudit||'',onChange:e=>{this.setState({receivingAudit:e.target.value});this.setTableView('purchase-receiving',{page:1});}},[['','All discrepancies'],['missing','Missing items only'],['damaged','Damaged stock only'],['flagged','Discrepancy flagged'],['none','No discrepancy']].map(([value,label])=>h('option',{key:value,value},label)))]);

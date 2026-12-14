@@ -1,0 +1,10 @@
+const fs=require('fs'),vm=require('vm'),assert=require('assert/strict');
+const ctx=vm.createContext({React:{createElement:(type,props,...children)=>({type,props,children})},DCLogic:class{},window:{}});
+vm.runInContext(fs.readFileSync('public/app.js','utf8')+';globalThis.App=Component;',ctx);
+const app=new ctx.App();
+const order=(...dates)=>({created:'2026-12-01',receipts:dates.map(date=>({date}))});
+assert.equal(app.averageArrivalLabel([]),'No deliveries');
+assert.equal(app.averageArrivalLabel([order('2026-12-04'),order('2026-12-05')]),'3-4 days');
+assert.equal(app.averageArrivalLabel([order('2026-12-05','2026-12-07')]),'5 days');
+assert.equal(app.averageArrivalLabel([order('2026-12-02')]),'1 day');
+console.log('Average delivery time is shown in whole days.');
