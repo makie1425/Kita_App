@@ -1887,7 +1887,7 @@ this.setState({...view?.tabs,role,authStep:"in",screen:view?.screen||d,authentic
     if(!shift){
       if(asPrompt&&s.cashShiftPromptDismissed)return card([h('p',null,'Open a cash drawer shift before checkout.'),btn('Open Cash Drawer Shift',()=>this.setState({cashShiftPromptDismissed:false}),'primary')]);
       const closePrompt=()=>this.setState({cashShiftPromptDismissed:true});
-      const form=card([h('h2',null,'Open Cash Drawer Shift'),h('p',null,'Count the starting cash before checkout.'),field('Starting Cash (₱) *',s.openingCash,e=>this.setState({openingCash:e.target.value}),{required:true,'data-field':'openingCash'}),
+      const form=card([h('h2',null,'Open Cash Drawer Shift'),field('Starting Cash (₱) *',s.openingCash,e=>this.setState({openingCash:e.target.value}),{required:true,'data-field':'openingCash'}),
         ...(s.role==='cashier'?[
           h('label',{key:'om',className:'field-group'},['Approving manager *',h('select',{'data-field':'openManager',value:s.cashOpenManagerId,onChange:e=>this.setState({cashOpenManagerId:e.target.value})},[h('option',{value:''},'Select approving manager'),...(s.data?.USERS?.manager||[]).filter(m=>m.status==='Active').map(m=>h('option',{key:m.id,value:m.id},m.name))])]),
           h('label',{key:'op',className:'field-group'},['Manager 4-digit PIN *',h(PinInput,{'data-field':'openPin',inputMode:'numeric',maxLength:4,autoComplete:'off',value:s.cashOpenPin,onChange:e=>this.setState({cashOpenPin:e.target.value})})]),
@@ -1895,7 +1895,7 @@ this.setState({...view?.tabs,role,authStep:"in",screen:view?.screen||d,authentic
         btn('Open Shift',this.openCashShift,'primary')]);
       return asPrompt?h('div',{style:{position:'fixed',inset:0,background:'rgba(15,31,74,0.38)',display:'flex',alignItems:'center',justifyContent:'center',zIndex:50,padding:16}},h('div',{role:'dialog','aria-modal':true,'aria-label':'Open Cash Drawer Shift',className:'shift-prompt',onKeyDown:e=>{if(e.key==='Escape'){e.preventDefault();closePrompt();}},style:{position:'relative',width:460,maxWidth:'100%',background:'#fff',padding:20}},[
         h('button',{type:'button','aria-label':'Close starting cash popup',title:'Close',autoFocus:true,onClick:closePrompt,style:{position:'absolute',top:8,right:8,width:36,height:36,display:'flex',alignItems:'center',justifyContent:'center',border:0,borderRadius:8,background:'#fff',color:COLORS.text,fontSize:26,cursor:'pointer'}},'\u00d7'),form
-      ])):form;
+      ])):h('div',{className:'open-shift-form'},form);
     }
     const expected=Number(s.cashShiftExpected||0),difference=Number(s.countedCash||0)-expected;
     const modal=(title,key,body,actions)=>h('div',{key,className:'cash-modal-backdrop',onKeyDown:e=>{if(e.key==='Escape')this.setState({cashDialog:null});}},h('div',{role:'dialog','aria-modal':true,'aria-label':title,className:'cash-modal'},[h('h3',{key:'t'},title),h('div',{key:'b',className:'cash-modal-body'},body),h('div',{key:'a',className:'cash-modal-actions'},actions)]));

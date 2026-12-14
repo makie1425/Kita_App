@@ -2533,3 +2533,8 @@ button.cash-tab.is-active { background: #1747e8 !important; color: #fff !importa
 .drawer-bar-actions { display: flex; flex-wrap: wrap; gap: 10px; }
 .shift-totals { display: flex; flex-wrap: wrap; gap: 8px 24px; margin: 0 0 14px; font-size: 14px; color: #526078; }
 .shift-totals strong { color: #15803d; }
+.open-shift-form > .kita-card { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 12px; }
+.open-shift-form h2 { flex: 1 0 100%; margin: 0; }
+.open-shift-form .field-group { flex: 1 1 200px; margin: 0; }
+.open-shift-form .field-group + button { margin-top: 28px; min-height: 44px; }
+@media (max-width: 640px) { .open-shift-form .field-group { flex-basis: 100%; } .open-shift-form .field-group + button { margin-top: 0; width: 100%; } }
