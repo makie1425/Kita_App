@@ -70,14 +70,31 @@ class PayMongoController extends Controller
         return response()->json(['checkoutUrl' => $session['attributes']['checkout_url'], 'sessionId' => $session['id'], 'uuid' => $data['uuid']]);
     }
 
+    /** Asks PayMongo about a pending sale, so a lost webhook does not leave a paid sale pending. */
+    public function verifyCheckout(Request $request, string $uuid): JsonResponse
+    {
+        $transaction = $this->ownTransaction($request, $uuid);
+        if ($transaction->status !== 'Pending Payment' || ! $transaction->referenceNo || ! config('services.paymongo.secret')) {
+            return response()->json(['status' => $transaction->status]);
+        }
+        try {
+            $response = $this->client()->get('https://api.paymongo.com/v1/checkout_sessions/'.$transaction->referenceNo);
+        } catch (ConnectionException $exception) {
+            abort(502, 'Payment verification is temporarily unavailable.');
+        }
+        abort_unless($response->successful() && $response->json('data.id') === $transaction->referenceNo, 502, 'Payment verification failed.');
+        $attributes = $response->json('data.attributes', []);
+        if (! $this->paidPayment($attributes)) {
+            return response()->json(['status' => $transaction->status]);
+        }
+        $this->confirmPaid($uuid, $transaction->referenceNo, $attributes);
+
+        return response()->json(['status' => 'Paid']);
+    }
+
     public function cancelCheckout(Request $request, string $uuid): JsonResponse
     {
-        $transaction = WorkspaceRead::table('transactions')->where('uuid', $uuid)->first();
-        abort_unless($transaction, 404, 'Transaction not found.');
-        if (! config('workspaces.enabled')) {
-            abort_unless($request->user() && ($request->user()->normalizedRole() === 'super_admin'
-                || ((int) $transaction->cashierId === (int) $request->user()->id && $transaction->cashierRole === $request->user()->role)), 403);
-        }
+        $transaction = $this->ownTransaction($request, $uuid);
         if ($transaction->status === 'Cancelled') {
             return response()->json(['message' => 'Payment cancelled. Stock has been released.']);
         }
@@ -98,6 +115,11 @@ class PayMongoController extends Controller
             abort(502, 'Payment cancellation could not be confirmed. Stock remains reserved.');
         }
         $attributes = $verified->json('data.attributes', []);
+        if ($verified->successful() && $verified->json('data.id') === $transaction->referenceNo && $this->paidPayment($attributes)) {
+            $this->confirmPaid($uuid, $transaction->referenceNo, $attributes);
+
+            return response()->json(['message' => 'This sale was already paid, so it was marked Paid instead of cancelled.']);
+        }
         abort_unless($verified->successful() && $verified->json('data.id') === $transaction->referenceNo
             && ($attributes['status'] ?? '') === 'expired' && empty($attributes['payments'])
             && ! in_array(data_get($attributes, 'payment_intent.attributes.status'), ['succeeded', 'processing']), 409,
@@ -136,17 +158,28 @@ class PayMongoController extends Controller
             abort(502, 'Payment verification is temporarily unavailable.');
         }
         abort_unless($response->successful() && $response->json('data.id') === $session['id'], 502, 'Payment verification failed.');
-        $attributes = $response->json('data.attributes', []);
+        return $this->confirmPaid($uuid, $session['id'], $response->json('data.attributes', []));
+    }
+
+    private function paidPayment(array $attributes): ?array
+    {
+        return collect($attributes['payments'] ?? [])->first(fn ($payment) => data_get($payment, 'attributes.status') === 'paid');
+    }
+
+    /** Marks a pending sale Paid from PayMongo's own copy of the session, never from a browser redirect. */
+    private function confirmPaid(string $uuid, string $sessionId, array $attributes): JsonResponse
+    {
+        $live = str_starts_with(config('services.paymongo.secret'), 'sk_live_');
         abort_unless(data_get($attributes, 'metadata.transaction_uuid') === $uuid && ($attributes['livemode'] ?? null) === $live, 422, 'Payment identity does not match.');
-        $payment = collect($attributes['payments'] ?? [])->first(fn ($payment) => data_get($payment, 'attributes.status') === 'paid');
+        $payment = $this->paidPayment($attributes);
         abort_unless($payment && is_string($payment['id'] ?? null) && preg_match('/^pay_[A-Za-z0-9]+$/', $payment['id'])
             && data_get($payment, 'attributes.currency') === 'PHP', 422, 'Payment has not been confirmed.');
 
-        return DB::transaction(function () use ($uuid, $session, $payment) {
+        return DB::transaction(function () use ($uuid, $sessionId, $payment) {
             $transaction = DB::table('transactions')->where('uuid', $uuid)->lockForUpdate()->first();
             abort_unless($transaction, 404, 'Transaction not found.');
             abort_if(config('workspaces.enabled') && ! $transaction->workspace_id, 409, 'Payment ownership requires reconciliation.');
-            abort_unless($transaction->paymentMode !== 'Cash' && (! $transaction->referenceNo || $transaction->referenceNo === $session['id'])
+            abort_unless($transaction->paymentMode !== 'Cash' && (! $transaction->referenceNo || $transaction->referenceNo === $sessionId)
                 && SaleCheckout::cents($transaction->total) === data_get($payment, 'attributes.amount'), 422, 'Payment amount or session does not match.');
             if ($transaction->paymentReference === $payment['id']) {
                 return response()->json(['received' => true]);
@@ -177,12 +210,24 @@ class PayMongoController extends Controller
             DB::table('transactions')->where('uuid', $uuid)
                 ->when(config('workspaces.enabled'), fn ($query) => $query->where('workspace_id', $transaction->workspace_id))
                 ->update(['status' => 'Paid', 'paid' => $transaction->total,
-                'referenceNo' => $session['id'], 'paymentReference' => $payment['id']]);
+                'referenceNo' => $sessionId, 'paymentReference' => $payment['id']]);
             SaleCheckout::recordSales($uuid, config('workspaces.enabled') ? (int) $transaction->workspace_id : null);
             SaleCheckout::audit('PayMongo', 'Payment confirmed', $uuid, 'Pending Payment', 'Paid');
 
             return response()->json(['received' => true]);
         }, 3);
+    }
+
+    private function ownTransaction(Request $request, string $uuid): object
+    {
+        $transaction = WorkspaceRead::table('transactions')->where('uuid', $uuid)->first();
+        abort_unless($transaction, 404, 'Transaction not found.');
+        if (! config('workspaces.enabled')) {
+            abort_unless($request->user() && ($request->user()->normalizedRole() === 'super_admin'
+                || ((int) $transaction->cashierId === (int) $request->user()->id && $transaction->cashierRole === $request->user()->role)), 403);
+        }
+
+        return $transaction;
     }
 
     private function abandon(string $uuid, Request $request, string $reason): JsonResponse

@@ -38,13 +38,19 @@
         </div>
         <div>
           <label class="form-label" for="login-password">Password</label>
-          <input id="login-password" data-field="login-password" class="form-input" type="password" autocomplete="current-password" value="{{ loginPassword }}" onChange="{{ onPasswordChange }}" onKeyDown="{{ onLoginKeyDown }}" placeholder="Password"/>
+          <div class="password-field">
+            <input id="login-password" data-field="login-password" class="form-input" type="{{ loginPasswordType }}" autocomplete="current-password" value="{{ loginPassword }}" onChange="{{ onPasswordChange }}" onKeyDown="{{ onLoginKeyDown }}" placeholder="Password"/>
+            <button type="button" class="password-toggle" aria-label="{{ loginPasswordToggleLabel }}" title="{{ loginPasswordToggleLabel }}" aria-pressed="{{ loginPasswordShown }}" onClick="{{ toggleLoginPassword }}">
+              <svg class="eye-open" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
+              <svg class="eye-closed" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/><path d="M4 4l16 16"/></svg>
+            </button>
+          </div>
         </div>
         <sc-if value="{{ loginError }}"><div class="alert" role="alert">{{ loginError }}</div></sc-if>
         <sc-if value="{{ dataError }}"><div class="alert">Database error: {{ dataError }}</div></sc-if>
         <sc-if value="{{ loginLocked }}"><div class="alert">Account locked after repeated failed attempts. Try again in 30s.</div></sc-if>
         <button type="submit" class="primary-button" disabled="{{ loginPending }}" aria-busy="{{ loginPending }}" onClick="{{ doLogin }}">{{ loginButtonLabel }}</button>
-        <a href="/password/recovery">Forgot Password / Resend Setup Credentials</a>
+        <a class="forgot-link" href="/password/recovery">Forgot password?</a>
       </form>
     </div>
   </div>

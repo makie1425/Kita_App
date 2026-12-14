@@ -551,6 +551,7 @@ class Component extends DCLogic {
 
   onUsernameChange=e=>this.setState({loginUsername:e.target.value});
   onPasswordChange=e=>this.setState({loginPassword:e.target.value});
+  toggleLoginPassword=()=>this.setState(s=>({loginPasswordShown:!s.loginPasswordShown}));
   onLoginKeyDown=e=>{
     if(e.key!=="Enter" || e.nativeEvent?.isComposing || e.isComposing) return;
     e.preventDefault();
@@ -580,13 +581,13 @@ class Component extends DCLogic {
     e?.preventDefault();
     if(this.loginBusy) return;
     const emailInput=document.querySelector('.auth-card--login input[type="email"]');
-    const passwordInput=document.querySelector('.auth-card--login input[type="password"]');
+    const passwordInput=document.querySelector('#login-password');
     const email=String(this.state.loginUsername||emailInput?.value||"").trim();
     const password=String(this.state.loginPassword||passwordInput?.value||"");
     markFields([['login-email',/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)?'':email?'Enter a valid email address.':'Email is required.'],['login-password',password?'':'Password is required.']]);
     if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)||!password){ this.setState({loginError:"Enter a valid email address and password."}); return; }
     this.loginBusy=true;
-    this.setState({loginPending:true,loginError:""});
+    this.setState({loginPending:true,loginError:"",loginPasswordShown:false});
     this.loginPost(window.KITA_AUTH?.loginUrl||"/login",{email,password}).then(res=>{
       if(res.csrf_token) window.KITA_AUTH.csrfToken=res.csrf_token;
       if(res.otp_required){ this.setState({authStep:"otp",otpEmail:res.email||email,loginPassword:"",otpCode:"",loginError:""}); return; }
@@ -916,7 +917,6 @@ this.setState({...view?.tabs,role,authStep:"in",screen:view?.screen||d,authentic
     if(edited){await this.updateCartQuantity(edited.lineId,this.state.quantityDrafts[edited.lineId]);return;}
     if(this.checkoutInFlight || this.state.paymentState==="processing") return;
     if(this.state.cart.length===0){ this.toast("Cart is empty.","error"); return; }
-    if(!await this.requestConfirmation('Start the online payment of '+peso(this.computeTotals().grandTotal)+' for this sale?',{title:'Start Payment',confirmLabel:'Start Payment'}))return;
     const generation=this.cartGeneration||0,actor=this.state.authenticatedUser;
     const token={};this.stockCheckoutToken=token;this.stockCheckoutChecking=true;this.setState({checkoutStockChecking:true,checkoutStockError:''});
     let fresh;
@@ -940,6 +940,9 @@ this.setState({...view?.tabs,role,authStep:"in",screen:view?.screen||d,authentic
       if(this.cashTendered(total)===null)return;
       return this.finalizeTransaction();
     }
+    // Cash is confirmed once, in finalizeTransaction.
+    if(!await this.requestConfirmation('Start the online payment of '+peso(total)+' for this sale?',{title:'Start Payment',confirmLabel:'Start Payment'}))return;
+    if(generation!==(this.cartGeneration||0)||actor!==this.state.authenticatedUser||this.checkoutInFlight)return;
     const uuid=this.checkoutUuid||(this.checkoutUuid="TXN-"+crypto.randomUUID().replace(/-/g,"").slice(0,26));
     this.checkoutInFlight=true;
     this.setState({paymentState:"processing"});
@@ -4146,6 +4149,7 @@ A password reset code will be emailed to ${account.email}.`))return;
       dataLoading:((s.pendingLoads||0)>0&&!s.data)||(!!s.purchaseLoading&&["purchaseOrders","mgrRequest","mgrRequestView","mgrPurchaseHistory","mgrPO","mgrSupplier","admSuppliers","admPurchasedOrders","admForwarded","admDisapproved","admReceivingApprovals"].includes(s.screen))||!!s.supplierAccountsLoading||!!s.workflowLoading||!!s.inventoryHistoryLoading||!!s.loginPending||!!s.registrationSaving||s.paymentState==="processing",
       dataLoadingLabel:s.purchaseLoading?"Loading purchase records...":"Loading your workspace data...",dataError:s.dataError,activePortalColor:activePortal.fg,activePortalBg:activePortal.bg,activePortalIcon:activePortal.icon,activePortalLabel:activePortal.label,activePortalDesc:activePortal.desc,backToPortalSelect:this.backToPortalSelect,
       showLogin,showOtp,showApp,loginUsername:s.loginUsername,onUsernameChange:this.onUsernameChange,loginPassword:s.loginPassword,onPasswordChange:this.onPasswordChange,
+      loginPasswordType:s.loginPasswordShown?"text":"password",loginPasswordShown:s.loginPasswordShown?"true":"false",loginPasswordToggleLabel:s.loginPasswordShown?"Hide password":"Show password",toggleLoginPassword:this.toggleLoginPassword,
       otpEmail:s.otpEmail,otpCode:s.otpCode,onOtpChange:this.onOtpChange,verifyOtp:this.verifyOtp,
       loginIdentifierLabel:"Email",loginIdentifierPlaceholder:"name@example.com",showPasswordInput:true,
       loginPending:s.loginPending,loginButtonLabel:s.loginPending?"Signing in...":"Sign In",otpButtonLabel:s.loginPending?"Verifying...":"Verify OTP",loginError:s.loginError,loginLocked:s.loginLocked,doLogin:this.doLogin,onLoginKeyDown:this.onLoginKeyDown,

@@ -55,6 +55,7 @@ Route::middleware('role:cashier,manager')->group(function () {
     Route::post('/api/transactions', [TransactionController::class, 'store'])->name('transactions.store')->middleware('permission:checkout');
     Route::patch('/api/transactions/{uuid}', [TransactionController::class, 'updateStatus'])->name('transactions.status')->middleware('permission:refunds');
     Route::post('/api/payments/paymongo/checkout', [PayMongoController::class, 'createCheckout'])->name('paymongo.checkout')->middleware('permission:checkout');
+    Route::post('/api/payments/paymongo/{uuid}/verify', [PayMongoController::class, 'verifyCheckout']);
     Route::post('/api/payments/paymongo/{uuid}/cancel', [PayMongoController::class, 'cancelCheckout']);
 });
 Route::middleware('role:manager,admin')->group(function () {

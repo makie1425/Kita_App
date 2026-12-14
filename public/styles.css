@@ -735,9 +735,20 @@ table thead th { font-weight: 800 !important; }
 .payment-page .auth-card { width: 480px; }
 .payment-page .kita-logo { margin: -16px auto 0; width: 150px; height: 150px; }
 .payment-page .auth-title { text-align: center; }
-.payment-page #payment-status { padding: 16px; background: var(--brand-bg); border-radius: 12px; color: var(--navy); font-size: 13px; overflow-wrap: anywhere; line-height: 1.8; }
-.payment-page .primary-button { width: 100%; margin-top: 10px; }
-.payment-page #cancel-payment { background: var(--red-bg); color: var(--red); box-shadow: none; }
+.payment-page .primary-button { width: 100%; box-sizing: border-box; margin-top: 12px; }
+.payment-page .payment-box { position: relative; padding: 16px 40px; border-radius: 12px; text-align: center; }
+.payment-page #payment-status { margin: 0; display: flex; flex-direction: column; gap: 4px; font-size: 13px; overflow-wrap: anywhere; }
+.payment-page #payment-status strong { font-size: 16px; }
+.payment-page #payment-status small { font-size: 12px; }
+.payment-page .payment-refresh { position: absolute; top: 8px; right: 8px; width: 30px; height: 30px; padding: 5px; border: 0; border-radius: 8px; background: transparent; color: inherit; cursor: pointer; }
+.payment-page .payment-refresh:hover { background: rgba(15, 31, 74, 0.08); }
+.payment-page .payment-refresh svg { width: 100%; height: 100%; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.payment-page .payment-back { display: inline-flex; align-items: center; gap: 6px; position: relative; z-index: 1; min-height: 36px; margin-left: -8px; padding: 0 10px 0 8px; border-radius: 8px; color: var(--brand); font-size: 14px; font-weight: 700; text-decoration: none; }
+.payment-page .payment-back svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; }
+.payment-page .payment-back:hover { background: var(--brand-bg); }
+.payment-page #cancel-payment { width: 100%; min-height: 40px; margin-top: 10px; border: 1px solid var(--red); border-radius: 10px; background: transparent; color: var(--red); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
+.payment-page #cancel-payment:hover:not(:disabled) { background: var(--red-bg); }
+.payment-page [hidden] { display: none !important; }
 @media screen and (max-width: 1100px) {
   .content-area { padding: 24px; }
   .topbar { padding: 16px 24px; }
@@ -2491,3 +2502,11 @@ button.cash-tab.is-active { background: #1747e8 !important; color: #fff !importa
 .override-decline { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; }
 .override-decline input { width: 100%; box-sizing: border-box; padding: 10px; border: 1px solid #dce6f7; border-radius: 8px; font: inherit; }
 .override-decline button { align-self: stretch; padding: 9px; border: 1px solid #dc2626; border-radius: 8px; background: #fff; color: #b91c1c; font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; }
+
+.password-field { position: relative; }
+.password-field .form-input { width: 100%; box-sizing: border-box; padding-right: 46px; }
+.password-field .password-toggle { position: absolute; top: 50%; right: 6px; transform: translateY(-50%); width: 34px; height: 34px; padding: 7px; border: 0; border-radius: 8px; background: transparent; color: #667085; box-shadow: none; cursor: pointer; }
+.password-toggle svg { width: 100%; height: 100%; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.password-toggle .eye-closed, .password-toggle[aria-pressed="true"] .eye-open { display: none; }
+.password-toggle[aria-pressed="true"] .eye-closed { display: block; }
+.auth-card--login .forgot-link { display: block; text-align: right; font-size: 12px; font-weight: 400; }

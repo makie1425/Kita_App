@@ -119,6 +119,22 @@ class PayMongoTest extends TestCase
         $this->assertDatabaseCount('sales_log', 1);
     }
 
+    public function test_verify_marks_a_paid_sale_when_the_webhook_never_arrives(): void
+    {
+        $session = ['id' => 'cs_lost', 'attributes' => ['checkout_url' => 'https://checkout.paymongo.com/lost', 'livemode' => false,
+            'metadata' => ['transaction_uuid' => 'TXN-paymongo'], 'payments' => []]];
+        $paid = $session;
+        $paid['attributes']['payments'] = [['id' => 'pay_lost', 'attributes' => ['status' => 'paid', 'currency' => 'PHP', 'amount' => 10000]]];
+        Http::fake(['*/checkout_sessions' => Http::response(['data' => $session]),
+            '*/checkout_sessions/cs_lost' => Http::sequence()->push(['data' => $session])->push(['data' => $paid])]);
+        $this->checkout()->assertOk();
+        $this->postJson('/api/payments/paymongo/TXN-paymongo/verify')->assertOk()->assertJsonPath('status', 'Pending Payment');
+        $this->postJson('/api/payments/paymongo/TXN-paymongo/verify')->assertOk()->assertJsonPath('status', 'Paid');
+        $this->assertDatabaseHas('transactions', ['uuid' => 'TXN-paymongo', 'status' => 'Paid', 'paymentReference' => 'pay_lost']);
+        $this->postJson('/api/payments/paymongo/TXN-paymongo/verify')->assertOk()->assertJsonPath('status', 'Paid');
+        $this->assertDatabaseCount('sales_log', 1);
+    }
+
     public function test_missing_webhook_secret_does_not_reserve_stock(): void
     {
         config(['services.paymongo.webhook_secret' => null]);
