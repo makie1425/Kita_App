@@ -42,7 +42,7 @@ Customer GCash authentication stays on the provider's checkout. No manually ente
 - A pending payment after successful checkout usually needs webhook delivery inspection in PayMongo: check the public URL, signing secret, test/live mode, and server clock. Signed requests older than five minutes are rejected.
 - Wallet refunds are initiated in PayMongo. Enter the successful refund ID in KITA's refund workflow; KITA verifies the payment, amount, currency, and mode before recording it.
 
-The existing integration uses `/v1/checkout_sessions` for creation, retrieval, and expiry. PayMongo recommends V2 for new integrations; this setup preserves the project's existing V1 flow. Test any future API migration across all three operations before switching.
+Checkout sessions are created with `/v2/checkout_sessions`, which creates the Payment Intent only when the customer pays. Retrieval and expiry use `/v1/checkout_sessions/{id}`, the only documented routes for those. After a change here, test creation, payment confirmation and cancellation in test mode.
 
 ## Go live
 

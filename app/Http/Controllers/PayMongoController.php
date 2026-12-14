@@ -36,7 +36,7 @@ class PayMongoController extends Controller
             return SaleCheckout::save($request, $data, $sale, 'Pending Payment', $data['provider']);
         }, 3);
         try {
-            $response = $this->client()->post('https://api.paymongo.com/v1/checkout_sessions', ['data' => ['attributes' => [
+            $response = $this->client()->post('https://api.paymongo.com/v2/checkout_sessions', ['data' => ['attributes' => [
                 'reference_number' => $data['uuid'],
                 'line_items' => [['currency' => 'PHP', 'amount' => SaleCheckout::cents($transaction['total']), 'name' => 'KITA purchase', 'quantity' => 1]],
                 'payment_method_types' => ['qrph'],

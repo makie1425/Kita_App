@@ -62,7 +62,7 @@ class PayMongoTest extends TestCase
         $this->checkout()->assertStatus(502)->assertJsonPath('retryable', true);
         $this->assertDatabaseHas('transactions', ['uuid' => 'TXN-paymongo', 'status' => 'Payment Failed']);
         $this->assertDatabaseHas('products', ['id' => 1, 'stock' => 5]);
-        Http::assertSent(fn ($r) => $r['data']['attributes']['payment_method_types'] === ['qrph']
+        Http::assertSent(fn ($r) => $r->url() === 'https://api.paymongo.com/v2/checkout_sessions' && $r['data']['attributes']['payment_method_types'] === ['qrph']
             && $r['data']['attributes']['reference_number'] === 'TXN-paymongo'
             && $r['data']['attributes']['line_items'][0]['amount'] === 10000);
         $this->postJson('/api/payments/paymongo/checkout', [
