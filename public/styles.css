@@ -2523,3 +2523,6 @@ button.cash-tab.is-active { background: #1747e8 !important; color: #fff !importa
 .kita-modal-overlay .manual-lookup-dialog h3.manual-lookup-category { margin: 0 0 2px; padding: 4px 8px; border-radius: 6px; background: var(--brand-bg); color: var(--brand); font-size: 11px !important; font-weight: 800; letter-spacing: .4px; text-transform: uppercase; }
 .manual-lookup-footer:has(> .popup-x-source) { display: none; }
 @media (max-width: 520px) { .manual-lookup-filters { grid-template-columns: 1fr; } }
+.refund-summary { display: flex; flex-wrap: wrap; gap: 12px 40px; margin: 0 0 14px; }
+.refund-summary dt { margin-bottom: 4px; color: #667085; font-size: 11px; font-weight: 800; letter-spacing: .6px; text-transform: uppercase; }
+.refund-summary dd { margin: 0; font-size: 14px; font-weight: 700; }
