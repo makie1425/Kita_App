@@ -75,9 +75,11 @@ class PurchaseWorkflowTest extends TestCase
         $this->approve($id);
         $body = $this->delivery();
         $body['lines'][0]['unitCost'] = 3.75;
-        $body['lines'][0]['sellingPrice'] = 8.50;
+        $body['lines'][0]['sellingPrice'] = 8.50; // Ignored: receiving never prices.
+        $priceBefore = DB::table('products')->where('id', $this->product)->value('price');
         $this->actingAs($this->manager)->postJson('/api/purchase-orders/'.$id.'/receive', $body)->assertCreated();
-        $this->assertDatabaseHas('products', ['id' => $this->product, 'unitPrice' => 3.75, 'price' => 8.50, 'stock' => 4]);
+        $this->assertDatabaseHas('products', ['id' => $this->product, 'unitPrice' => 3.75, 'stock' => 4]);
+        $this->assertEquals($priceBefore, DB::table('products')->where('id', $this->product)->value('price'));
         $this->assertDatabaseHas('inventory_batches', ['productId' => $this->product, 'unitCost' => 3.75]);
         $this->assertDatabaseHas('receiving_record_lines', ['productId' => $this->product, 'unitCost' => 3.75]);
         $this->assertDatabaseHas('purchase_order_lines', ['poId' => $id, 'unitCost' => 2.50]);
@@ -331,10 +333,6 @@ class PurchaseWorkflowTest extends TestCase
         $this->assertDatabaseHas('products',['id'=>$this->product,'stock'=>0]);
         $this->assertDatabaseHas('purchase_order_lines',['poId'=>$one,'deliveredQty'=>0]);
         $body['orders'][1]['lines'][0]['unitCost']=2.50;
-        $body['orders'][0]['lines'][0]['sellingPrice']=5;
-        $body['orders'][1]['lines'][0]['sellingPrice']=6;
-        $this->postJson('/api/receiving-deliveries',$body)->assertUnprocessable();
-        $body['orders'][1]['lines'][0]['sellingPrice']=5;
         $this->postJson('/api/receiving-deliveries',$body)->assertCreated();
         $this->assertDatabaseHas('products',['id'=>$this->product,'stock'=>4]);
     }

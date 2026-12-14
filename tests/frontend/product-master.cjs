@@ -9,7 +9,7 @@ const text=node=>node==null?'':typeof node==='string'?node:Array.isArray(node)?n
 const inputs=node=>node==null||typeof node!=='object'?[]:Array.isArray(node)?node.flatMap(inputs):[...(node.type==='input'?[node.props.id]:[]),...inputs(node.children)];
 const reg=app.buildMgrRegistration();assert(!inputs(reg).includes('registration-regQuantity'));assert(inputs(reg).includes('registration-regSize'));assert(!inputs(reg).includes('registration-regReorderLevel'));
 assert(!inputs(reg).includes('registration-regStockId'),'Stock ID is generated automatically when adding');
-assert(inputs(reg).includes('registration-regUnitPrice'),'Purchase cost is required for new products');
+assert(!inputs(reg).includes('registration-regUnitPrice'),'Registration does not ask for unit cost');
 assert(inputs(reg).includes('registration-regRetailPrice'),'Selling price is required for new products');
 assert(!text(reg).includes('Product Master'),'Product table is not shown in registration');
 assert(!text(app.buildPurchaseRequests()).includes('Add New Product'));

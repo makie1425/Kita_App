@@ -92,7 +92,6 @@ class PurchasingController extends Controller
             'lines.*.damagedQty' => ['sometimes','integer','between:0,1000000'],
             'lines.*.damageReason' => ['nullable','string','max:500'],
             'lines.*.unitCost' => ['sometimes', ...InventoryRules::moneyRules()],
-            'lines.*.sellingPrice' => ['sometimes', ...InventoryRules::moneyRules()],
             'lines.*.batchNumber' => ['nullable', 'string', 'max:80'],
             'lines.*.expiryDate' => ['nullable', 'date_format:Y-m-d', 'after_or_equal:receivedDate'],
             'lines.*.lotNumber' => ['nullable', 'string', 'max:40'],
@@ -193,13 +192,12 @@ class PurchasingController extends Controller
                 if ($line['qty']>0) {
                 FifoInventory::opening($product->id, (int) $product->stock);
                 foreach ($lots as $lot) FifoInventory::receive($product->id, $lot['quantity'], $cost, $data['receivedDate'], $receiptId, $order->supplierId, 'purchase_receiving', $lot['batchNumber'], $lot['expiryDate'] ?? null, $lot['manufacturedDate'] ?? null, $lot['supplierLot'] ?? null, $lot['physicalLotId'] ?? null);
-                // Receiving does not require a selling price; it is set later in Inventory. Checkout blocks unpriced items.
-                $sellingPrice = (float) ($line['sellingPrice'] ?? 0) > 0 ? (float) $line['sellingPrice'] : $product->price;
-                WorkspaceRead::table('products')->where('id', $product->id)->update(['stock' => $after, 'unitPrice' => $cost, 'price' => $sellingPrice]);
-                if ((float) $product->price !== (float) $sellingPrice || (float) $product->unitPrice !== $cost) {
-                    InventoryRules::audit($request->user()->name, 'Prices set on receipt', (string) $product->id,
-                        json_encode(['price' => $product->price, 'unitPrice' => $product->unitPrice]),
-                        json_encode(['price' => $sellingPrice, 'unitPrice' => $cost, 'receiptId' => $receiptId]));
+                // The selling price is set only in Inventory, so receiving updates stock and unit cost.
+                WorkspaceRead::table('products')->where('id', $product->id)->update(['stock' => $after, 'unitPrice' => $cost]);
+                if ((float) $product->unitPrice !== $cost) {
+                    InventoryRules::audit($request->user()->name, 'Unit cost set on receipt', (string) $product->id,
+                        json_encode(['unitPrice' => $product->unitPrice]),
+                        json_encode(['unitPrice' => $cost, 'receiptId' => $receiptId]));
                 }
                 StockMovement::record($product->id, $product->stock, $after, 'purchase_receiving', $receiptId, $request->user());
                 }

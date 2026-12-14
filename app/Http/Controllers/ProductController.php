@@ -55,7 +55,7 @@ class ProductController extends Controller
         abort_unless(ctype_digit($id), 404, 'Product not found.');
         $current = \App\Services\WorkspaceRead::table('products')->where('id', $id)->first();
         abort_unless($current, 404, 'Product not found.');
-        foreach (['manufacturer', 'brandId', 'subcategoryId', 'size', 'sizeUnit', 'minStock', 'description', 'barcode', 'status', 'supplierId'] as $field) {
+        foreach (['manufacturer', 'brandId', 'subcategoryId', 'size', 'sizeUnit', 'minStock', 'description', 'barcode', 'status', 'supplierId', 'unitPrice'] as $field) {
             if (! $request->exists($field)) $request->merge([$field => $current->{$field}]);
         }
         $validated = $this->validateProduct($request, (int) $id, $current);
@@ -209,7 +209,8 @@ class ProductController extends Controller
             'category' => ['required', 'string', Rule::exists('categories', 'name')->where('status', 'Active')->whereNull('archivedAt')->where(fn ($query) => \App\Services\WorkspaceWrite::scopeValidation($query))],
             'vatClass' => ['nullable', Rule::in(['VATable', 'VAT-Exempt', 'Zero-Rated'])],
             'price' => ['nullable', 'numeric', 'decimal:0,2', 'gt:0', 'max:99999999.99'],
-            'unitPrice' => InventoryRules::moneyRules(),
+            // Not asked at registration; purchasing and receiving record the unit cost.
+            'unitPrice' => ['sometimes', 'nullable', ...array_diff(InventoryRules::moneyRules(), ['required'])],
             'stock' => ['sometimes', 'integer', 'min:0', $id === null ? 'max:0' : 'max:2147483647'],
             'brandId' => [$requiredUnlessNeverSet('brandId'), 'integer', Rule::exists('brands', 'id')->where('status', 'Active')->where(fn ($query) => \App\Services\WorkspaceWrite::scopeValidation($query))],
             'subcategoryId' => ['nullable', 'integer', Rule::exists('subcategories', 'id')->where('category', $request->input('category'))->where('status', 'Active')->where(fn ($query) => \App\Services\WorkspaceWrite::scopeValidation($query))],
@@ -249,7 +250,7 @@ class ProductController extends Controller
             'description' => $validated['description'] ?? null,
             'name' => $validated['name'], 'category' => $validated['category'], 'vatClass' => $validated['vatClass'],
             'parentId' => $validated['parentId'] ?? null, 'variantLabel' => trim($validated['variantLabel'] ?? ''),
-            'price' => $validated['price'] ?? 0, 'unitPrice' => $validated['unitPrice'], 'cost' => $validated['cost'],
+            'price' => $validated['price'] ?? 0, 'unitPrice' => $validated['unitPrice'] ?? null, 'cost' => $validated['cost'],
             'stock' => $validated['stock'] ?? 0,
             'brandId' => $validated['brandId'] ?? null, 'subcategoryId' => $validated['subcategoryId'] ?? null,
             'size' => $validated['size'] ?? null, 'sizeUnit' => $validated['sizeUnit'] ?? null, 'minStock' => $validated['minStock'] ?? 0, 'unit' => trim($validated['stockUnit']), 'status' => $validated['status'] ?? 'Active',

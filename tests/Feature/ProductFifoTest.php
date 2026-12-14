@@ -160,6 +160,14 @@ class ProductFifoTest extends TestCase
         $this->postJson('/api/transactions', ['uuid' => 'REGISTERED-SALE', 'items' => [['productId' => $id, 'qty' => 1]], 'paymentMode' => 'Cash', 'tendered' => 80])->assertCreated();
     }
 
+    public function test_product_registration_does_not_need_a_unit_cost(): void
+    {
+        $input = array_diff_key($this->input, array_flip(['unitPrice', 'barcode']));
+        $input['name'] = 'No cost yet';
+        $id = $this->postJson('/api/products', $input)->assertCreated()->assertJsonPath('product.unitPrice', null)->json('product.id');
+        $this->patchJson('/api/products/'.$id, array_replace($input, ['description' => 'Edited', 'reason' => 'Description']))->assertOk();
+    }
+
     public function test_receiving_and_barcode_registration_work_without_a_selling_price(): void
     {
         $input = array_diff_key($this->input, array_flip(['barcode', 'price']));
@@ -246,7 +254,9 @@ class ProductFifoTest extends TestCase
         $this->actingAs($this->admin)->patchJson('/api/purchase-requests/'.$id, ['action' => 'approved', 'revision' => 0])->assertOk();
         $this->assertEquals($before, DB::table('products')->where('id', $productId)->value('stock'));
         $this->actingAs($this->manager)->postJson('/api/purchase-orders/'.$id.'/receive', ['version' => 0, 'idempotencyKey' => (string) Str::uuid(),
-            'receivedDate' => now()->toDateString(), 'lines' => [['productId' => $productId, 'qty' => $qty, 'unitCost' => $cost, 'batchNumber' => 'DELIVERY-'.$qty, ...($retail !== null ? ['sellingPrice' => $retail] : [])]]])->assertCreated();
+            'receivedDate' => now()->toDateString(), 'lines' => [['productId' => $productId, 'qty' => $qty, 'unitCost' => $cost, 'batchNumber' => 'DELIVERY-'.$qty]]])->assertCreated();
+        // Selling price is set in Inventory, not by receiving.
+        if ($retail !== null) DB::table('products')->where('id', $productId)->update(['price' => $retail]);
 
         return $id;
     }
@@ -310,18 +320,18 @@ class ProductFifoTest extends TestCase
         $this->actingAs($this->admin)->patchJson('/api/purchase-requests/'.$id, ['action' => 'approved', 'revision' => 0])->assertOk();
         $this->actingAs($this->manager);
         $payload = ['version' => 0, 'idempotencyKey' => (string) Str::uuid(), 'receivedDate' => now()->toDateString(),
-            'lines' => [['productId' => $this->product, 'qty' => 3, 'unitCost' => 60, 'sellingPrice' => -1]]];
+            'lines' => [['productId' => $this->product, 'qty' => 3, 'unitCost' => 60]]];
         $this->postJson('/api/purchase-orders/'.$id.'/receive', $payload)->assertUnprocessable();
         $this->assertDatabaseHas('products', ['id' => $this->product, 'stock' => 2, 'unitPrice' => 55]);
-        $payload['lines'][0]['sellingPrice'] = 85;
+        $payload['lines'][0]['sellingPrice'] = 85; // Ignored: receiving never prices.
         $this->postJson('/api/purchase-orders/'.$id.'/receive', $payload)->assertUnprocessable();
         $this->postJson('/api/purchase-orders/'.$id.'/budget-requests', ['requestKey'=>(string)Str::uuid(),'version'=>0,'amount'=>15,'reason'=>'Supplier price increased from 55 to 60'])->assertUnprocessable();
         $payload['lines'][0]['unitCost']=50;
         $this->postJson('/api/purchase-orders/'.$id.'/receive', $payload)->assertCreated();
-        $this->assertDatabaseHas('products', ['id' => $this->product, 'stock' => 5, 'unitPrice' => 50, 'price' => 85]);
+        $this->assertDatabaseHas('products', ['id' => $this->product, 'stock' => 5, 'unitPrice' => 50, 'price' => 80]);
         $this->assertDatabaseHas('inventory_batches', ['productId' => $this->product, 'unitCost' => 55, 'quantityRemaining' => 2]);
         $this->assertDatabaseHas('inventory_batches', ['productId' => $this->product, 'unitCost' => 50, 'quantityRemaining' => 3]);
-        $this->assertDatabaseHas('audit_logs', ['action' => 'Prices set on receipt', 'record' => (string) $this->product]);
+        $this->assertDatabaseHas('audit_logs', ['action' => 'Unit cost set on receipt', 'record' => (string) $this->product]);
         DB::table('products')->where('id', $this->product)->update(['price' => 90]);
         $this->postJson('/api/purchase-orders/'.$id.'/receive', $payload)->assertOk();
         $this->assertDatabaseHas('products', ['id' => $this->product, 'stock' => 5, 'price' => 90]);

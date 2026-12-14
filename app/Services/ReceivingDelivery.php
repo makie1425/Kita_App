@@ -43,16 +43,6 @@ class ReceivingDelivery
                 $order=$orders->firstWhere('id',$id);
                 abort_unless($order && (int)$order->supplierId===$data['supplierId'],422,'All selected POs must belong to the delivery supplier.');
             }
-            // One product has one current selling price, even when received under several POs.
-            $prices=[];
-            foreach ($data['orders'] as $order) foreach ($order['lines'] as $line) {
-                $product=$line['substituteProductId'] ?? $line['productId'] ?? null;
-                if (isset($line['sellingPrice']) && is_numeric($line['sellingPrice'])) {
-                    $price=(int)round((float)$line['sellingPrice']*100);
-                    abort_if(isset($prices[$product]) && $prices[$product]!==$price,422,'Use the same selling price for a product across this delivery.');
-                    $prices[$product]=$price;
-                }
-            }
             $batch=ReceivingNumber::next('BATCH'); $receipts=[]; $receivedAt=now();
             foreach ($data['orders'] as $order) {
                 $child=Request::create('/', 'POST', [

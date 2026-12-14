@@ -48,7 +48,7 @@ class TransactionController extends Controller
                 $sale = SaleCheckout::prepare($request, $data);
                 $tendered = SaleCheckout::cents($data['tendered']);
                 if ($tendered < $sale['total']) {
-                    throw ValidationException::withMessages(['tendered' => 'Tendered amount is less than the total due.']);
+                    throw ValidationException::withMessages(['tendered' => 'Amount received is less than the total due.']);
                 }
                 $transaction = SaleCheckout::save($request, $data, $sale, 'Unused', 'Cash', $tendered);
                 CashierShift::record($shift, 'sale', $sale['total'], $data['uuid']);

@@ -891,9 +891,9 @@ this.setState({...view?.tabs,role,authStep:"in",screen:view?.screen||d,authentic
   setEwalletProvider=e=>this.setState({ewalletProvider:e.target.value});
   setTendered=e=>this.setState({tendered:e.target.value});
   cashTendered=total=>{
-    if(!this.validAmount(this.state.tendered)||Number(this.state.tendered)>99999999.99){markFields([["tendered","Enter a valid amount."]]);this.toast("Enter a valid tendered amount with at most two decimal places.","error");return null;}
+    if(!this.validAmount(this.state.tendered)||Number(this.state.tendered)>99999999.99){markFields([["tendered","Enter a valid amount."]]);this.toast("Enter a valid amount received with at most two decimal places.","error");return null;}
     const tendered=Number(this.state.tendered);
-    if(Math.round(tendered*100)<Math.round(total*100)){markFields([["tendered","Amount is less than the total due."]]);this.toast("Tendered amount is less than the total due.","error");return null;}
+    if(Math.round(tendered*100)<Math.round(total*100)){markFields([["tendered","Amount is less than the total due."]]);this.toast("Amount received is less than the total due.","error");return null;}
     return tendered;
   };
   checkoutLineAmounts=line=>{
@@ -1437,12 +1437,11 @@ this.setState({...view?.tabs,role,authStep:"in",screen:view?.screen||d,authentic
   };
   saveRegistration=async()=>{
     if(this.registrationBusy)return;
-    const requiredFields={regProductName:'Product Name',regCategory:'Category',regBrandId:'Brand',regSize:'Size',regSizeUnit:'Size Unit',regStockUnit:'Stock Unit',regUnitPrice:'Unit Cost',...(this.state.regParentId?{regVariantLabel:'Variant label'}:{}),...(this.state.regEditing?{regEditReason:'Reason for changes'}:{})};
+    const requiredFields={regProductName:'Product Name',regCategory:'Category',regBrandId:'Brand',regSize:'Size',regSizeUnit:'Size Unit',regStockUnit:'Stock Unit',...(this.state.regParentId?{regVariantLabel:'Variant label'}:{}),...(this.state.regEditing?{regEditReason:'Reason for changes'}:{})};
     const missing=Object.entries(requiredFields).filter(([key])=>this.state[key]==null||String(this.state[key]).trim()==='').map(([,label])=>label);
     const value=key=>String(this.state[key]??'').trim(),size_=value('regSize');
     markFields(Object.entries(requiredFields).map(([key,label])=>[key,!value(key)?label+' is required.'
       :key==='regRetailPrice'&&(!this.validAmount(value(key))||Number(value(key))<=0)?'Enter a price greater than zero, up to two decimals.'
-      :key==='regUnitPrice'&&!this.validAmount(value(key))?'Enter a valid amount, up to two decimals.'
       :key==='regSize'&&(!/^\d+(?:\.\d{1,3})?$/.test(size_)||Number(size_)<=0)?'Enter a size greater than zero.':'']));
     if(missing.length){this.toast('Complete all required fields: '+missing.join(', ')+'.','error');return;}
 
@@ -1452,12 +1451,10 @@ this.setState({...view?.tabs,role,authStep:"in",screen:view?.screen||d,authentic
     const name = regProductName.trim();
     if(!name||!regCategory){ this.toast("Product name and category are required.","error"); return; }
     const qty=this.state.regEditing?(productsLocal||data.PRODUCTS).find(p=>p.id===this.state.regEditing).stock:0;
-    const unitPrice=regUnitPrice;
     const retailPrice=regRetailPrice;
     const hasPrice=this.state.regEditing&&String(retailPrice??'').trim()!==''&&Number(retailPrice)>0;
     const price=hasPrice?Number(retailPrice):0;
     if(this.state.regEditing&&String(retailPrice??'').trim()!==''&&Number(retailPrice)>0&&!this.validAmount(retailPrice)){ this.toast("Enter a valid selling price with at most two decimal places.","error"); return; }
-    if(!this.validAmount(unitPrice)){this.toast("Enter a valid unit price with at most two decimal places.","error");return;}
     const calculatedCost="0";
     if(calculatedCost===""){ this.toast("Enter a valid unit price to calculate cost price.","error"); return; }
     const cost=Number(calculatedCost);
@@ -1473,9 +1470,9 @@ this.setState({...view?.tabs,role,authStep:"in",screen:view?.screen||d,authentic
     const barcode=this.state.regEditing?(existing?.barcode||null):null;
     const nextId=Math.max(0,...catalog.map(p=>Number(p.id)||0))+1;
     const supplier=(data.SUPPLIERS||[]).find(s=>s.name===regSupplier);
-    const product={id:nextId,name,category:regCategory,vatClass:"VAT-Exempt",price,cost,stock:qty,minStock:0,unit:regStockUnit||"Piece",status:regStatus||"Active",batch:regBatch||"",lot:regLot||"",expiry:regExpiry||"",barcode,supplierId:supplier?supplier.id:regSupplier,parentId:null,variantLabel:"",purchaseUnit,stockUnit:regStockUnit||"Piece",conversionFactor,barcodeStatus:barcode?"Scanned":"Pending receiving",archivedAt:null,archivedBy:null,unitPrice:Number(unitPrice)};
+    const product={id:nextId,name,category:regCategory,vatClass:"VAT-Exempt",price,cost,stock:qty,minStock:0,unit:regStockUnit||"Piece",status:regStatus||"Active",batch:regBatch||"",lot:regLot||"",expiry:regExpiry||"",barcode,supplierId:supplier?supplier.id:regSupplier,parentId:null,variantLabel:"",purchaseUnit,stockUnit:regStockUnit||"Piece",conversionFactor,barcodeStatus:barcode?"Scanned":"Pending receiving",archivedAt:null,archivedBy:null,unitPrice:existing?.unitPrice??null};
     const editing=!!this.state.regEditing;if(!await this.requestConfirmation((editing?'Save the changes to ':'Register ')+'product '+name+'?',{title:editing?'Save Product':'Register Product',confirmLabel:editing?'Save':'Register'}))return;if(this.registrationBusy)return;this.registrationBusy=true;this.setState({registrationSaving:true,registrationError:"",registrationNotice:null});
-    this.authPost("/api/products"+(this.state.regEditing?"/"+this.state.regEditing:""),{parentId:this.state.regParentId?Number(this.state.regParentId):null,variantLabel:this.state.regVariantLabel||'',reason:this.state.regEditReason||null,manufacturer:this.state.regManufacturer||null,description:this.state.regDescription||null,unitPrice:Number(unitPrice),brandId:this.state.regBrandId||null,subcategoryId:this.state.regSubcategoryId||null,size:this.state.regSize||null,sizeUnit:this.state.regSizeUnit||null,name,category:regCategory,vatClass:"VAT-Exempt",...(hasPrice?{price}:{}),cost,stock:qty,purchaseUnit,stockUnit:regStockUnit,conversionFactor},this.state.regEditing?"PATCH":"POST").then(response=>{
+    this.authPost("/api/products"+(this.state.regEditing?"/"+this.state.regEditing:""),{parentId:this.state.regParentId?Number(this.state.regParentId):null,variantLabel:this.state.regVariantLabel||'',reason:this.state.regEditReason||null,manufacturer:this.state.regManufacturer||null,description:this.state.regDescription||null,brandId:this.state.regBrandId||null,subcategoryId:this.state.regSubcategoryId||null,size:this.state.regSize||null,sizeUnit:this.state.regSizeUnit||null,name,category:regCategory,vatClass:"VAT-Exempt",...(hasPrice?{price}:{}),cost,stock:qty,purchaseUnit,stockUnit:regStockUnit,conversionFactor},this.state.regEditing?"PATCH":"POST").then(response=>{
       const savedProduct={...product,...response.product};
       this.setState({productsLocal:[...catalog.filter(p=>p.id!==savedProduct.id),savedProduct],regSaved:true,regSavedEdit:editing,regSku:String(response.product.id),regBarcode:barcode,regRegisteredQty:qty});
       if(editing&&this.state.regEditDialog)this.setState({...this.blankRegistration(),regEditDialog:false});
@@ -1640,7 +1637,7 @@ this.setState({...view?.tabs,role,authStep:"in",screen:view?.screen||d,authentic
         card([React.createElement("div",{key:"t",style:{fontWeight:800,marginBottom:10}},"5. Payment"),
           React.createElement("div",{key:"tog",style:{display:"flex",gap:6,marginBottom:10}},["cash","ewallet"].map(m=>React.createElement("button",{key:m,onClick:this.setPaymentMethod(m),style:{flex:1,padding:"9px 0",borderRadius:8,fontWeight:700,fontSize:12,cursor:"pointer",background:paymentMethod===m?COLORS.brand:"#fff",color:paymentMethod===m?"#fff":COLORS.text,border:"1px solid "+(paymentMethod===m?COLORS.brand:COLORS.border)}},m==="cash"?"Cash":"QR Ph"))),
           paymentMethod==="cash"?React.createElement("div",{key:"cash"},[
-            React.createElement("input",{key:"i","data-field":"tendered",value:tendered,onChange:this.setTendered,placeholder:"Amount Tendered",type:"number",style:{width:"100%",padding:"9px 10px",border:"1px solid "+COLORS.border,borderRadius:8,fontSize:13,marginBottom:6}}),
+            React.createElement("input",{key:"i","data-field":"tendered",value:tendered,onChange:this.setTendered,placeholder:"Amount Received",type:"number",style:{width:"100%",padding:"9px 10px",border:"1px solid "+COLORS.border,borderRadius:8,fontSize:13,marginBottom:6}}),
             tendered?React.createElement("div",{key:"c",style:{fontSize:12,color:COLORS.textSoft}},`Change: ${peso(Math.max(0,(parseFloat(tendered)||0)-totals.grandTotal))}`):null,
           ]):React.createElement("div",{key:"ew",style:{fontSize:13,fontWeight:700,marginBottom:6}},"QR Ph payment"),
           paymentMethod==="ewallet" && ewalletProvider==="QR Ph"?React.createElement("div",{key:"qr-help",style:{fontSize:12,color:COLORS.textSoft,marginBottom:8}},"Open checkout to display a QR for "+peso(totals.grandTotal)+". Scan with a QR Ph-compatible wallet or banking app. Payment is confirmed automatically."):null,
@@ -1767,7 +1764,7 @@ this.setState({...view?.tabs,role,authStep:"in",screen:view?.screen||d,authentic
           row("Payment method",t.paymentMode),
           t.exchangeOriginalUuid?row("Original purchase",t.exchangeOriginalUuid):null,
           t.exchangeOriginalUuid?row("Exchange credit",amount(t.exchangeCredit)):null,
-          row(t.exchangeOriginalUuid?"Cash received":"Amount tendered",amount(Number(t.tendered)-Number(t.exchangeCredit||0))),
+          row(t.exchangeOriginalUuid?"Cash received":"Amount received",amount(Number(t.tendered)-Number(t.exchangeCredit||0))),
           row("Amount paid",amount(t.paid)),row("CHANGE (\u20B1)",amount(t.change),"receipt-emphasis"),
           t.referenceNo?row("Reference",t.referenceNo):null,
         ]),
@@ -2069,10 +2066,7 @@ this.setState({...view?.tabs,role,authStep:"in",screen:view?.screen||d,authentic
     const supplier=r.supplierId??r.lines?.[0]?.supplierId,date=String(r.request?.dateRequested||r.dateRequested||r.created||'').slice(0,10);
     return (!this.state.purchaseSupplierFilter||String(supplier)===this.state.purchaseSupplierFilter)&&(ignoreStatus||!this.state.purchaseStatusFilter||purchaseStatusGroup(r.status)===purchaseStatusGroup(this.state.purchaseStatusFilter))&&(!this.state.purchaseFrom||date>=this.state.purchaseFrom)&&(!this.state.purchaseTo||date<=this.state.purchaseTo);
   });
-  pendingRequestsFirst=records=>records.map((record,index)=>({record,index})).sort((a,b)=>{
-    const pending=r=>['Pending','Pending Approval','Proceed to Purchase'].includes(r.status)?0:1;
-    return pending(a.record)-pending(b.record)||a.index-b.index;
-  }).map(({record})=>record);
+  recentPurchasesFirst=records=>{const date=r=>String(r.request?.dateRequested||r.sourceRequest?.dateRequested||r.dateRequested||r.created||'').slice(0,10),number=r=>Number(String(r.id||'').match(/\d+$/)?.[0]||0);return records.slice().sort((a,b)=>date(b).localeCompare(date(a))||number(b)-number(a));};
   submitPurchase=async()=>{
     if(this.purchaseBusy)return;
     const supplierId=Number(this.state.newReqSupplier);
@@ -2111,7 +2105,7 @@ this.setState({...view?.tabs,role,authStep:"in",screen:view?.screen||d,authentic
     if(tab==='view'){
       const state=this.purchasingState();if(state)return state;
       return h('div',{className:'purchase-requests-page'},[moduleTitle('Purchase Requests'),this.purchaseFilters(),
-        this.recordTable('purchase-requests',['PO No.','Request Date','Supplier','Items','Status','Admin Notes / Rejection Reason','Actions'],this.pendingRequestsFirst(this.filterPurchases(s.purchaseData.requests)).map(r=>tr([td(r.id),td(r.requested_at||r.dateRequested),td(r.supplierName||this.purchaseSupplier(r.lines[0]?.supplierId)),td(r.lines.length),td(badge(r.status)),td(r.disapprovalReason||r.adminNote||''),td(this.purchaseRequestActions(r))],r.id))),
+        this.recordTable('purchase-requests',['PO No.','Request Date','Supplier','Items','Status','Admin Notes / Rejection Reason','Actions'],this.recentPurchasesFirst(this.filterPurchases(s.purchaseData.requests)).map(r=>tr([td(r.id),td(r.requested_at||r.dateRequested),td(r.supplierName||this.purchaseSupplier(r.lines[0]?.supplierId)),td(r.lines.length),td(badge(r.status)),td(r.disapprovalReason||r.adminNote||''),td(this.purchaseRequestActions(r))],r.id))),
         this.purchaseRequestDetails(),this.purchaseReviewDetails()
       ]);
     }
@@ -2234,7 +2228,7 @@ this.setState({...view?.tabs,role,authStep:"in",screen:view?.screen||d,authentic
   }
   buildPurchaseReview(){
     const h=React.createElement,state=this.purchasingState();if(state)return state;
-    const requests=this.pendingRequestsFirst(this.filterPurchases(this.state.purchaseData.requests));
+    const requests=this.recentPurchasesFirst(this.filterPurchases(this.state.purchaseData.requests));
     return h('div',{className:'purchase-requests-page'},[moduleTitle('Purchase Requests'),this.buildAdminRequestTabs(),this.purchaseFilters(),this.buildReceivingBudgetReviews(),this.buildStockReceiptHistory(true),
       this.recordTable('purchase-review',['PO No.','Request Date','Supplier','Requested By','Items','Total Cost','Status','Actions'],requests.map(r=>tr([td(r.id),td(r.requested_at||r.dateRequested),td(r.supplierName||this.purchaseSupplier(r.lines[0]?.supplierId)),td(r.requestedBy),td(r.lines.length),td(peso(r.lines.reduce((sum,l)=>sum+Number(l.confirmedQty??l.qty)*Number(l.unitCost||0),0))),td(badge(r.status)),td(this.purchaseRequestActions(r))],r.id))),this.purchaseRequestDetails(),this.purchaseReviewDetails()
     ]);
@@ -2567,7 +2561,7 @@ this.setState({...view?.tabs,role,authStep:"in",screen:view?.screen||d,authentic
           null,
           h('input',{className:'receiving-card-search',type:'search','aria-label':'Search purchase orders',placeholder:'Search purchase order, supplier, or product...',value:query,onChange:e=>this.setState({receivingCardSearch:e.target.value})}),
           h('details',{className:'receiving-card-filters'},[h('summary',null,'Filter Purchase Orders'),this.purchaseFilters(true)]),
-          this.recordTable('receiving-pending',['PO No.','Supplier','Order Date','Expected Delivery','Items','Quantity','Status','Actions'],selected.slice().sort((x,y)=>Number(this.deliveryOverdue(y))-Number(this.deliveryOverdue(x))).map(o=>{
+          this.recordTable('receiving-pending',['PO No.','Supplier','Order Date','Expected Delivery','Items','Quantity','Status','Actions'],this.recentPurchasesFirst(selected).map(o=>{
             const lines=o.lines.filter(l=>this.carryoverAvailable(l)>0);
             return tr([td(o.id),td(o.supplierName||this.purchaseSupplier(o.supplierId)),td(String(o.created||'').slice(0,10)),td(String(o.expectedDeliveryDate||'').slice(0,10)||'Not scheduled'),td(lines.map(l=>l.name).join(', ')),td(this.receivingQuantityLabel(lines,l=>this.carryoverAvailable(l))),
               td(badge(this.deliveryOverdue(o)?'Overdue':o.receipts?.length?'Partially Received':'Awaiting Delivery')),
@@ -2591,7 +2585,7 @@ this.setState({...view?.tabs,role,authStep:"in",screen:view?.screen||d,authentic
       h('header',{className:'po-dialog-header'},[h('h2',{id:'receipt-transaction-title'},r.id),h('button',{type:'button',className:'kita-button','aria-label':'Close transaction',onClick:close},'Close')]),
       h('div',{className:'po-dialog-body'},[
         h('dl',{className:'receiving-transaction-details'},[['Receiving No.',r.id],['Stock Receipt No.',stockReceiptNo(this.state.purchaseData,r.id)||'—'],['PO No.',o.id],['Supplier',o.supplierName||this.purchaseSupplier(o.supplierId)],['Date and Time',this.purchaseDate(r.received_at||r.date)],['Received By',r.receivedBy||'Not recorded'],['Status','Posted'],['Remarks',r.remarks||'No remarks']].map(([label,value])=>h('div',{key:label},[h('dt',null,label),h('dd',null,value)]))),
-        h('div',{className:'table-scroll'},table(['Product Name','Received Quantity','Stock Unit','Barcode','Selling Price'],(r.lines||[]).map((l,i)=>{const product=(this.state.productsLocal||this.state.data?.PRODUCTS||[]).find(p=>Number(p.id)===Number(l.productId));const pending=Number(l.deliveredQty)>0&&!product?.barcode;return tr([td(l.name||o.lines.find(p=>Number(p.productId)===Number(l.productId))?.name||l.productId),td(l.deliveredQty),td(this.purchaseUnit(l)),td(product?.barcode||(!pending?'Pending':h('div',null,[h('input',{'aria-label':'Barcode for '+(l.name||product?.name||l.productId),'data-field':'barcode-'+l.productId,value:this.state.receivingBarcodeDrafts?.[l.productId]||'',onChange:e=>this.setState(s=>({receivingBarcodeDrafts:{...(s.receivingBarcodeDrafts||{}),[l.productId]:e.target.value}}))}),btn('Register Barcode',()=>this.assignReceivedBarcode(l.productId,r.id))]))),td(pending?this.receivingPriceInput(product,l.productId):peso(product?.price||0))],i);})))
+        h('div',{className:'table-scroll'},table(['Product Name','Received Quantity','Stock Unit','Barcode'],(r.lines||[]).map((l,i)=>{const product=(this.state.productsLocal||this.state.data?.PRODUCTS||[]).find(p=>Number(p.id)===Number(l.productId));const pending=Number(l.deliveredQty)>0&&!product?.barcode;return tr([td(l.name||o.lines.find(p=>Number(p.productId)===Number(l.productId))?.name||l.productId),td(l.deliveredQty),td(this.purchaseUnit(l)),td(product?.barcode||(!pending?'Pending':h('div',null,[h('input',{'aria-label':'Barcode for '+(l.name||product?.name||l.productId),'data-field':'barcode-'+l.productId,value:this.state.receivingBarcodeDrafts?.[l.productId]||'',onChange:e=>this.setState(s=>({receivingBarcodeDrafts:{...(s.receivingBarcodeDrafts||{}),[l.productId]:e.target.value}}))}),btn('Register Barcode',()=>this.assignReceivedBarcode(l.productId,r.id))])))],i);})))
       ]),
       h('footer',{className:'dialog-actions'},[h('a',{className:'kita-button kita-button--primary',href:'/receipts/'+encodeURIComponent(r.id)+'/report',target:'_blank',rel:'noopener'},'Print Receipt')])
     ]);})():null;
@@ -2695,7 +2689,7 @@ this.setState({...view?.tabs,role,authStep:"in",screen:view?.screen||d,authentic
         field('purchaseSupplierFilter','Supplier',[['','All Suppliers'],...(this.state.data?.SUPPLIERS||[]).map(s=>[s.id,s.name])]),
         field('purchaseStatusFilter','Status',[['','All Statuses'],...['Pending Approval','Approved / Waiting for Delivery','Declined','Completed','Partially Received','Fully Received','Received with Discrepancy','Draft','Closed','Cancelled'].map(s=>[s,statusLabel(s)])]),field('purchaseFrom','PO Date From'),field('purchaseTo','PO Date To')]),
         h('div',{className:'po-filter-bottom'},[h('input',{type:'search','aria-label':'Search purchase records',placeholder:'Search purchase records...',value:this.state.tableViews['purchase-order-workspace']?.query||'',onChange:e=>this.setTableView('purchase-order-workspace',{query:e.target.value,page:1})}),h('div',{className:'po-filter-actions'},[btn('Clear Filters',()=>{this.setState({purchaseSupplierFilter:'',purchaseStatusFilter:'',purchaseFrom:'',purchaseTo:''});this.setTableView('purchase-order-workspace',{query:'',page:1});}),btn('Refresh',()=>this.reloadPurchasing())])])]),
-      this.recordTable('purchase-order-workspace',['PO No.','Order Date','Supplier','Items','Expected Delivery','Status','Actions'],orders.map(o=>tr([td(o.id),td(String(o.sourceRequest?.dateRequested||o.created||'').slice(0,10)),td(o.supplierName||this.purchaseSupplier(o.supplierId??o.lines[0]?.supplierId)),td(o.lines.length),td(o.expectedDeliveryDate||'Not scheduled'),td(badge(o.status)),td(h('div',{className:'po-row-actions'},[btn('View',()=>this.setState({purchaseOrderDetail:o.id}))]))],o.id)),{externalSearch:true}),this.purchaseOrderDetails(),this.purchaseReviewDetails()]);
+      this.recordTable('purchase-order-workspace',['PO No.','Order Date','Supplier','Items','Expected Delivery','Status','Actions'],this.recentPurchasesFirst(orders).map(o=>tr([td(o.id),td(String(o.sourceRequest?.dateRequested||o.created||'').slice(0,10)),td(o.supplierName||this.purchaseSupplier(o.supplierId??o.lines[0]?.supplierId)),td(o.lines.length),td(o.expectedDeliveryDate||'Not scheduled'),td(badge(o.status)),td(h('div',{className:'po-row-actions'},[btn('View',()=>this.setState({purchaseOrderDetail:o.id}))]))],o.id)),{externalSearch:true}),this.purchaseOrderDetails(),this.purchaseReviewDetails()]);
   }
   loadSupplierAccounts=async()=>{
     this.setState({supplierAccountsLoading:true,supplierAccountsError:''});
@@ -2723,7 +2717,7 @@ this.setState({...view?.tabs,role,authStep:"in",screen:view?.screen||d,authentic
   buildPurchaseStatusList(declined=false){
     const h=React.createElement,state=this.purchasingState();if(state)return state;
     const records=this.filterPurchases(this.state.purchaseData.requests,true).filter(r=>declined?['Declined','Disapproved'].includes(r.status):!!r.poId);
-    return h('div',null,[moduleTitle(declined?'Rejected Purchase Requests':'Approved Purchase Requests'),this.buildAdminRequestTabs(),this.purchaseFilters(false,true),this.recordTable('purchase-status',['PO No.','Supplier','PO Date','Received Batches','Status',declined?'Rejection Reason':'Reviewed By','Actions'],records.map(r=>{
+    return h('div',null,[moduleTitle(declined?'Rejected Purchase Requests':'Approved Purchase Requests'),this.buildAdminRequestTabs(),this.purchaseFilters(false,true),this.recordTable('purchase-status',['PO No.','Supplier','PO Date','Received Batches','Status',declined?'Rejection Reason':'Reviewed By','Actions'],this.recentPurchasesFirst(records).map(r=>{
       const batches=String(this.purchaseBatchSummary(r.poId||r.id)).split(', ');
       return tr([td(r.poId||r.id),td(r.supplierName||this.purchaseSupplier(r.lines[0]?.supplierId)),td(this.purchaseDate(r.requested_at||r.dateRequested)),td(batches.length>1?batches[0]+' +'+(batches.length-1)+' more':batches[0]),td(badge(r.status)),td(declined?r.disapprovalReason||r.adminNote||'Not recorded':r.approvedBy||'Not recorded'),td(this.purchaseRequestActions(r))],r.id);
     })),this.purchaseRequestDetails()]);
@@ -3332,8 +3326,7 @@ this.setState({...view?.tabs,role,authStep:"in",screen:view?.screen||d,authentic
           field("regSize","Size",{type:"number",step:"0.001",placeholder:'e.g. 500'}),
           measurement,
           select("regStockUnit","Stock unit",units,true),
-          field("regUnitPrice","Unit cost (₱)",{type:"number",required:true}),
-          s.regEditing?field("regRetailPrice","Selling price (₱)",{type:"number",required:false,help:Number(s.regRetailPrice)>0?"Prices are normally set when stock is received.":"Not set yet. It is set when stock is received."}):null,
+          s.regEditing?field("regRetailPrice","Selling price (₱)",{type:"number",required:false,help:Number(s.regRetailPrice)>0?"The price used at checkout.":"Not set yet. The item cannot be sold until it has a price."}):null,
           field("regManufacturer","Manufacturer (optional)",{required:false,placeholder:"e.g. Pure Harvest Ltd."}),
           field("regDescription","Description (optional)",{required:false,placeholder:"Describe the product"}),
           s.regParentId?field('regVariantLabel','Variant label',{required:true,help:'For example: Red, Vanilla or Family pack.'}):null,
@@ -3342,7 +3335,7 @@ this.setState({...view?.tabs,role,authStep:"in",screen:view?.screen||d,authentic
       ]),
       s.regEditing?field("regEditReason","Reason for changes"):null,
       h("div",{key:"save",className:"form-actions"},[
-        h("span",{className:"form-action-note"},"* Required. The selling price is set when stock is received."),
+        h("span",{className:"form-action-note"},"* Required. Set the selling price later in Inventory."),
         s.regEditDialog?h("button",{type:"button",className:"kita-button",disabled:!!s.registrationSaving,onClick:this.closeEditProduct},"Cancel"):null,
         h("button",{type:"button",className:"primary-button",disabled:!!s.registrationSaving,"aria-busy":!!s.registrationSaving,onClick:this.saveRegistration},s.registrationSaving?"Saving product...":s.regSaved?(s.regSavedEdit?"Changes saved":"Product registered"):s.regEditing?"Save Changes":"Save Product Registration"),
       ]),
