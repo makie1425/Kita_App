@@ -143,6 +143,20 @@ function markFields(checks){
   first?.focus();
 }
 if(typeof document!=='undefined')['input','change'].forEach(type=>document.addEventListener?.(type,e=>clearFieldError(e.target),true));
+// Manager PIN box with a show/hide eye. A span, not a button, so shared button styles leave it alone.
+function PinInput({style,...props}){
+  const h=React.createElement,[shown,setShown]=React.useState(false),{marginBottom,...inputStyle}=style||{};
+  const eye=slashed=>h('svg',{key:slashed?'off':'on',className:slashed?'eye-closed':'eye-open',viewBox:'0 0 24 24','aria-hidden':'true'},[
+    h('path',{key:'e',d:'M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7Z'}),h('circle',{key:'c',cx:12,cy:12,r:3}),slashed?h('path',{key:'s',d:'M4 4l16 16'}):null]);
+  const toggle=e=>{e.preventDefault();setShown(value=>!value);};
+  const maskable=typeof CSS!=='undefined'&&!!CSS.supports?.('-webkit-text-security','disc');
+  return h('span',{className:'password-field pin-field',style:marginBottom===undefined?undefined:{marginBottom}},
+    // A masked text box is not a password to the browser, so it never offers to save or fill the PIN.
+    h('input',{...props,type:shown||maskable?'text':'password',className:maskable&&!shown?'pin-masked':undefined,
+      autoComplete:maskable?'off':'new-password','data-lpignore':'true','data-1p-ignore':'true',style:style?inputStyle:undefined}),
+    h('span',{className:'password-toggle',role:'button',tabIndex:0,'aria-label':shown?'Hide PIN':'Show PIN','aria-pressed':shown?'true':'false',onClick:toggle,
+      onKeyDown:e=>{if(e.key==='Enter'||e.key===' ')toggle(e);}},eye(false),eye(true)));
+}
 function transactionNo(t){return t?.transactionNumber||t?.uuid||'';}
 function supplierLotLabel(value){return /^LOT-[0-9A-F]{28}$/i.test(String(value||''))?'Assigned automatically':(value||'Not recorded');}
 function transactionStatus(t){return (t.status==='Closed'&&t.closedAs)||t.status;}
@@ -1020,7 +1034,7 @@ this.setState({...view?.tabs,role,authStep:"in",screen:view?.screen||d,authentic
         h("option",{key:"empty",value:""},"Select approving manager"),
         ...(this.state.data.USERS?.manager||[]).filter(m=>m.status==="Active").map(m=>h("option",{key:m.id,value:m.id},m.name)),
       ]),
-      h("input",{key:"pin",type:"password",inputMode:"numeric",maxLength:4,autoComplete:"off","aria-label":"Discount manager PIN","data-field":"discountPin",placeholder:"Manager 4-digit PIN",value:this.state.discountManagerPin||"",onChange:e=>this.setState({discountManagerPin:e.target.value}),style:{width:"100%",padding:10,marginBottom:8}}),
+      h(PinInput,{key:"pin",inputMode:"numeric",maxLength:4,autoComplete:"off","aria-label":"Discount manager PIN","data-field":"discountPin",placeholder:"Manager 4-digit PIN",value:this.state.discountManagerPin||"",onChange:e=>this.setState({discountManagerPin:e.target.value}),style:{width:"100%",padding:10,marginBottom:8}}),
       this.state.cart.some(l=>l.overridden)?h('div',{key:'decline',className:'override-decline'},[
         h('input',{'aria-label':'Override decline reason','data-field':'declineReason',placeholder:'Reason for declining override',value:this.state.overrideDeclineReason||'',onChange:e=>this.setState({overrideDeclineReason:e.target.value})}),
         h('button',{type:'button',disabled:!!this.state.overrideDeclining,onClick:this.declinePriceOverride},'Decline Price Override')
@@ -1144,7 +1158,7 @@ this.setState({...view?.tabs,role,authStep:"in",screen:view?.screen||d,authentic
   submitPinReset=async()=>{const s=this.state;const checks=[['pinResetCode',/^\d{6}$/.test(s.pinResetCode)?'':'Enter the 6-digit code.'],['pinResetNew',/^\d{4}$/.test(s.pinResetNew)?'':'Enter exactly 4 digits.'],['pinResetConfirm',s.pinResetConfirm!==s.pinResetNew?'PINs do not match.':'']];markFields(checks);if(checks.some(c=>c[1]))return;if(!await this.requestConfirmation('Reset your manager approval PIN with the new PIN you entered?',{title:'Reset Approval PIN',confirmLabel:'Reset PIN'}))return;this.setState({pinResetBusy:true});try{const res=await this.authPost('/manager/approval-pin/reset',{code:s.pinResetCode,pin:s.pinResetNew,pin_confirmation:s.pinResetConfirm});this.setState({pinResetOpen:false,pinResetBusy:false,pinResetCode:'',pinResetNew:'',pinResetConfirm:''});this.toast(res.message);}catch(e){this.setState({pinResetBusy:false});this.toast(e.message,'error');}};
   buildPinResetDialog(){
     const h=React.createElement,s=this.state;if(!s.pinResetOpen)return null;
-    const input=(key,label,props={})=>h('label',{key,className:'field-group'},[label,h('input',{type:'password',inputMode:'numeric','data-field':key,autoComplete:'off',value:s[key],onChange:e=>this.setState({[key]:e.target.value.replace(/\D/g,'')}),...props})]);
+    const input=(key,label,props={})=>h('label',{key,className:'field-group'},[label,h(key==='pinResetCode'?'input':PinInput,{type:'password',inputMode:'numeric','data-field':key,autoComplete:'off',value:s[key],onChange:e=>this.setState({[key]:e.target.value.replace(/\D/g,'')}),...props})]);
     return h('div',{className:'cash-modal-backdrop',onKeyDown:e=>{if(e.key==='Escape')this.setState({pinResetOpen:false});}},h('div',{role:'dialog','aria-modal':true,'aria-label':'Reset approval PIN',className:'cash-modal'},[
       h('h3',{key:'t'},'Reset approval PIN'),
       h('div',{key:'b',className:'cash-modal-body'},[
@@ -1164,7 +1178,7 @@ this.setState({...view?.tabs,role,authStep:"in",screen:view?.screen||d,authentic
     return card([
       React.createElement("h3",{key:"title"},"Manager approval PIN"),
       React.createElement("p",{key:"help"},"Set your 4-digit PIN for approving discounts, refunds, voids, and exchanges. Enter your current PIN when changing it."),
-      React.createElement("div",{className:"control-grid"},[["currentApprovalPin","Current PIN (leave blank for first setup)"],["newApprovalPin","New 4-digit PIN *"],["confirmApprovalPin","Confirm new PIN *"]].map(([field,label])=>React.createElement("label",{key:field,className:"field-group"},[React.createElement("span",{className:"form-label"},label),React.createElement("input",{type:"password",inputMode:"numeric",maxLength:4,"aria-label":label,"data-field":field,value:this.state[field]||"",onChange:e=>this.setState({[field]:e.target.value.replace(/\D/g,"")}),style:{padding:10,width:"100%"}})]))),
+      React.createElement("div",{className:"control-grid"},[["currentApprovalPin","Current PIN (leave blank for first setup)"],["newApprovalPin","New 4-digit PIN *"],["confirmApprovalPin","Confirm new PIN *"]].map(([field,label])=>React.createElement("label",{key:field,className:"field-group"},[React.createElement("span",{className:"form-label"},label),React.createElement(PinInput,{inputMode:"numeric",maxLength:4,"aria-label":label,"data-field":field,value:this.state[field]||"",onChange:e=>this.setState({[field]:e.target.value.replace(/\D/g,"")}),style:{padding:10,width:"100%"}})]))),
       btn("Save Approval PIN",this.saveManagerPin,"primary"),btn("Forgot PIN?",this.openPinReset),this.buildPinResetDialog(),
     ],{marginBottom:16});
   }
@@ -1742,7 +1756,7 @@ this.setState({...view?.tabs,role,authStep:"in",screen:view?.screen||d,authentic
           h("textarea",{key:"r","aria-label":"Reason for override",value:s.overrideReason,onChange:this.setOverrideReason,maxLength:500,placeholder:"Reason for override *",style:{...field,minHeight:60}}),
         ]:[
           h("select",{key:"m","aria-label":"Approving manager",value:s.overrideManagerId,onChange:this.setOverrideManager,style:field},[h("option",{key:"e",value:""},"Select approving manager"),...managers.map(m=>h("option",{key:m.id,value:m.id},m.name))]),
-          h("input",{key:"pin",type:"password",inputMode:"numeric",maxLength:4,autoComplete:"off",autoFocus:true,"aria-label":"Manager PIN",placeholder:"Manager 4-digit PIN (typed by the manager)",value:s.overridePin,onChange:this.setOverridePin,style:field}),
+          h(PinInput,{key:"pin",inputMode:"numeric",maxLength:4,autoComplete:"off",autoFocus:true,"aria-label":"Manager PIN",placeholder:"Manager 4-digit PIN (typed by the manager)",value:s.overridePin,onChange:this.setOverridePin,style:field}),
         ]),
         s.overrideError?h("p",{key:"err",role:"alert",style:{color:COLORS.red,fontSize:12,margin:"0 0 12px"}},s.overrideError):null,
         h("div",{key:"a",style:{display:"flex",gap:8}},[
@@ -1800,7 +1814,7 @@ this.setState({...view?.tabs,role,authStep:"in",screen:view?.screen||d,authentic
     const {data,refundTxn,refundLookup,refundError}=this.state;
     if(!data) return null;
     if(this.state.exchangeReceiptOpen&&this.state.exchangeTransaction){const t=this.state.exchangeTransaction;return this.buildTransactionView({...t,cart:t.lines,totals:{subtotal:t.subtotal,discount:t.discountAmount,promotionDiscount:t.promotionDiscount,customerDiscount:t.customerDiscount,overrideDiscount:t.overrideDiscount,grandTotal:t.total,vatExempt:t.total}},true);}
-    const field=(key,label,type="text")=>React.createElement("input",{key,type,"data-field":key,placeholder:label,"aria-label":label,value:this.state[key]||"",onChange:e=>this.setState({[key]:e.target.value}),maxLength:type==="password"?4:255,...(type==="number"?{min:0,step:"0.01"}:{}),inputMode:type==="password"?"numeric":undefined,autoComplete:"off",style:{padding:10,marginBottom:10,width:"100%",boxSizing:"border-box"}});
+    const field=(key,label,type="text")=>React.createElement(type==="password"?PinInput:"input",{key,type,"data-field":key,placeholder:label,"aria-label":label,value:this.state[key]||"",onChange:e=>this.setState({[key]:e.target.value}),maxLength:type==="password"?4:255,...(type==="number"?{min:0,step:"0.01"}:{}),inputMode:type==="password"?"numeric":undefined,autoComplete:"off",style:{padding:10,marginBottom:10,width:"100%",boxSizing:"border-box"}});
     return React.createElement("div",null,[
       moduleTitle("Refunds, Exchanges & Voids"),
       card([field("refundLookup","Transaction Number"),btn("Find Transaction",this.doRefundLookup,"primary")],{marginBottom:16}),
@@ -1864,7 +1878,7 @@ this.setState({...view?.tabs,role,authStep:"in",screen:view?.screen||d,authentic
       const form=card([h('h2',null,'Open Cash Drawer Shift'),h('p',null,'Count the starting cash before checkout.'),field('Starting Cash (₱) *',s.openingCash,e=>this.setState({openingCash:e.target.value}),{required:true,'data-field':'openingCash'}),
         ...(s.role==='cashier'?[
           h('label',{key:'om',className:'field-group'},['Approving manager *',h('select',{'data-field':'openManager',value:s.cashOpenManagerId,onChange:e=>this.setState({cashOpenManagerId:e.target.value})},[h('option',{value:''},'Select approving manager'),...(s.data?.USERS?.manager||[]).filter(m=>m.status==='Active').map(m=>h('option',{key:m.id,value:m.id},m.name))])]),
-          h('label',{key:'op',className:'field-group'},['Manager 4-digit PIN *',h('input',{type:'password','data-field':'openPin',inputMode:'numeric',maxLength:4,autoComplete:'off',value:s.cashOpenPin,onChange:e=>this.setState({cashOpenPin:e.target.value})})]),
+          h('label',{key:'op',className:'field-group'},['Manager 4-digit PIN *',h(PinInput,{'data-field':'openPin',inputMode:'numeric',maxLength:4,autoComplete:'off',value:s.cashOpenPin,onChange:e=>this.setState({cashOpenPin:e.target.value})})]),
         ]:[]),
         btn('Open Shift',this.openCashShift,'primary')]);
       return asPrompt?h('div',{style:{position:'fixed',inset:0,background:'rgba(15,31,74,0.38)',display:'flex',alignItems:'center',justifyContent:'center',zIndex:50,padding:16}},h('div',{role:'dialog','aria-modal':true,'aria-label':'Open Cash Drawer Shift',className:'shift-prompt',onKeyDown:e=>{if(e.key==='Escape'){e.preventDefault();closePrompt();}},style:{position:'relative',width:460,maxWidth:'100%',background:'#fff',padding:20}},[
@@ -1883,7 +1897,7 @@ this.setState({...view?.tabs,role,authStep:"in",screen:view?.screen||d,authentic
         field('Amount (₱) *',s.cashMoveAmount,e=>this.setState({cashMoveAmount:e.target.value}),{'data-field':'moveAmount',placeholder:'0.00'}),
         h('label',{key:'re',className:'field-group'},['Reason *',h('input',{'data-field':'moveReason',value:s.cashMoveReason,placeholder:'e.g. Change fund top-up',onChange:e=>this.setState({cashMoveReason:e.target.value})})]),
         h('label',{key:'ma',className:'field-group'},['Approving manager *',h('select',{'data-field':'moveManager',value:s.cashMoveManagerId,onChange:e=>this.setState({cashMoveManagerId:e.target.value})},[h('option',{value:''},'Select approving manager'),...(s.data?.USERS?.manager||[]).filter(m=>m.status==='Active').map(m=>h('option',{key:m.id,value:m.id},m.name))])]),
-        h('label',{key:'pi',className:'field-group'},['Manager 4-digit PIN *',h('input',{type:'password','data-field':'movePin',inputMode:'numeric',maxLength:4,autoComplete:'off',value:s.cashMovePin,onChange:e=>this.setState({cashMovePin:e.target.value})})]),
+        h('label',{key:'pi',className:'field-group'},['Manager 4-digit PIN *',h(PinInput,{'data-field':'movePin',inputMode:'numeric',maxLength:4,autoComplete:'off',value:s.cashMovePin,onChange:e=>this.setState({cashMovePin:e.target.value})})]),
       ],[cancel,h('button',{key:'s',type:'button',className:'primary-button',onClick:this.moveCashShift},'Save')]):null,
       s.cashDialog==='close'?modal('Close shift','close',[
         h('p',{key:'ex',className:'cash-modal-note'},'Expected cash: '+peso(expected)),
@@ -1891,7 +1905,7 @@ this.setState({...view?.tabs,role,authStep:"in",screen:view?.screen||d,authentic
         counted?h('p',{key:'df',className:'cash-difference'+(hasDiff?' is-off':'')},'Difference: '+peso(difference)+(hasDiff?(difference>0?' (excess)':' (shortage)'):'')):null,
         hasDiff?h('label',{key:'dr',className:'field-group'},['Explain shortage or excess *',h('input',{'data-field':'differenceReason',value:s.differenceReason,onChange:e=>this.setState({differenceReason:e.target.value})})]):null,
         h('label',{key:'cm',className:'field-group'},['Approving manager *',h('select',{'data-field':'closeManager',value:s.cashCloseManagerId,onChange:e=>this.setState({cashCloseManagerId:e.target.value})},[h('option',{value:''},'Select approving manager'),...(s.data?.USERS?.manager||[]).filter(m=>m.status==='Active').map(m=>h('option',{key:m.id,value:m.id},m.name))])]),
-        h('label',{key:'cp',className:'field-group'},['Manager 4-digit PIN *',h('input',{type:'password','data-field':'closePin',inputMode:'numeric',maxLength:4,autoComplete:'off',value:s.cashClosePin,onChange:e=>this.setState({cashClosePin:e.target.value})})]),
+        h('label',{key:'cp',className:'field-group'},['Manager 4-digit PIN *',h(PinInput,{'data-field':'closePin',inputMode:'numeric',maxLength:4,autoComplete:'off',value:s.cashClosePin,onChange:e=>this.setState({cashClosePin:e.target.value})})]),
       ],[cancel,h('button',{key:'s',type:'button',className:'primary-button',onClick:this.closeCashShift},'Close shift')]):null,
       (s.cashShiftEntries||[]).length?this.recordTable('cash-shift-entries',['Time','Type','Amount','Reference','Reason'],s.cashShiftEntries.map(e=>tr([td(e.created_at),td(String(e.type||'').replace(/_/g,' ').replace(/^./,c=>c.toUpperCase())),td(peso(e.amount)),td(['added','removed'].includes(e.type)?'':e.transactionNumber||String(e.reference||'').replace(/^return-(\d+)$/,'Return #$1')),td(e.reason||'')],e.id))):null]);
   };

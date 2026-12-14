@@ -2511,3 +2511,8 @@ button.cash-tab.is-active { background: #1747e8 !important; color: #fff !importa
 .password-toggle[aria-pressed="true"] .eye-closed { display: block; }
 .auth-card--login .forgot-link { display: block; text-align: right; font-size: 12px; font-weight: 400; }
 .auth-card__body .back-link { display: flex; margin: 0 0 0 -8px; }
+.pin-field { display: block; position: relative; }
+.pin-field input { width: 100%; box-sizing: border-box; padding-right: 46px !important; }
+.pin-field .password-toggle { display: block; box-sizing: border-box; }
+.pin-field[data-error] .password-toggle { top: calc(50% - 10px); }
+.pin-field input.pin-masked { -webkit-text-security: disc; }
