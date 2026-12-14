@@ -2,7 +2,7 @@
 <html lang="en">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Payment status | KITA</title><link rel="stylesheet" href="{{ asset('styles.css') }}?v={{ filemtime(public_path('styles.css')) }}"></head>
 <body class="auth-page payment-page"><main class="auth-card"><div class="auth-card__bar"></div><div class="auth-card__body">
-<a id="back-kita" class="payment-back" href="{{ url('/') }}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg>Back</a>
+<a id="back-kita" class="back-link" href="{{ url('/') }}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg>Back</a>
 <img class="kita-logo" src="{{ asset('images/kita-logo.jpg') }}" alt="KITA - Money. Managed. Smarter." width="150" height="150"><h1 class="auth-title">Payment status</h1><div id="payment-box" class="payment-box" data-status-tone="pending">
 <button id="refresh-payment" class="payment-refresh" type="button" aria-label="Refresh status" title="Refresh status"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 6.3M20 5v6h-6"/></svg></button>
 <p id="payment-status" role="status">Checking transaction status...</p>

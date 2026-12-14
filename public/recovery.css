@@ -4,3 +4,4 @@ body main{max-width:460px;padding:32px;background:#fff;border:1px solid #dce5f1;
 @media(max-width:420px){body main{padding:24px 20px;border-radius:14px}}
 
 input:user-invalid{border:2px solid #dc2626}
+.back-link{display:inline-flex;align-items:center;gap:6px;min-height:36px;margin:-12px 0 8px -8px;padding:0 10px 0 8px;border-radius:8px;color:#1747e8;font-size:14px;font-weight:700;text-decoration:none}.back-link:hover{background:#eaf1ff}.back-link svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2.5;stroke-linecap:round;stroke-linejoin:round}

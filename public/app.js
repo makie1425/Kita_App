@@ -557,7 +557,7 @@ class Component extends DCLogic {
     e.preventDefault();
     if(!e.repeat) this.doLogin();
   };
-  backToPortalSelect=()=>this.setState({authStep:"login",pendingRole:null,loginUsername:"",loginPassword:"",loginError:""});
+  backToPortalSelect=e=>{e?.preventDefault();if(this.loginBusy)return;this.setState({authStep:"login",pendingRole:null,loginUsername:"",loginPassword:"",loginPasswordShown:false,otpCode:"",otpEmail:"",loginError:""});};
   authPost=(url,payload,method="POST",signal,retried=false)=>this.trackLoad(()=>this.sessionFetch(url,{method,signal,headers:{"Content-Type":"application/json","Accept":"application/json","X-CSRF-TOKEN":(window.KITA_AUTH&&window.KITA_AUTH.csrfToken)||document.querySelector('meta[name="csrf-token"]')?.content||""},credentials:"same-origin",body:JSON.stringify(payload)}).then(async r=>{
     if(r.status===419&&!retried&&url===((window.KITA_AUTH&&window.KITA_AUTH.loginUrl)||'/login')){
       const refresh=await this.sessionFetch('/auth/csrf-token',{signal,credentials:'same-origin',cache:'no-store',headers:{Accept:'application/json'}});
@@ -4150,7 +4150,7 @@ A password reset code will be emailed to ${account.email}.`))return;
       dataLoadingLabel:s.purchaseLoading?"Loading purchase records...":"Loading your workspace data...",dataError:s.dataError,activePortalColor:activePortal.fg,activePortalBg:activePortal.bg,activePortalIcon:activePortal.icon,activePortalLabel:activePortal.label,activePortalDesc:activePortal.desc,backToPortalSelect:this.backToPortalSelect,
       showLogin,showOtp,showApp,loginUsername:s.loginUsername,onUsernameChange:this.onUsernameChange,loginPassword:s.loginPassword,onPasswordChange:this.onPasswordChange,
       loginPasswordType:s.loginPasswordShown?"text":"password",loginPasswordShown:s.loginPasswordShown?"true":"false",loginPasswordToggleLabel:s.loginPasswordShown?"Hide password":"Show password",toggleLoginPassword:this.toggleLoginPassword,
-      otpEmail:s.otpEmail,otpCode:s.otpCode,onOtpChange:this.onOtpChange,verifyOtp:this.verifyOtp,
+      backToLogin:this.backToPortalSelect,otpEmail:s.otpEmail,otpCode:s.otpCode,onOtpChange:this.onOtpChange,verifyOtp:this.verifyOtp,
       loginIdentifierLabel:"Email",loginIdentifierPlaceholder:"name@example.com",showPasswordInput:true,
       loginPending:s.loginPending,loginButtonLabel:s.loginPending?"Signing in...":"Sign In",otpButtonLabel:s.loginPending?"Verifying...":"Verify OTP",loginError:s.loginError,loginLocked:s.loginLocked,doLogin:this.doLogin,onLoginKeyDown:this.onLoginKeyDown,
       appShellClass:s.sidebarOpen&&s.compactNavigation?"app-shell app-shell--drawer-open":"app-shell",

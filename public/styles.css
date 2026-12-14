@@ -743,9 +743,9 @@ table thead th { font-weight: 800 !important; }
 .payment-page .payment-refresh { position: absolute; top: 8px; right: 8px; width: 30px; height: 30px; padding: 5px; border: 0; border-radius: 8px; background: transparent; color: inherit; cursor: pointer; }
 .payment-page .payment-refresh:hover { background: rgba(15, 31, 74, 0.08); }
 .payment-page .payment-refresh svg { width: 100%; height: 100%; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-.payment-page .payment-back { display: inline-flex; align-items: center; gap: 6px; position: relative; z-index: 1; min-height: 36px; margin-left: -8px; padding: 0 10px 0 8px; border-radius: 8px; color: var(--brand); font-size: 14px; font-weight: 700; text-decoration: none; }
-.payment-page .payment-back svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; }
-.payment-page .payment-back:hover { background: var(--brand-bg); }
+.back-link { display: inline-flex; align-self: flex-start; width: max-content; border: 0; background: transparent; box-shadow: none; cursor: pointer; font-family: inherit; align-items: center; gap: 6px; position: relative; z-index: 1; min-height: 36px; margin-left: -8px; padding: 0 10px 0 8px; border-radius: 8px; color: var(--brand); font-size: 14px; font-weight: 700; text-decoration: none; }
+.back-link svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; }
+.back-link:hover { background: var(--brand-bg); }
 .payment-page #cancel-payment { width: 100%; min-height: 40px; margin-top: 10px; border: 1px solid var(--red); border-radius: 10px; background: transparent; color: var(--red); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
 .payment-page #cancel-payment:hover:not(:disabled) { background: var(--red-bg); }
 .payment-page [hidden] { display: none !important; }
@@ -2510,3 +2510,4 @@ button.cash-tab.is-active { background: #1747e8 !important; color: #fff !importa
 .password-toggle .eye-closed, .password-toggle[aria-pressed="true"] .eye-open { display: none; }
 .password-toggle[aria-pressed="true"] .eye-closed { display: block; }
 .auth-card--login .forgot-link { display: block; text-align: right; font-size: 12px; font-weight: 400; }
+.auth-card__body .back-link { display: flex; margin: 0 0 0 -8px; }

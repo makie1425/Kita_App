@@ -1,4 +1,5 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>KITA Account Recovery</title><link rel="stylesheet" href="/recovery.css"></head><body><main data-setup="{{ $setup ? 'true' : 'false' }}">
+@unless($setup)<a class="back-link" href="{{ url('/') }}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg>Back</a>@endunless
 <div id="message" role="status" aria-live="polite" hidden></div><h1 id="heading">{{ $setup ? 'Set Your Password' : 'Account Recovery' }}</h1><p id="description">{{ $setup ? 'Set a personal password before accessing KITA.' : 'Use your registered email to recover access to your account.' }}</p><form id="form">@csrf
 @if($setup)<label for="current_password">Temporary Password</label><input id="current_password" name="current_password" type="password" autocomplete="current-password" required>
 @else

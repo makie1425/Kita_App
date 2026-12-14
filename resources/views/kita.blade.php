@@ -62,6 +62,7 @@
   <div class="auth-card auth-card--otp">
     <div class="auth-card__bar"></div>
     <div class="auth-card__body auth-card__body--center">
+      <a class="back-link" href="/" onClick="{{ backToLogin }}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg>Back</a>
       <div class="auth-header">
         @endverbatim<img src="{{ asset('images/kita-logo.jpg') }}" alt="KITA - Money. Managed. Smarter." class="kita-logo" width="200" height="200">@verbatim
         <div class="auth-title">Verify your sign-in</div>
