@@ -160,6 +160,24 @@ class ProductFifoTest extends TestCase
         $this->postJson('/api/transactions', ['uuid' => 'REGISTERED-SALE', 'items' => [['productId' => $id, 'qty' => 1]], 'paymentMode' => 'Cash', 'tendered' => 80])->assertCreated();
     }
 
+    public function test_receiving_and_barcode_registration_work_without_a_selling_price(): void
+    {
+        $input = array_diff_key($this->input, array_flip(['barcode', 'price']));
+        $input['name'] = 'Priced later';
+        $id = $this->postJson('/api/products', $input)->assertCreated()->json('product.id');
+        $po = $this->receive(5, 55, null, $id);
+        $receiptId = DB::table('receiving_records')->where('poId', $po)->value('id');
+
+        $this->postJson('/api/products/'.$id.'/barcode', ['barcode' => 'PRICED-LATER', 'receiptId' => $receiptId])->assertOk();
+        $this->assertSame(0.0, (float) DB::table('products')->where('id', $id)->value('price'));
+        $sale = ['uuid' => 'PRICED-SALE', 'items' => [['productId' => $id, 'qty' => 1]], 'paymentMode' => 'Cash', 'tendered' => 80];
+        $this->postJson('/api/transactions', $sale)->assertUnprocessable();
+
+        $product = (array) DB::table('products')->where('id', $id)->first();
+        $this->patchJson('/api/products/'.$id, array_replace($product, ['price' => 80, 'reason' => 'First price']))->assertOk();
+        $this->postJson('/api/transactions', $sale)->assertCreated();
+    }
+
     public function test_subcategories_and_brands_can_be_renamed_without_losing_product_links(): void
     {
         $this->patchJson('/api/product-master/subcategories/'.$this->input['subcategoryId'], ['name' => 'Soft beverages', 'category' => 'Beverages', 'status' => 'Active'])->assertOk();

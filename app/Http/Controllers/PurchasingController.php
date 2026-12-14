@@ -193,10 +193,10 @@ class PurchasingController extends Controller
                 if ($line['qty']>0) {
                 FifoInventory::opening($product->id, (int) $product->stock);
                 foreach ($lots as $lot) FifoInventory::receive($product->id, $lot['quantity'], $cost, $data['receivedDate'], $receiptId, $order->supplierId, 'purchase_receiving', $lot['batchNumber'], $lot['expiryDate'] ?? null, $lot['manufacturedDate'] ?? null, $lot['supplierLot'] ?? null, $lot['physicalLotId'] ?? null);
-                $sellingPrice = (float) ($line['sellingPrice'] ?? $product->price);
-                abort_if($sellingPrice <= 0, 422, 'Enter a selling price greater than zero for '.$product->name.'.');
+                // Receiving does not require a selling price; it is set later in Inventory. Checkout blocks unpriced items.
+                $sellingPrice = (float) ($line['sellingPrice'] ?? 0) > 0 ? (float) $line['sellingPrice'] : $product->price;
                 WorkspaceRead::table('products')->where('id', $product->id)->update(['stock' => $after, 'unitPrice' => $cost, 'price' => $sellingPrice]);
-                if ((float) $product->price !== $sellingPrice || (float) $product->unitPrice !== $cost) {
+                if ((float) $product->price !== (float) $sellingPrice || (float) $product->unitPrice !== $cost) {
                     InventoryRules::audit($request->user()->name, 'Prices set on receipt', (string) $product->id,
                         json_encode(['price' => $product->price, 'unitPrice' => $product->unitPrice]),
                         json_encode(['price' => $sellingPrice, 'unitPrice' => $cost, 'receiptId' => $receiptId]));

@@ -2489,16 +2489,17 @@ this.setState({role,authStep:"in",screen:d,authenticatedUser:user,cashShift:null
     return [...totals].map(([unit,n])=>n+' '+unit).join(' · ')||'0 units';
   }
   receivingActivity=order=>String(order.received_at||(order.receipts||[]).map(r=>r.received_at||r.date||'').sort().at(-1)||order.request?.approved_at||order.created||'');
-  receivingPriceInput=(product,id,disabled=false)=>React.createElement('input',{type:'number',min:'0.01',step:'0.01','aria-label':'Unit price for '+(product?.name||id),value:this.state.receivingPriceDrafts?.[id]??product?.price??'',disabled,onChange:e=>this.setState(s=>({receivingPriceDrafts:{...(s.receivingPriceDrafts||{}),[id]:e.target.value}}))});
+  receivingPriceInput=(product,id,disabled=false)=>React.createElement('input',{type:'number',min:'0.01',step:'0.01','aria-label':'Selling price (optional) for '+(product?.name||id),placeholder:'Optional',value:this.state.receivingPriceDrafts?.[id]??product?.price??'',disabled,onChange:e=>this.setState(s=>({receivingPriceDrafts:{...(s.receivingPriceDrafts||{}),[id]:e.target.value}}))});
   assignReceivedBarcode=async(productId,receiptId)=>{
     const barcode=String(this.state.receivingBarcodeDrafts?.[productId]||'').trim();
     markFields([['barcode-'+productId,barcode?'':'Barcode is required.']]);
     if(!barcode){this.toast('Enter the barcode before assigning it.','error');return;}
     const product=(this.state.productsLocal||this.state.data?.PRODUCTS||[]).find(p=>Number(p.id)===Number(productId));
     const price=this.state.receivingPriceDrafts?.[productId]??product?.price;
-    if(!this.validAmount(price)||Number(price)<=0){this.toast('Enter a unit price greater than zero before registering the barcode.','error');return;}
-    if(!await this.requestConfirmation('Assign barcode '+barcode+' to '+this.productLabel(product||{name:'product '+productId})+' at '+peso(Number(price))+'?',{title:'Assign Barcode',confirmLabel:'Assign'}))return;
-    this.authPost('/api/products/'+productId+'/barcode',{barcode,receiptId,price:Number(price)}).then(()=>this.reloadCatalog()).then(()=>this.setState(s=>({receivingBarcodeDrafts:{...(s.receivingBarcodeDrafts||{}),[productId]:''},receivingPriceDrafts:{...(s.receivingPriceDrafts||{}),[productId]:undefined}}))).then(()=>this.toast('Barcode and unit price saved.')).catch(error=>this.toast(error.message,'error'));
+    const hasPrice=String(price??'').trim()!==''&&Number(price)!==0;
+    if(hasPrice&&(!this.validAmount(price)||Number(price)<0)){this.toast('Enter a valid selling price, or leave it blank and set it later in Inventory.','error');return;}
+    if(!await this.requestConfirmation('Assign barcode '+barcode+' to '+this.productLabel(product||{name:'product '+productId})+(hasPrice?' at '+peso(Number(price)):'')+'?',{title:'Assign Barcode',confirmLabel:'Assign'}))return;
+    this.authPost('/api/products/'+productId+'/barcode',{barcode,receiptId,...(hasPrice?{price:Number(price)}:{})}).then(()=>this.reloadCatalog()).then(()=>this.setState(s=>({receivingBarcodeDrafts:{...(s.receivingBarcodeDrafts||{}),[productId]:''},receivingPriceDrafts:{...(s.receivingPriceDrafts||{}),[productId]:undefined}}))).then(()=>this.toast(hasPrice?'Barcode and selling price saved.':'Barcode saved. Set the selling price in Inventory.')).catch(error=>this.toast(error.message,'error'));
   };
   deliveryOverdue(order){
     const expected=String(order.expectedDeliveryDate||'').slice(0,10),today=this.state.data?.BUSINESS_DATE;
