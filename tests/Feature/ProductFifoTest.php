@@ -30,7 +30,7 @@ class ProductFifoTest extends TestCase
         $this->admin = User::factory()->create(['role' => 'admin']);
         $this->assignWorkspace($this->manager, $this->admin);
         $this->actingAs($this->manager);
-        $this->postJson('/api/cashier-shifts', ['openingCash'=>100])->assertCreated();
+        $this->postJson('/api/cashier-shifts', ['openingCash'=>100] + $this->shiftApproval())->assertCreated();
         $this->postJson('/api/categories', ['name' => 'Beverages', 'classification' => 'Non-Perishable'])->assertCreated();
         $brand = $this->postJson('/api/product-master/brands', ['name' => 'Coca-Cola', 'status' => 'Active', 'category' => 'Beverages'])->assertOk()->json('record.id');
         $sub = $this->postJson('/api/product-master/subcategories', ['name' => 'Soft Drinks', 'category' => 'Beverages', 'status' => 'Active'])->assertOk()->json('record.id');
@@ -156,7 +156,7 @@ class ProductFifoTest extends TestCase
         $this->assertDatabaseHas('products', ['id' => $id, 'barcode' => 'AWAITING-2', 'price' => 75]);
         $this->actingAs($cashier);
         $this->assertNotNull(collect($this->getJson('/api/kita-data')->assertOk()->json('PRODUCTS'))->firstWhere('id', $id));
-        $this->postJson('/api/cashier-shifts', ['openingCash' => 100])->assertCreated();
+        $this->postJson('/api/cashier-shifts', ['openingCash' => 100] + $this->shiftApproval())->assertCreated();
         $this->postJson('/api/transactions', ['uuid' => 'REGISTERED-SALE', 'items' => [['productId' => $id, 'qty' => 1]], 'paymentMode' => 'Cash', 'tendered' => 80])->assertCreated();
     }
 

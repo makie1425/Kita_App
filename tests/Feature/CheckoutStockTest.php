@@ -27,7 +27,7 @@ class CheckoutStockTest extends TestCase
         $this->insertFixture('categories', ['name' => 'Medical', 'status' => 'Active']);
         $this->insertFixture('products', ['id' => 1, 'name' => 'Mask', 'stock' => 5, 'status' => 'Active', 'price' => 10, 'unitPrice' => 5, 'cost' => 25, 'category' => 'Medical', 'vatClass' => 'VATable']);
         $this->actingAs($this->cashier);
-        $this->postJson('/api/cashier-shifts', ['openingCash'=>100])->assertCreated();
+        $this->postJson('/api/cashier-shifts', ['openingCash'=>100] + $this->shiftApproval())->assertCreated();
         Http::preventStrayRequests();
     }
 

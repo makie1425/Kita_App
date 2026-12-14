@@ -22,7 +22,7 @@ class PayMongoTest extends TestCase
         $cashier = User::factory()->create(['role' => 'cashier']);
         $this->assignWorkspace(User::factory()->create(['role' => 'manager']), $cashier);
         $this->actingAs($cashier);
-        $this->postJson('/api/cashier-shifts', ['openingCash' => 100])->assertCreated();
+        $this->postJson('/api/cashier-shifts', ['openingCash' => 100] + $this->shiftApproval())->assertCreated();
         $this->insertFixture('categories', ['name' => 'Medical', 'status' => 'Active']);
         $this->insertFixture('products', ['id' => 1, 'name' => 'Mask', 'stock' => 5, 'status' => 'Active', 'price' => 100, 'category' => 'Medical']);
     }

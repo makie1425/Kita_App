@@ -42,13 +42,14 @@ class WorkspaceTransactionBoundaryTest extends TestCase
 
     public function test_checkout_stamps_ownership_and_rejects_foreign_inventory(): void
     {
-        [, $cashier, $scope] = $this->team('Checkout');
+        [$manager, $cashier, $scope] = $this->team('Checkout');
+        $manager->forceFill(['approval_pin' => '1234'])->save();
         [, , $foreign] = $this->team('Other');
         foreach ([$scope, $foreign] as $id) {
             DB::table('categories')->insert(['name' => 'Food', 'status' => 'Active', 'workspace_id' => $id]);
             DB::table('products')->insert(['id' => $id, 'name' => 'Food item', 'category' => 'Food', 'barcode' => 'SAME-BARCODE', 'status' => 'Active', 'stock' => 3, 'price' => 10, 'workspace_id' => $id]);
         }
-        $this->actingAs($cashier)->postJson('/api/cashier-shifts',['openingCash'=>100])->assertCreated();
+        $this->actingAs($cashier)->postJson('/api/cashier-shifts',['openingCash'=>100,'manager_id'=>$manager->id,'manager_pin'=>'1234'])->assertCreated();
         $this->postJson('/api/transactions', ['uuid' => 'OWN-CHECKOUT', 'items' => [['productId' => $scope, 'qty' => 1]], 'paymentMode' => 'Cash', 'tendered' => 10, 'workspace_id' => $foreign])->assertCreated();
         $this->assertDatabaseHas('transactions', ['uuid' => 'OWN-CHECKOUT', 'workspace_id' => $scope, 'cashierId' => $cashier->id]);
         $this->assertDatabaseHas('transaction_lines', ['transaction_uuid' => 'OWN-CHECKOUT', 'workspace_id' => $scope]);

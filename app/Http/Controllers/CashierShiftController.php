@@ -33,13 +33,20 @@ class CashierShiftController extends Controller
     {
         WorkspaceWrite::requireId();
         $data = $request->validate(['openingCash' => ['required','numeric','min:0','max:99999999.99','decimal:0,2']]);
-        return DB::transaction(function () use ($request, $data) {
+        // A cashier's starting cash is confirmed by a manager; managers open their own drawer.
+        $manager = null;
+        if ($request->user()->normalizedRole() === 'cashier') {
+            $approval = $request->validate(['manager_id'=>['required','integer'], 'manager_pin'=>['required','digits:4']]);
+            $manager = ManagerApproval::verify($request, $approval['manager_id'], $approval['manager_pin']);
+        }
+        return DB::transaction(function () use ($request, $data, $manager) {
             WorkspaceRead::table('users')->where('id',$request->user()->id)->where('role',$request->user()->role)->lockForUpdate()->first();
             if (CashierShift::active($request, true)) throw ValidationException::withMessages(['shift' => 'You already have an open shift.']);
             $id = DB::table('cashier_shifts')->insertGetId(WorkspaceWrite::owned([
                 'cashier_id' => $request->user()->id, 'cashier_role' => $request->user()->role,
                 'cashier_name' => $request->user()->name, 'opening_cash' => $data['openingCash'], 'opened_at' => now(),
             ]));
+            if ($manager) \App\Services\InventoryRules::audit($request->user()->name, 'Opened cash shift', 'Shift '.$id, null, 'Approved by '.$manager->name);
             return response()->json(['shift' => WorkspaceRead::table('cashier_shifts')->where('id',$id)->first()], 201);
         });
     }

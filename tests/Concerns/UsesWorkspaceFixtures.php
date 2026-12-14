@@ -28,6 +28,14 @@ trait UsesWorkspaceFixtures
         return $user;
     }
 
+    /** Manager approval a cashier sends to open a shift; gives the fixture manager a PIN if it has none. */
+    protected function shiftApproval(): array
+    {
+        if (! $this->fixtureManager->approval_pin) $this->fixtureManager->forceFill(['approval_pin' => '1234'])->save();
+
+        return ['manager_id' => $this->fixtureManager->id, 'manager_pin' => '1234'];
+    }
+
     protected function insertFixture(string $table, array $values): void
     {
         $rows = array_is_list($values) ? $values : [$values];
