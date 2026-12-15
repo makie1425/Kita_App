@@ -3713,64 +3713,6 @@ this.setState({...view?.tabs,role,authStep:"in",screen:view?.screen||d,authentic
     }catch(error){if(this.reportRequestId===requestId)this.setState({reportLoading:false,reportError:error.name==='AbortError'?'The report request timed out. Retry to load the latest records.':error.message});}
     finally{clearTimeout(timeout);if(this.reportRequestId===requestId)this.reportController=null;}
   };
-  buildReportCharts(rows){
-    const h=React.createElement, hours=Array.from({length:24},()=>new Set()),products=new Map();
-    rows.forEach(row=>{
-      const match=/^(\d{1,2}):/.exec(row.time||'');
-      if(match&&Number(match[1])<24)hours[Number(match[1])].add(row.transactionId||row.reference);
-      const key=row.productId??row.product,net=Number(row.amount||0)-Number(row.refunded||0);
-      if(!products.has(key))products.set(key,[row.product||'Unnamed product',0]);
-      products.get(key)[1]+=net;
-    });
-    const peak=Math.max(0,...hours.map(set=>set.size));
-    const step=Math.max(1,Math.ceil(peak/4)), ceiling=step*4;
-    const hourLabel=hour=>String(hour%12||12).padStart(2,'0')+':00 '+(hour<12?'AM':'PM');
-    const recorded=hours.map((set,hour)=>({hour,count:set.size})).filter(item=>item.count);
-    const first=Math.min(8,...recorded.map(item=>item.hour)), last=Math.max(21,...recorded.map(item=>item.hour));
-    const visible=Array.from({length:last-first+1},(_,i)=>({hour:first+i,count:hours[first+i].size}));
-    const leaders=recorded.slice().sort((a,b)=>b.count-a.count||a.hour-b.hour).slice(0,2).sort((a,b)=>a.hour-b.hour);
-    const peakLabel=leaders.length?'Peak: '+leaders.map(item=>(item.hour%12||12)+' '+(item.hour<12?'AM':'PM')).join(' & '):'No peak data';
-    const slot=980/visible.length, baseline=300, plotHeight=250;
-
-    const ranked=[...products.values()].filter(item=>item[1]>0).sort((a,b)=>b[1]-a[1]).slice(0,6).map(([name,rev],i)=>({p:{id:i,name},rev}));
-    return h('div',{className:'report-chart-grid'},[
-      h('section',{className:'kita-card report-peak-panel','aria-label':'Peak sales hours'},[
-        h('div',{className:'report-peak-heading'},[
-          h('div',null,[h('h3',{className:'panel-title'},'Peak Sales Hours & Shift Load'),null]),
-          h('span',{className:'report-peak-badge',title:'Two busiest recorded hours; ties use the earlier hour.'},peakLabel),
-        ]),
-        h('div',{className:'report-peak-scroll'},h('svg',{viewBox:'0 0 1080 340',className:'report-peak-svg',role:'img','aria-label':'Hourly transaction volume. '+peakLabel},[
-          h('title',null,'Distinct transactions per hour. Includes every transaction status.'),
-          ...Array.from({length:5},(_,i)=>{const value=i*step,y=baseline-i*plotHeight/4;return h('g',{key:'tick'+i},[
-            h('line',{x1:55,x2:1035,y1:y,y2:y,stroke:i?'#e8eef8':'#7c8798',strokeDasharray:i?'4 4':undefined}),
-            h('text',{x:45,y:y+4,textAnchor:'end',fontSize:12,fill:'#667c9c'},value),
-          ]);}),
-          ...visible.map(({hour,count},i)=>{const x=55+i*slot+slot*.1,width=slot*.8,height=count/ceiling*plotHeight,y=baseline-height,r=Math.min(8,height);return h('g',{key:hour,className:'report-hour-column'},[
-            h('path',{d:count?`M ${x} ${baseline} V ${y+r} Q ${x} ${y} ${x+r} ${y} H ${x+width-r} Q ${x+width} ${y} ${x+width} ${y+r} V ${baseline} Z`:'',fill:'#2864ef'},h('title',null,hourLabel(hour)+': '+count+' transactions')),
-            h('text',{x:x+width/2,y:baseline+20,textAnchor:'middle',fontSize:11,fill:'#667c9c'},hourLabel(hour)),
-          ]);}),
-        ])),
-        !peak?h('p',{className:'record-empty'},'No recorded transaction times for this selection.'):null,
-      ]),
-      card([h('h3',{className:'panel-title'},'Top Product Performance (Net of Refunds)'),null,
-        ranked.length?h('svg',{viewBox:'0 0 480 270',className:'report-product-svg',role:'img','aria-label':'Product sales comparison in pesos'},[
-          ...Array.from({length:5},(_,i)=>h('g',{key:'axis'+i},[
-            h('line',{x1:125+i*82,x2:125+i*82,y1:12,y2:242,stroke:'#edf1f8',strokeDasharray:'3 4'}),
-            h('text',{x:125+i*82,y:260,textAnchor:'middle',fontSize:10,fill:'#667c9c'},'₱'+(Math.max(1,...ranked.map(row=>row.rev))*i/4).toLocaleString('en-PH',{maximumFractionDigits:0})),
-          ])),
-          ...ranked.map((row,i)=>h('g',{key:row.p.id},[
-            h('text',{x:116,y:32+i*37,textAnchor:'end',fontSize:11,fill:'#526579'},[h('title',null,row.p.name),row.p.name.length>19?row.p.name.slice(0,18)+'...':row.p.name]),
-            h('rect',{x:125,y:17+i*37,width:Math.max(0,row.rev)/Math.max(1,...ranked.map(item=>item.rev))*328,height:25,rx:4,fill:'#3b82f6'},h('title',null,row.p.name+': ₱'+row.rev.toFixed(2))),
-          ])),
-        ]):h('p',{className:'record-empty'},'No sales recorded for these products yet.'),
-      ]),
-    ]);
-  }
-  generalCards(sections){
-    const h=React.createElement,pick=(type,label)=>(sections.find(x=>x.type===type)?.summary||{})[label]||'-';
-    const cards=[['Total Sales (net)','₱'+pick('sales','Net sales (₱)'),'Completed sales less refunds'],['Inventory Value','₱'+pick('inventory','Inventory value (₱)'),'Current stock at cost'],['Low Stock Items',pick('inventory','Low Stock Items'),'Items at or below minimum'],['Supplier Balance','₱'+pick('payables','Supplier balance (₱)'),'Goods owed by suppliers']];
-    return h('section',{className:'general-cards','aria-label':'General report highlights'},cards.map(([label,value,hint])=>h('div',{key:label,className:'general-card'},[h('span',null,label),h('strong',null,value),h('small',null,hint)])));
-  }
   generalTableFilter(sections){
     const h=React.createElement,chosen=this.state.generalTables||[];
     const toggle=type=>this.setState({generalTables:chosen.includes(type)?chosen.filter(x=>x!==type):[...chosen,type]});
@@ -3783,7 +3725,6 @@ this.setState({...view?.tabs,role,authStep:"in",screen:view?.screen||d,authentic
     return h('div',{className:'general-report'},[
       ...sections.filter(section=>chosen.includes(section.type)).map(section=>h('section',{key:section.type,className:'general-report-section'},[
         h('h2',null,section.title+' ('+section.rows.length.toLocaleString('en-PH')+')'),section.type==='inventory'?h('p',null,'Current stock as of '+section.generated):null,
-        h('div',{className:'report-summary'},Object.entries(section.summary||{}).map(([label,value])=>h('div',{key:label,className:'report-metric'},[h('span',null,label),h('strong',null,value)]))),
         this.recordTable('general-'+section.type,[...Object.keys(section.columns),...(section.type==='payables'?['Actions']:[])],section.rows.map((row,i)=>tr([
           ...Object.values(section.columns).map(key=>td(row[key]==null?'-':(section.moneyKeys||[]).includes(key)?Number(row[key]).toLocaleString('en-PH',{minimumFractionDigits:2,maximumFractionDigits:2}):row[key],(section.numericKeys||[]).includes(key)?{textAlign:'right'}:{})),
           ...(section.type==='payables'?[td(btn('View Record Details',()=>this.setState({supplierRecordDetail:row})))]:[])
@@ -3897,8 +3838,6 @@ this.setState({...view?.tabs,role,authStep:"in",screen:view?.screen||d,authentic
         h('div',{className:'report-results-header'},[h('h2',null,r.title),loaded?h('div',{className:'action-group'},[h('a',{className:'kita-button',...exportProps('pdf'),download:true},'Download PDF'),h('a',{className:'kita-button',...exportProps('xlsx'),download:true},'Download Excel'),h('a',{className:'kita-button',...exportProps('csv'),download:true},'Download CSV'),h('a',{className:'kita-button',...exportProps('print'),target:'_blank',rel:'noopener'},'Print Report')]):null]),
         loaded?h('p',{className:'report-filter-hint'},(s.reportLoading||s.reportError||pendingFilters?'Showing the last successfully loaded results. ':'')+'Generated: '+r.generated):null,
         h('p',{className:'report-filter-hint'},Object.entries(r.labels||{}).map(([key,value])=>key+': '+value).join(' | ')),
-        resultType==='general'&&loaded?this.generalCards(r.sections||[]):h('div',{className:'report-summary'+(resultType==='sales'?' report-summary--sales':'')},Object.entries(resultType==='general'?{}:(r.summary||{})).map(([label,value])=>h('div',{key:label,className:'report-metric'},[h('span',null,label),h('strong',null,value)]))),
-        loaded&&(s.reportAppliedFilters?.type||f.type)==='sales'?this.buildReportCharts(r.rows):null,
         resultType==='general'?this.generalReportSections(r.sections||[]):this.recordTable('generated-report',[...Object.keys(displayColumns),...(['purchase_orders','supplier_book','payables'].includes(resultType)?['Actions']:[])],r.rows.map((row,i)=>tr([...Object.values(displayColumns).map(key=>td(row[key]==null?'-':supplierReport&&key==='remarks'?h('span',{className:'supplier-record-remarks',title:row[key]},row[key]):['reportPo','poId'].includes(key)?(['purchase_orders','supplier_book','payables'].includes(resultType)?row[key]:React.cloneElement(this.purchaseReportLink(row[key]),{},row[key])):key==='status'?(resultType==='expiry'?h('span',{className:'expiry-status expiry-status--'+String(row[key]).toLowerCase()},row[key]):badge(row[key])):(r.moneyKeys||[]).includes(key)?Number(row[key]).toLocaleString('en-PH',{minimumFractionDigits:2,maximumFractionDigits:2}):row[key],{...((r.numericKeys||[]).includes(key)?{textAlign:'right',fontVariantNumeric:'tabular-nums'}:{}),...(supplierReport&&['reportPo','receiptId','date'].includes(key)?{whiteSpace:'nowrap'}:{})})),...(['purchase_orders','supplier_book','payables'].includes(resultType)?[td(btn('View Record Details',()=>this.setState(supplierReport?{supplierRecordDetail:row}:{reportReceiptDetail:row})),{textAlign:'center'})]:[])],i)),resultType==='sales'?{emptyMessage,columnPicker:true,defaultHidden:['Category','Brand','Subcategory','Promotion Discount (₱)','Customer Discount Type','Senior/PWD/Employee Discount (₱)','Price Override Discount (₱)']}:resultType==='inventory'?{emptyMessage,externalSearch:true,columnPicker:true,defaultHidden:['Brand','Subcategory','Barcode','Expired Qty','Recalled Qty','Reserved Qty','Availability Remarks','Minimum Stock','Valuation Basis']}:{emptyMessage,externalSearch:true}),
         !r.rows.length&&activeCount?h('div',{className:'action-group'},[h('span',null,'Try removing a filter to see more records.'),btn('Clear All Filters',this.resetReportFilters)]):null,
 
