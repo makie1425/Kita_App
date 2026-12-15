@@ -12,8 +12,10 @@
 @include('reports.print-style')
 </head>
 <body>
-    <div class="actions"><button onclick="window.print()">Print Report</button></div>
+    
     <main class="sheet">
+@include('reports.print-back')
+
     <header class="heading"><div><div class="wordmark">KITA</div><div class="eyebrow">Retail Management · Management Reports</div><h1>{{ $title }}</h1></div><div class="metadata"><strong>GENERATED</strong><br>{{ $generated }}<br><strong>PREPARED BY</strong><br>{{ $preparedBy }}<br>{{ count($rows) }} records</div></header>
     <div class="filters">@foreach($labels as $label => $value)<strong>{{ $label }}:</strong> {{ $value }} &nbsp; @endforeach</div>
     <section class="summary" aria-label="Report summary">@foreach($summary as $label => $value)<div class="metric"><span>{{ $label }}</span><strong>{{ $value }}</strong></div>@endforeach</section>
@@ -24,6 +26,8 @@
     </table></div>
     <aside class="notes"><strong>Report basis</strong><br>{{ $note }}<br>Amounts are in Philippine pesos (PHP). This management report is not a tax invoice or official receipt.</aside>
     <footer class="footer"><span>KITA · Internal management use</span><span>End of report · {{ count($rows) }} detail rows</span></footer>
-    </main>
+    
+@include('reports.print-button', ['label' => 'Print Report'])
+</main>
 </body>
 </html>

@@ -11,7 +11,7 @@ table{width:100%;border-collapse:collapse;font-size:7.5px;margin:8px 0 14px}th,t
 .notes{color:#526579;line-height:1.5;font-size:8px}.actions{margin:16px 0}@media print{.actions{display:none}}
 </style>@if(request('format') !== 'pdf') @include('reports.print-style') @endif
 </head><body>
-@if(request('format') !== 'pdf')<div class="actions"><button onclick="window.print()">Print General Report</button></div>@endif
+@if(request('format') !== 'pdf')@include('reports.print-back')@endif
 <div class="brand"><b>KITA</b><span>Generated: {{ $generated }}<br>Prepared by: {{ $preparedBy }}</span></div>
 <h1>General Report</h1>
 <div class="filters">@foreach($labels as $label=>$value)@if($label!=='Type')<strong>{{ $label }}:</strong> {{ $value }} &nbsp; @endif @endforeach</div>
@@ -29,4 +29,8 @@ table{width:100%;border-collapse:collapse;font-size:7.5px;margin:8px 0 14px}th,t
 @forelse($section['rows'] as $row)<tr>@foreach($section['columns'] as $key)<td class="{{ in_array($key,$section['numericKeys'])?'numeric':'' }}">{{ ($row->$key ?? null)===null ? '-' : (in_array($key,$section['moneyKeys'])?number_format((float)$row->$key,2):$row->$key) }}</td>@endforeach</tr>
 @empty<tr><td colspan="{{ count($section['columns']) }}">No records for the selected filters.</td></tr>@endforelse
 </tbody></table><p class="notes">{{ $section['note'] }}</p></section>
-@endforeach</body></html>
+@endforeach
+@if(request('format') !== 'pdf')
+@include('reports.print-button', ['label' => 'Print General Report'])
+@endif
+</body></html>

@@ -4,7 +4,8 @@
 body{font:13px Arial,sans-serif;color:#172033;margin:24px}h1{font-size:22px}h2{font-size:16px;margin-top:26px;break-after:avoid}table{width:100%;border-collapse:collapse}th,td{border:1px solid #cbd5e1;padding:8px;text-align:left;overflow-wrap:anywhere}th,tfoot{background:#edf3ff}button{padding:10px 18px;cursor:pointer}.scroll{overflow:auto}.num{text-align:right}.totals{margin:24px 0 0 auto;width:340px;max-width:100%;break-inside:avoid}.total{font-weight:bold;background:#edf3ff}@media print{button{display:none}.scroll{overflow:visible}table{table-layout:fixed;font-size:11px}thead{display:table-header-group}tfoot{display:table-row-group}tr{break-inside:avoid}@page{size:A4 landscape;margin:12mm}}
 </style>@include('reports.print-style')
 </head>
-<body><button type="button" onclick="window.print()">Print Batch Report</button><h1>Batch {{ $number }}</h1>
+<body>@include('reports.print-back')
+<h1>Batch {{ $number }}</h1>
 <p>{{ $rows->pluck('productId')->unique()->count() }} products &middot; {{ $rows->count() }} stock entries<br>Generated: {{ $generatedAt }} ({{ config('app.timezone') }})<br>Prepared by: {{ $preparedBy }}</p>
 
 @foreach($tables as $title => $items)
@@ -16,4 +17,6 @@ body{font:13px Arial,sans-serif;color:#172033;margin:24px}h1{font-size:22px}h2{f
 </tbody><tfoot><tr><th colspan="7">Table subtotal</th><th class="num">{{ number_format($items->sum('subtotalCents') / 100, 2) }}</th></tr></tfoot></table></div>
 @endforeach
 <table class="totals"><tbody><tr><th>Subtotal of all tables</th><td class="num">{{ number_format($subtotal, 2) }}</td></tr><tr><th>Deductions</th><td class="num">{{ number_format($deductions, 2) }}</td></tr><tr class="total"><th>Total cost</th><td class="num">{{ number_format($totalCost, 2) }}</td></tr></tbody></table>
+
+@include('reports.print-button', ['label' => 'Print Batch Report'])
 </body></html>

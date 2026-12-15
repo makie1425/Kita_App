@@ -1,0 +1,2 @@
+<style>.print-bar{display:flex;justify-content:flex-end;margin:24px 0 8px}.print-bar button{background:#1747e8;color:#fff;border:0;border-radius:8px;padding:12px 28px;font:700 14px Arial,sans-serif;cursor:pointer}.print-bar button:hover{background:#1236b8}@media print{.print-bar{display:none !important}}</style>
+<div class="print-bar"><button type="button" onclick="window.print()">{{ $label ?? 'Print / Save PDF' }}</button></div>
