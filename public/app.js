@@ -2050,7 +2050,7 @@ this.setState({...view?.tabs,role,authStep:"in",screen:view?.screen||d,authentic
       h('header',{key:'header',className:'dashboard-header'},[
         moduleTitle('Analytics Overview'),
         this.buildDashboardSalesFilter(sales),
-        h('button',{type:'button',className:'kita-button refresh-action',disabled:!!this.state.pendingLoads,onClick:()=>this.reloadCatalog().catch(error=>this.toast(error.message,'error'))},this.state.pendingLoads?'Refreshing...':'Refresh Dashboard'),
+        h('button',{type:'button',className:'kita-button refresh-action',disabled:!!this.state.pendingLoads,onClick:()=>{if(!manager)this.loadCashierRanking(sales.range,true);this.reloadCatalog().catch(error=>this.toast(error.message,'error'));}},this.state.pendingLoads?'Refreshing...':'Refresh Dashboard'),
       ]),
       h('div',{key:'metrics',className:'dashboard-metrics'},[
         kpi('Recorded Sales',peso(sales.total),dashboardRangeLabel(sales.range),COLORS.brand),
@@ -2069,6 +2069,7 @@ this.setState({...view?.tabs,role,authStep:"in",screen:view?.screen||d,authentic
           ])):h('p',{role:'status',className:'record-empty'},'No low-stock products.')),
         ]),
         this.buildNearExpiredWidget(manager),
+        manager?null:this.buildCashierRanking(sales),
         manager?h('section',{className:'dashboard-pin-panel'},[h('div',{className:'dashboard-pin-caption'},'Manager approval PIN settings'),this.buildManagerPin()]):null,
       ]),
     ]);
@@ -3635,6 +3636,33 @@ this.setState({...view?.tabs,role,authStep:"in",screen:view?.screen||d,authentic
 
   // ---- Admin screens ----
   buildAdmDashboard(){ return this.buildOperationsDashboard(false); }
+  // Cashier ranking for the dashboard's sales period, from the cashier performance report.
+  loadCashierRanking=async(range,force=false)=>{
+    const [from,to=from]=String(range).split(' to ');
+    if(!/^\d{4}-\d{2}-\d{2}$/.test(from))return;
+    if(!force&&this.cashierRankingRequested===range)return;
+    this.cashierRankingRequested=range;
+    this.setState({cashierRanking:{range,loading:true,rows:[]}});
+    try{
+      const response=await this.sessionFetch('/reports/data?'+new URLSearchParams({type:'cashier_performance',from,to}),{headers:{Accept:'application/json'},cache:'no-store'});
+      const body=await response.json();if(!response.ok)throw new Error(body.message||'Could not load cashier performance.');
+      if(this.cashierRankingRequested===range)this.setState({cashierRanking:{range,loading:false,rows:body.rows||[]}});
+    }catch(error){if(this.cashierRankingRequested===range)this.setState({cashierRanking:{range,loading:false,rows:[],error:error.message}});}
+  };
+  buildCashierRanking(sales){
+    const h=React.createElement,s=this.state,ranking=s.cashierRanking;
+    if(!ranking||ranking.range!==sales.range){setTimeout(()=>this.loadCashierRanking(sales.range),0);}
+    const current=ranking&&ranking.range===sales.range?ranking:{loading:true,rows:[]};
+    const money=value=>peso(Number(value||0));
+    const ordered=current.rows.slice().sort((a,b)=>Number(b.net)-Number(a.net)||Number(b.transactions)-Number(a.transactions)||String(a.cashier).localeCompare(String(b.cashier)));
+    let place=0;const ranked=ordered.map((row,index)=>{const active=Number(row.transactions)>0;if(active&&(index===0||Number(ordered[index-1].net)!==Number(row.net)))place=index+1;return {...row,rank:active?place:null};});
+    return card([
+      h('div',{className:'dashboard-panel-heading'},[h('div',null,[h('h2',{className:'panel-title'},'Cashier Performance & Ranking')]),badge(dashboardRangeLabel(sales.range))]),
+      current.error?h('p',{role:'alert'},current.error):null,
+      current.loading?h('p',{role:'status',className:'record-empty'},'Loading cashier performance...'):ranked.length?table(['Rank','Cashier','Transactions','Net Sales','Average Sale','Voided'],ranked.map(row=>tr([td(row.rank?'#'+row.rank:'—'),td(row.cashier),td(row.transactions),td(money(row.net)),td(money(row.average)),td(row.voids)],row.cashier))):h('p',{role:'status',className:'record-empty'},'No cashiers yet.'),
+      h('p',{className:'report-filter-hint'},'Ranked by net sales for the selected sales period. Cashiers with no sales are not ranked.')
+    ]);
+  }
   buildAdmPurchasedOrders(){ return this.buildPurchaseReview(); }
   buildAdmForwarded(){ return this.buildPurchaseStatusList(); }
   buildAdmDisapproved(){ return this.buildPurchaseStatusList(true); }
