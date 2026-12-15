@@ -18,7 +18,7 @@ class BetterStackMonitoringTest extends TestCase
     {
         Http::fake([
             '*/5173244'=>Http::response(['data'=>['id'=>'5173244','attributes'=>['status'=>$status,'last_checked_at'=>now()->subSeconds($age)->toIso8601String(),'check_frequency'=>180,'auth_password'=>'must-not-leak']]]),
-            '*/5173244/sla'=>Http::response(['data'=>['id'=>'5173244','attributes'=>['availability'=>99.5,'total_downtime'=>120]]], $slaStatus),
+            '*/5173244/sla*'=>Http::response(['data'=>['id'=>'5173244','attributes'=>['availability'=>99.5,'total_downtime'=>120]]], $slaStatus),
         ]);
     }
 
@@ -30,6 +30,9 @@ class BetterStackMonitoringTest extends TestCase
         $this->assertSame('Operational', $data['status']);
         $this->assertSame(99.5, $data['uptime_percentage']);
         $this->assertSame(120, $data['downtime_seconds']);
+        $this->assertSame('Better Stack: today since 12:00 AM', $data['window']);
+        $this->assertGreaterThanOrEqual(0, $data['uptime_seconds']);
+        Http::assertSent(fn($r)=>str_contains($r->url(), '/sla') && str_contains($r->url(), 'from='.now()->toDateString()) && str_contains($r->url(), 'to='.now()->toDateString()));
         $this->assertStringNotContainsString('must-not-leak', json_encode($data));
         $this->assertStringNotContainsString('test-token', json_encode($data));
         $this->assertSame($data, $service->snapshot());

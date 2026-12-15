@@ -4182,7 +4182,7 @@ A password reset code will be emailed to ${account.email}.`))return;
          ...segments.flat().map((p,i)=>h('circle',{key:'p'+i,cx:p[0],cy:p[1],r:2,fill:'#1747e8'})),
          ...[0,1,2,3,4].map(i=>h('text',{key:'y'+i,x:1,y:12+i*20},String(Math.round(max*(4-i)/4)))),...[0,10,20,29].map(i=>h('text',{key:'x'+i,x:10+i*280/29,y:105,textAnchor:i===29?'end':'start'},points[i]?.time?new Date(points[i].time).toLocaleTimeString('en-PH',{timeZone:'Asia/Manila',hour:'2-digit',minute:'2-digit',hour12:false}):String(30-i)+'m ago'))]),
       h('figcaption',{className:'sa-note'},'Laravel requests/minute, including health checks. Missing samples are gaps.')]);
-    const metric=(label,value,note,extra)=>h('article',{className:'monitor-summary',key:label},[h('div',null,label),h('strong',{style:label==='System Status'?{color:value==='Operational'?'#059669':value==='Down'?'#b91c1c':'#667085'}:undefined},value),h('p',{className:'sa-note'},note),extra]);
+    const metric=(label,value,note,extra)=>h('article',{className:'monitor-summary',key:label},[h('div',null,label),h('strong',{style:label==='System Status'?{color:value==='Operational'?'#059669':value==='Down'?'#b91c1c':'#667085'}:undefined},value),note?h('p',{className:'sa-note'},note):null,extra]);
     const resource=(label,data)=>{
       const displayBytes=v=>label==='Storage Consumption'?(v==null?'Unavailable':v>=1e9?(v/1e9).toFixed(2)+' GB':v>=1e6?(v/1e6).toFixed(2)+' MB':(v/1e3).toFixed(1)+' KB'):bytes(v);
       const used=data?.used_bytes,limit=data?.limit_bytes,ratio=used!=null&&limit>0?used/limit*100:null;
@@ -4190,6 +4190,7 @@ A password reset code will be emailed to ${account.email}.`))return;
       return h('article',{className:'monitor-resource'},[
         h('header',null,[h('h2',null,label),h('span',{className:'monitor-badge'+(ratio==null?' is-unknown':high?' is-high':'')},ratio==null?'Capacity unknown':ratio.toFixed(1)+'% '+(high?'High usage':'Normal usage'))]),
         h('strong',{className:'monitor-resource-value'},displayBytes(used)),h('p',{className:'sa-note'},data?.scope||'Measurement unavailable'),
+        data?.database_bytes!=null?h('p',{className:'sa-note'},'Database: '+displayBytes(data.database_bytes)+' · Files: '+displayBytes(data.files_bytes)):null,
         h('div',{className:'monitor-meter-labels'},[h('span',null,'Used: '+displayBytes(used)),h('span',null,'Limit: '+displayBytes(limit))]),
         ratio==null?h('p',{className:'sa-note'},'Capacity unavailable'):h('div',{className:'monitor-meter',role:'progressbar','aria-label':label,'aria-valuemin':0,'aria-valuemax':100,'aria-valuenow':Math.min(100,Math.max(0,ratio))},h('span',{style:{width:Math.min(100,Math.max(0,ratio))+'%',background:high?'#f59e0b':'#2563eb'}})),
         h('footer',{className:'monitor-meter-labels'},[h('span',null,'Available: '+displayBytes(used!=null&&limit!=null?Math.max(0,limit-used):null)),h('span',null,'High usage threshold: 80%')])]);
@@ -4205,12 +4206,13 @@ A password reset code will be emailed to ${account.email}.`))return;
           let up=av.uptime_seconds,down=av.downtime_seconds,upPct=null,downPct=null;
           if(bs){
             upPct=av.uptime_percentage;
-            if(upPct!=null){downPct=100-upPct;if(down!=null&&down>0&&downPct>0){up=down*upPct/downPct;}else if(down===0){up=null;}}
+            if(upPct!=null){downPct=100-upPct;if(up==null&&down!=null&&down>0&&downPct>0){up=down*upPct/downPct;}}
           }else if(up!=null&&down!=null&&up+down>0){upPct=up/(up+down)*100;downPct=100-upPct;}
           const pct=v=>v==null?'Unavailable':v.toFixed(2)+'%',win=av.window||'Observed time, last 24 hours';
           return [
-            metric('System Uptime',bs?pct(upPct):fmt(up),(bs?(up!=null?'Duration: '+fmt(up):'Duration: not available'):'Share: '+pct(upPct))+' · '+win),
-            metric('System Downtime',bs?fmt(down):pct(downPct),(bs?'Share: '+pct(downPct):'Duration: '+fmt(down))+' · '+win),
+            // Hours first: how long the system was up or down. The percentage is the supporting detail.
+            metric('System Uptime',up!=null?fmt(up):pct(upPct),null),
+            metric('System Downtime',down!=null?fmt(down):pct(downPct),null),
           ];
         })(),
         metric('Requests Per Minute',!points.length?'Unavailable':(latest??0),'Last completed minute'+(points.length&&latest==null?' (no requests)':'')+(points.some(p=>p.requests!=null)?' (Peak: '+Math.max(...points.map(p=>p.requests??0))+' RPM)':''))]),

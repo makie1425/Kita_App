@@ -38,14 +38,20 @@ class BetterStackMonitoring
                         'up'=>'Operational', 'down'=>'Down', 'validating'=>'Recovering', default=>'Unavailable',
                     } : 'Unavailable';
                     $value = ['status'=>$status, 'observed_at'=>$checked?->toIso8601String(),
-                        'uptime_percentage'=>null, 'downtime_seconds'=>null,
-                        'window'=>'Better Stack: since monitor creation', 'source'=>'Better Stack'];
-                    $sla = $client->get($url.'/sla');
+                        'uptime_percentage'=>null, 'downtime_seconds'=>null, 'uptime_seconds'=>null,
+                        'window'=>'Better Stack: today since 12:00 AM', 'source'=>'Better Stack'];
+                    // Today only (the API takes whole dates): resets at midnight instead of counting since the monitor was created.
+                    $day = now()->toDateString();
+                    $sla = $client->get($url.'/sla', ['from'=>$day, 'to'=>$day]);
                     if ($sla->successful() && (string) $sla->json('data.id') === $id) {
                         $percentage = $sla->json('data.attributes.availability');
                         $down = $sla->json('data.attributes.total_downtime');
                         if (is_numeric($percentage) && $percentage >= 0 && $percentage <= 100) $value['uptime_percentage'] = (float) $percentage;
-                        if (is_numeric($down) && $down >= 0) $value['downtime_seconds'] = (int) $down;
+                        if (is_numeric($down) && $down >= 0) {
+                            $value['downtime_seconds'] = (int) $down;
+                            $elapsed = now()->timestamp - now()->startOfDay()->timestamp;
+                            $value['uptime_seconds'] = max(0, $elapsed - (int) $down);
+                        }
                     }
                     return ['value'=>$value];
                 } catch (Throwable) {

@@ -23,7 +23,21 @@ class OperationalMonitoring
    $files=new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($root,\FilesystemIterator::SKIP_DOTS));
    foreach($files as $file)if($file->isFile()&&!$file->isLink())$used+=$file->getSize();
   }catch(Throwable){return null;}
-  return ['used_bytes'=>$used,'limit_bytes'=>null,'scope'=>'KITA storage files only; excludes application image and cloud database'];
+  $database=$this->databaseBytes();
+  $limitMb=(int)config('monitoring.database_limit_mb');
+  return ['used_bytes'=>$used+(int)$database,'files_bytes'=>$used,'database_bytes'=>$database,'limit_bytes'=>$limitMb>0?$limitMb*1000000:null,'scope'=>'Database and KITA files'];
+ }
+ // Size of the connected database: MySQL tables plus indexes, or the file for SQLite. Null when it cannot be read.
+ public function databaseBytes(): ?int {
+  try {
+   $connection=DB::connection();$driver=$connection->getDriverName();
+   if($driver==='mysql'||$driver==='mariadb'){
+    $row=$connection->selectOne('select coalesce(sum(data_length+index_length),0) as bytes from information_schema.tables where table_schema = database()');
+    return $row?(int)$row->bytes:null;
+   }
+   if($driver==='sqlite'){$path=$connection->getDatabaseName();return is_file($path)?filesize($path):null;}
+  }catch(Throwable){}
+  return null;
  }
  public function snapshot(): array {
   $now=now()->utc();$rpm=null;$availability=null;$errors=null;

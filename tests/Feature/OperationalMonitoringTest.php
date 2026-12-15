@@ -60,7 +60,7 @@ class OperationalMonitoringTest extends TestCase {
  }
  public function test_real_resources_are_measured_or_explicitly_unavailable(): void {
   $service=app(OperationalMonitoring::class);$storage=$service->storage();
-  if($storage!==null){$this->assertNull($storage['limit_bytes']);$this->assertGreaterThanOrEqual(0,$storage['used_bytes']);$this->assertStringContainsString('KITA storage files',$storage['scope']);}
+  if($storage!==null){$this->assertSame(8000*1000000,$storage['limit_bytes']);$this->assertGreaterThanOrEqual(0,$storage['used_bytes']);$this->assertSame((int)$storage['files_bytes']+(int)$storage['database_bytes'],$storage['used_bytes']);$this->assertStringContainsString('Database and KITA files',$storage['scope']);}
   $memory=$service->memory();$this->assertTrue($memory===null||($memory['used_bytes']>=0&&$memory['scope']==='Application container'));
  }
 }
