@@ -60,6 +60,7 @@ Route::middleware('role:cashier,manager')->group(function () {
 });
 Route::middleware('role:manager,admin')->group(function () {
     Route::get('/reports/data', ReportController::class)->middleware('permission:analytics');
+    Route::get('/api/audit-logs', \App\Http\Controllers\AuditLogController::class);
     Route::post('/api/inventory/adjustments', [OperationsController::class, 'storeAdjustment'])->name('adjustments.store')->middleware('permission:inventory_adjustments');
     Route::post('/api/purchase-requests', [OperationsController::class, 'storeRequest'])->name('purchase-requests.store')->middleware('permission:item_requests');
     Route::post('/api/purchase-orders/{id}/items', [OperationsController::class, 'addPurchaseOrderItems'])->middleware('permission:purchase_orders');

@@ -1,0 +1,15 @@
+const fs=require('fs'),vm=require('vm'),assert=require('assert/strict');
+const ctx=vm.createContext({React:{createElement:(type,props,...children)=>({type,props,children})},DCLogic:class{setState(p){Object.assign(this.state,typeof p==='function'?p(this.state):p)}},window:{}});
+vm.runInContext(fs.readFileSync('public/app.js','utf8')+';globalThis.App=Component;',ctx);
+const app=new ctx.App();
+const nodes=n=>!n||typeof n!=='object'?[]:Array.isArray(n)?n.flatMap(nodes):[n,...nodes(n.children)];
+const text=n=>n==null?'':typeof n==='string'?n:Array.isArray(n)?n.map(text).join(' '):text(n.children);
+const src=fs.readFileSync('public/app.js','utf8');
+assert(/\{key:"auditLog",label:"Audit Log"\}/.test(src.split('admin:[{label:null')[0]),'Manager sidebar has Audit Log');
+assert(/\{key:"auditLog",label:"Audit Log"\}/.test(src.split('admin:[{label:null')[1].split('superadmin:')[0]),'Admin sidebar has Audit Log');
+Object.assign(app.state,{role:'admin',auditLogData:[{user:'Cora Cashier',ts:'2026-12-10 08:00:00',activity:'Checkout — R-1'}]});
+const tree=app.buildAuditLog(),t=text(tree);
+for(const word of ['User','Timestamp','Activity','Cora Cashier','Checkout — R-1','managers and cashiers'])assert(t.includes(word),word);
+app.state.role='manager';
+assert(text(app.buildAuditLog()).includes('Activity of cashiers.'));
+console.log('Audit Log shows User, Timestamp and Activity for managers and admins.');

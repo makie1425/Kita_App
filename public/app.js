@@ -253,7 +253,7 @@ function navigationIcon(key){
     mgrPO:'receiving',admReceivingApprovals:'receiving',
     supplierAccounts:'wallet',mgrSupplier:'building',admSuppliers:'building',mgrPurchaseHistory:'receipt',
     mgrInventory:'box',mgrCategories:'tag',mgrRegistration:'barcode',archive:'archive',
-    admReports:'report',mgrCashiers:'users',admManagers:'users',saAdmins:'users',
+    admReports:'report',auditLog:'activity',mgrCashiers:'users',admManagers:'users',saAdmins:'users',
     mgrPromotions:'tag',admInventoryApprovals:'clipboardCheck',admNotifications:'bell',
     saRoles:'shield',saBackup:'database',saAudit:'activity'
   };
@@ -687,6 +687,7 @@ this.setState({...view?.tabs,role,authStep:"in",screen:view?.screen||d,authentic
     else if(['writeoffs','recall','reconciliation','expiry'].includes(tabs.invTab))this.loadInventoryWorkflows();
   }
   loadScreen(key){
+    if(key==='auditLog')this.loadAuditLog();
     if(key==='cashDrawers'){this.loadCashShift();this.loadCashShiftHistory();} if(["mgrRequest","mgrRequestView","mgrPurchaseHistory","mgrPO","mgrSupplier","admSuppliers","admPurchasedOrders","admForwarded","admDisapproved","admReceivingApprovals"].includes(key)&&!this.state.purchaseData&&!this.state.purchaseLoading)this.reloadPurchasing().catch(()=>{}); if(key==="supplierAccounts")this.loadSupplierAccounts(); if(key==="purchaseOrders"&&!this.state.purchaseData&&!this.state.purchaseLoading)this.reloadPurchasing().catch(()=>{}); if(key==="saDashboard")this.reloadSaDashboard(); if(key==="saBackup")this.loadSaRecords("backup"); if(key==="saAudit")this.loadSaRecords("audit");if(key==="saRoles")this.loadSaRoles(); if(["mgrCashiers","admManagers","saAdmins"].includes(key)&&!this.state.accountsLocal)this.reloadAccounts().catch(error=>this.toast(error.message,"error")); if(key==="shift") this.reloadCatalog().catch(()=>this.toast("Could not refresh shift transactions.","error"));
   }
   goScreen=key=>async()=>{ if(key===this.state.screen){this.setState({supMgrScreen:"list",supMgrDetailId:null,supplierDetailId:null,inventoryHistoryOpen:false,supplierBalanceDetail:null,sidebarOpen:false});return;}if(!await this.confirmNavigation())return;this.setState({screen:key,supMgrScreen:['mgrSupplier','admSuppliers'].includes(key)?'list':this.state.supMgrScreen,supMgrDetailId:['mgrSupplier','admSuppliers'].includes(key)?null:this.state.supMgrDetailId,supplierDetailId:key==='admSuppliers'?null:this.state.supplierDetailId,inventoryHistoryOpen:key==='mgrInventory'?false:this.state.inventoryHistoryOpen,sidebarOpen:false}); this.loadScreen(key); };
@@ -4212,6 +4213,28 @@ A password reset code will be emailed to ${account.email}.`))return;
       ]),
     ]);
   }
+  loadAuditLog=async(range)=>{
+    const f=range||this.state.auditLogRange||{};
+    this.setState({auditLogLoading:true,auditLogError:''});
+    try{
+      const response=await this.sessionFetch('/api/audit-logs?'+new URLSearchParams(Object.entries(f).filter(([,v])=>v)),{headers:{Accept:'application/json'},credentials:'same-origin',cache:'no-store'});
+      const body=await response.json();if(!response.ok)throw new Error(body.message||'Could not load the audit log.');
+      this.setState({auditLogData:body.events||[],auditLogLoading:false});
+    }catch(error){this.setState({auditLogLoading:false,auditLogError:error.message});}
+  };
+  // Managers see what cashiers did; admins see managers and cashiers. Only user, timestamp and activity are shown.
+  buildAuditLog(){
+    const h=React.createElement,s=this.state,range=s.auditLogRange||{},events=s.auditLogData||[];
+    const when=value=>{const date=new Date(String(value).replace(' ','T')+'Z');return isNaN(date)?String(value):date.toLocaleString('en-US',{timeZone:'Asia/Manila',month:'short',day:'numeric',year:'numeric',hour:'numeric',minute:'2-digit'});};
+    const setRange=key=>e=>{const next={...range,[key]:e.target.value};this.setState({auditLogRange:next});this.loadAuditLog(next);};
+    return h('div',null,[
+      moduleTitle('Audit Log'),
+      h('p',{key:'p',className:'inventory-help'},s.role==='admin'?'Activity of managers and cashiers. Latest 1,000 matching entries, shown in Asia/Manila time.':'Activity of cashiers. Latest 1,000 matching entries, shown in Asia/Manila time.'),
+      h('div',{key:'f',style:{display:'flex',gap:16,flexWrap:'wrap',margin:'12px 0'}},['from','to'].map(key=>h('label',{key},[key==='from'?'From':'To',h('input',{type:'date',value:range[key]||'',onChange:setRange(key)})]))),
+      s.auditLogError?h('div',{key:'e',role:'alert',className:'alert'},s.auditLogError):null,
+      this.recordTable('audit-log',['User','Timestamp','Activity'],events.map((e,i)=>tr([td(e.user),td(when(e.ts)),td(e.activity)],i)),{emptyMessage:s.auditLogLoading?'Loading…':'No activity found.'}),
+    ]);
+  }
   buildSaAudit(){const h=React.createElement,d=this.state.saAuditData,f=this.state.auditFilters||{};
     const apply=next=>{this.setState({auditFilters:next});this.loadSaRecords('audit',next);};
     const when=value=>new Date(value.replace(' ','T')+'Z').toLocaleString('en-US',{timeZone:'Asia/Manila',month:'short',day:'numeric',year:'numeric',hour:'numeric',minute:'2-digit'});
@@ -4277,11 +4300,11 @@ A password reset code will be emailed to ${account.email}.`))return;
         {label:"PURCHASING",items:[{key:"mgrRequestView",label:"Purchasing"},{key:"mgrPO",label:"Receiving"}]},
         {label:"INVENTORY",items:[{key:"mgrInventory",label:"Inventory"},{key:"mgrCategories",label:"Categories / Brands"},{key:"mgrRegistration",label:"Product Registration"},{key:"archive",label:"Archive"}]},
         {label:"REPORTS",items:[{key:"admReports",label:"Reports"}]},
-        {label:"TEAM & PROMOTIONS",items:[{key:"mgrCashiers",label:"Cashier Accounts"},{key:"mgrPromotions",label:"Promotions"},{key:"mgrSupplier",label:"Suppliers"}]}],
+        {label:"TEAM & PROMOTIONS",items:[{key:"mgrCashiers",label:"Cashier Accounts"},{key:"mgrPromotions",label:"Promotions"},{key:"mgrSupplier",label:"Suppliers"},{key:"auditLog",label:"Audit Log"}]}],
       admin:[{label:null,items:[{key:"admDashboard",label:"Dashboard"}]},
         {label:"PURCHASING",items:[{key:"admPurchasedOrders",label:"Purchasing"},{key:"admReceivingApprovals",label:"Receiving History"}]},
         {label:"CONTROLS",items:[{key:"mgrCategories",label:"Categories / Brands"},{key:"mgrRegistration",label:"Product Registration"},{key:"mgrInventory",label:"Inventory"},{key:"admInventoryApprovals",label:"Inventory Adjustment Approvals"},{key:"admSuppliers",label:"Suppliers"},{key:"admReports",label:"Reports"},{key:"archive",label:"Archive"}]},
-        {label:"ADMIN",items:[{key:"admManagers",label:"Account Management"},{key:"admNotifications",label:"Notifications"}]}],
+        {label:"ADMIN",items:[{key:"admManagers",label:"Account Management"},{key:"admNotifications",label:"Notifications"},{key:"auditLog",label:"Audit Log"}]}],
       superadmin:[{label:null,items:[{key:"saDashboard",label:"Dashboard"},{key:"saAdmins",label:"Account Management"},{key:"saRoles",label:"Roles & Permissions"},{key:"saBackup",label:"Database Backup"},{key:"saAudit",label:"Audit Logs"}]}],
     };
     const navScreen=['admForwarded','admDisapproved'].includes(s.screen)?'admPurchasedOrders':s.role==='admin'&&s.screen==='purchaseOrders'?'admPurchasedOrders':['mgrRequest','purchaseOrders'].includes(s.screen)&&s.role==='manager'?'mgrRequestView':s.screen==='mgrPurchaseHistory'?'mgrPO':s.screen;
@@ -4291,7 +4314,7 @@ A password reset code will be emailed to ${account.email}.`))return;
     const titles={purchaseOrders:"Purchase Orders",supplierAccounts:"Supplier Balances",pos:"Checkout",refunds:"Refunds, Exchanges & Voids",shift:"My Shift Transactions",mgrDashboard:"Dashboard",mgrRequest:"Create Purchase Request",mgrRequestView:"Purchase Requests",mgrPurchaseHistory:"Receiving History",mgrPO:"Stock Receiving",
       cashDrawers:"Cash Drawer Shifts",mgrInventory:"Inventory",mgrCategories:"Categories / Brands",mgrRegistration:"Product Registration",mgrCashiers:"Cashier Accounts",mgrPromotions:"Promotions",mgrSupplier:"Suppliers",archive:"Archive",
       admDashboard:"Dashboard",admPurchasedOrders:"Purchase Requests",admForwarded:"Purchase Requests",admDisapproved:"Purchase Requests",
-      admReceivingApprovals:"Receiving History",admInventoryApprovals:"Inventory Adjustment Approvals",admSuppliers:"Suppliers",admReports:"Reports",admManagers:"Account Management",admNotifications:"Notifications",
+      admReceivingApprovals:"Receiving History",admInventoryApprovals:"Inventory Adjustment Approvals",admSuppliers:"Suppliers",admReports:"Reports",admManagers:"Account Management",admNotifications:"Notifications",auditLog:"Audit Log",
       saDashboard:"Dashboard",saAdmins:"Account Management",saRoles:"Roles & Permissions",saBackup:"Database Backup",saAudit:"Audit Logs"};
     let activeScreen=null;
     if(data || s.role==="superadmin"){
@@ -4300,7 +4323,7 @@ A password reset code will be emailed to ${account.email}.`))return;
         mgrInventory:()=>this.buildMgrInventory(), mgrCategories:()=>this.buildMgrCategories(), mgrRegistration:()=>this.buildMgrRegistration(), mgrCashiers:()=>this.buildMgrCashiers(), mgrPromotions:()=>this.buildMgrPromotions(), mgrSupplier:()=>this.buildMgrSupplier(), archive:()=>this.buildArchive(),
         admDashboard:()=>this.buildAdmDashboard(), admPurchasedOrders:()=>this.buildAdmPurchasedOrders(), admForwarded:()=>this.buildAdmForwarded(), admDisapproved:()=>this.buildAdmDisapproved(),
         admReceivingApprovals:()=>this.buildAdmReceivingApprovals(), admInventoryApprovals:()=>this.buildAdmInventoryApprovals(), admSuppliers:()=>this.buildAdmSuppliers(), admReports:()=>this.buildAdmReports(),
-        admManagers:()=>this.buildAdmManagers(), admNotifications:()=>this.buildAdmNotifications(),
+        auditLog:()=>this.buildAuditLog(), admManagers:()=>this.buildAdmManagers(), admNotifications:()=>this.buildAdmNotifications(),
         saDashboard:()=>this.buildSaDashboard(), saAdmins:()=>this.buildSaAdmins(), saRoles:()=>this.buildSaRoles(), saBackup:()=>this.buildSaBackup(),saAudit:()=>this.buildSaAudit()};
       activeScreen = map[s.screen] ? map[s.screen]() : null;
       const tabsFor=s.role==='manager'
