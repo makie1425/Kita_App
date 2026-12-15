@@ -15,6 +15,8 @@ class SaleCheckout
             $itemsKey => ['required', 'array', 'min:1', 'max:500'],
             $itemsKey.'.*.productId' => ['required', 'integer', 'min:1', 'distinct'],
             $itemsKey.'.*.qty' => ['required', 'integer', 'min:1', 'max:1000000'],
+            $itemsKey.'.*.unitBarcodes' => ['sometimes', 'array', 'max:1000'],
+            $itemsKey.'.*.unitBarcodes.*' => ['string', 'max:80', 'distinct'],
             $itemsKey.'.*.manualLookupQty' => ['sometimes', 'required', 'integer', 'min:0'],
             $itemsKey.'.*.overridden' => ['sometimes', 'boolean'],
             $itemsKey.'.*.overrideUnitPrice' => ['sometimes', 'required', 'numeric', 'min:0.01', 'max:99999999.99', 'decimal:0,2'],
@@ -44,7 +46,7 @@ class SaleCheckout
         $promotions = WorkspaceRead::table('promotions')->where('startDate', '<=', now()->toDateString())
             ->where('endDate', '>=', now()->toDateString())->whereNull('endedAt')->orderBy('id')->get();
         $promotionProducts = WorkspaceRead::table('promotion_products')->whereIn('promotionId', $promotions->pluck('id'))->get()->groupBy('promotionId');
-        $lines = $overrides = [];
+        $lines = $overrides = $unitSales = [];
         $subtotal = $total = 0;
         $breakdown = ['promotionDiscount'=>0,'customerDiscount'=>0,'overrideDiscount'=>0];
         foreach (collect($data[$itemsKey])->sortBy('productId') as $item) {
@@ -58,6 +60,14 @@ class SaleCheckout
                 throw ValidationException::withMessages([$itemsKey => 'A cart product is unavailable for sale.']);
             }
             $availability = InventoryAvailability::assertSellable($product, (int) $item['qty'], $itemsKey);
+            // Units scanned by their own barcode must be in stock; they are marked sold when the sale is saved.
+            $unitCodes = array_values(array_unique($item['unitBarcodes'] ?? []));
+            if ($unitCodes) {
+                if (count($unitCodes) > (int) $item['qty']) throw ValidationException::withMessages([$itemsKey => 'More unit barcodes than the sold quantity.']);
+                $inStock = WorkspaceRead::table('product_unit_barcodes')->where('productId', $product->id)->where('status', 'In Stock')->whereIn('barcode', $unitCodes)->lockForUpdate()->pluck('barcode')->all();
+                if (count($inStock) !== count($unitCodes)) throw ValidationException::withMessages([$itemsKey => 'A scanned unit barcode is not in stock (already sold or unknown).']);
+                $unitSales[] = [$product->id, $unitCodes];
+            }
             if ($product->price === null || ! is_numeric($product->price)) {
                 throw ValidationException::withMessages([$itemsKey => 'A cart product has an invalid selling price.']);
             }
@@ -112,7 +122,7 @@ class SaleCheckout
         }
         $approval = DiscountApproval::verify($request, $subtotal - $total);
 
-        return ['lines' => $lines, 'overrides' => $overrides, 'subtotal' => $subtotal, 'total' => $total,
+        return ['lines' => $lines, 'unitSales' => $unitSales, 'overrides' => $overrides, 'subtotal' => $subtotal, 'total' => $total,
             'breakdown'=>$breakdown,'discount' => $subtotal - $total, 'discountType' => $discountType, 'approval' => $approval];
     }
 
@@ -142,6 +152,10 @@ class SaleCheckout
             }
             DB::table('transaction_lines')->insert(WorkspaceWrite::owned($line + ['transaction_uuid' => $data['uuid'], 'created_at' => now(), 'updated_at' => now()]));
             StockMovement::record($line['productId'], $before, $before - $line['qty'], $exchangeOriginal ? 'exchange_replacement' : ($status === 'Unused' ? 'checkout' : 'payment_reservation'), $data['uuid'], $request->user());
+        }
+        foreach ($sale['unitSales'] ?? [] as [$unitProductId, $unitCodes]) {
+            WorkspaceRead::table('product_unit_barcodes')->where('productId', $unitProductId)->where('status', 'In Stock')->whereIn('barcode', $unitCodes)
+                ->update(['status' => 'Sold', 'transaction_uuid' => $data['uuid']]);
         }
         DiscountApproval::record($data['uuid'], $sale['approval']);
         foreach ($sale['overrides'] ?? [] as $override) {

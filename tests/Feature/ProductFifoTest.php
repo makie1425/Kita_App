@@ -160,6 +160,31 @@ class ProductFifoTest extends TestCase
         $this->postJson('/api/transactions', ['uuid' => 'REGISTERED-SALE', 'items' => [['productId' => $id, 'qty' => 1]], 'paymentMode' => 'Cash', 'tendered' => 80])->assertCreated();
     }
 
+    public function test_every_received_unit_has_its_own_barcode_and_is_sold_once(): void
+    {
+        $input = array_diff_key($this->input, array_flip(['barcode']));
+        $input['name'] = 'Unit by unit';
+        $id = $this->postJson('/api/products', $input)->assertCreated()->json('product.id');
+        $po = $this->receive(2, 55, null, $id);
+        $receiptId = DB::table('receiving_records')->where('poId', $po)->value('id');
+        $url = '/api/products/'.$id.'/unit-barcodes';
+
+        $this->postJson($url, ['barcode' => 'UNIT-A', 'receiptId' => $receiptId, 'price' => 75])->assertOk()->assertJsonPath('registered', 1)->assertJsonPath('complete', false);
+        $this->postJson($url, ['barcode' => 'unit-a', 'receiptId' => $receiptId])->assertUnprocessable()->assertJsonValidationErrors('barcode');
+        $this->assertDatabaseHas('products', ['id' => $id, 'barcode' => null, 'barcodeStatus' => 'Pending receiving']);
+        $this->postJson($url, ['barcode' => 'UNIT-B', 'receiptId' => $receiptId])->assertOk()->assertJsonPath('complete', true);
+        $this->assertDatabaseHas('products', ['id' => $id, 'barcodeStatus' => 'Scanned', 'price' => 75]);
+        $this->postJson($url, ['barcode' => 'UNIT-C', 'receiptId' => $receiptId])->assertUnprocessable();
+        $this->assertSame(2, DB::table('product_unit_barcodes')->where('productId', $id)->count());
+        $units = collect($this->getJson('/api/kita-data')->assertOk()->json('UNIT_BARCODES'))->where('productId', $id);
+        $this->assertSame(['UNIT-A', 'UNIT-B'], $units->pluck('barcode')->all());
+
+        $this->postJson('/api/transactions', ['uuid' => 'UNIT-SALE-1', 'items' => [['productId' => $id, 'qty' => 1, 'unitBarcodes' => ['UNIT-A']]], 'paymentMode' => 'Cash', 'tendered' => 80])->assertCreated();
+        $this->assertDatabaseHas('product_unit_barcodes', ['barcode' => 'UNIT-A', 'status' => 'Sold', 'transaction_uuid' => 'UNIT-SALE-1']);
+        $this->assertDatabaseHas('product_unit_barcodes', ['barcode' => 'UNIT-B', 'status' => 'In Stock']);
+        $this->postJson('/api/transactions', ['uuid' => 'UNIT-SALE-2', 'items' => [['productId' => $id, 'qty' => 1, 'unitBarcodes' => ['UNIT-A']]], 'paymentMode' => 'Cash', 'tendered' => 80])->assertUnprocessable();
+    }
+
     public function test_product_registration_does_not_need_a_unit_cost(): void
     {
         $input = array_diff_key($this->input, array_flip(['unitPrice', 'barcode']));

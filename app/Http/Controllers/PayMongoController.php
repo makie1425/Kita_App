@@ -265,6 +265,7 @@ class PayMongoController extends Controller
                 WorkspaceRead::table('products')->where('id', $line->productId)->increment('stock', $line->qty);
                 StockMovement::record($line->productId, $product->stock, $product->stock + $line->qty, 'payment_release', $uuid, $request->user());
             }
+            WorkspaceRead::table('product_unit_barcodes')->where('transaction_uuid', $uuid)->where('status', 'Sold')->update(['status' => 'In Stock', 'transaction_uuid' => null]);
             WorkspaceRead::table('transactions')->where('uuid', $uuid)->update(['status' => $status]);
             SaleCheckout::audit($request->user()->name, 'Payment reservation released', $uuid, 'Pending Payment', $status);
         }, 3);

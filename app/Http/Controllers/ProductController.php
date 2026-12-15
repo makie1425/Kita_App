@@ -166,6 +166,47 @@ class ProductController extends Controller
         return response()->json(['message' => 'Barcode assigned.', 'product' => $product]);
     }
 
+    /** Registers the unique barcode of ONE received unit; the product goes on sale once every received unit has one. */
+    public function registerUnitBarcode(Request $request, string $id): JsonResponse
+    {
+        InventoryRules::authorize($request);
+        abort_unless(ctype_digit($id), 404);
+        if (is_string($request->input('barcode'))) $request->merge(['barcode' => trim($request->input('barcode'))]);
+        $data = $request->validate([
+            'barcode' => ['required', 'string', 'max:80'],
+            'receiptId' => ['required', 'string', 'max:120'],
+            'price' => ['sometimes', 'nullable', 'numeric', 'decimal:0,2', 'gt:0', 'max:99999999.99'],
+        ]);
+        $barcode = $data['barcode'];
+        $result = DB::transaction(function () use ($request, $id, $data, $barcode) {
+            InventoryRules::lockActor($request);
+            $product = \App\Services\WorkspaceRead::table('products')->where('id', $id)->lockForUpdate()->first();
+            abort_unless($product, 404);
+            if ($product->barcodeStatus !== 'Pending receiving') throw ValidationException::withMessages(['barcode' => 'All units of this item already have barcodes.']);
+            $expected = (int) \App\Services\WorkspaceRead::table('receiving_record_lines as l')
+                ->join('receiving_records as r', 'r.id', '=', 'l.receivingId')
+                ->where('l.productId', $id)->where('r.id', $data['receiptId'])->sum('l.deliveredQty');
+            if ($expected < 1) throw ValidationException::withMessages(['receiptId' => 'Select a posted receipt containing this product.']);
+            $units = \App\Services\WorkspaceRead::table('product_unit_barcodes');
+            $taken = (clone $units)->whereRaw('lower(barcode) = ?', [mb_strtolower($barcode)])->exists()
+                || \App\Services\WorkspaceRead::table('products')->whereRaw('lower(barcode) = ?', [mb_strtolower($barcode)])->exists();
+            if ($taken) throw ValidationException::withMessages(['barcode' => 'This barcode is already used by another item. Every unit needs its own unique barcode.']);
+            $count = (clone $units)->where('productId', $id)->where('receiptId', $data['receiptId'])->count();
+            if ($count >= $expected) throw ValidationException::withMessages(['barcode' => 'Every received unit already has a barcode.']);
+            DB::table('product_unit_barcodes')->insert(\App\Services\WorkspaceWrite::owned([
+                'productId' => $id, 'receiptId' => $data['receiptId'], 'barcode' => $barcode, 'status' => 'In Stock', 'created_at' => now(),
+            ]));
+            $count++;
+            $update = [];
+            if (isset($data['price'])) $update['price'] = $data['price'];
+            if ($count >= $expected) $update += ['barcode' => $barcode, 'barcodeStatus' => 'Scanned'];
+            if ($update) \App\Services\WorkspaceRead::table('products')->where('id', $id)->update($update);
+            InventoryRules::audit($request->user()->name, 'Registered unit barcode', $id, null, json_encode(['receiptId' => $data['receiptId'], 'barcode' => $barcode, 'registered' => $count, 'received' => $expected]));
+            return ['registered' => $count, 'expected' => $expected, 'complete' => $count >= $expected];
+        }, 3);
+        return response()->json($result + ['message' => $result['complete'] ? 'All units registered.' : 'Unit barcode registered.']);
+    }
+
     private function identity(object $product): array
     {
         $normalize = fn ($value) => mb_strtolower(preg_replace('/\s+/u', ' ', trim((string) $value)));

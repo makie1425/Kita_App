@@ -15,11 +15,16 @@ assert(!nodes(tree).some(n=>n.props?.role==='dialog'),'No popup until Register B
 nodes(tree).find(n=>n.type==='button'&&text(n)==='Register Barcode').props.onClick();
 assert.deepEqual({...app.state.barcodePopup},{productId:1,receiptId:'R-1',error:''});
 const popup=app.buildBarcodePopup(),popupText=text(popup);
+assert(popupText.includes('0 of 2 units'),'Popup shows unit progress');
 assert(nodes(popup).some(n=>n.props?.role==='dialog'));
-for(const word of ['Register Barcode','Paper','R-1','Barcode *'])assert(popupText.includes(word),word);
-// A barcode that belongs to another item is refused with a message in the popup.
-app.state.data.PRODUCTS[1].barcode='SAME-1';app.state.receivingBarcodeDrafts={1:'same-1'};
-app.assignReceivedBarcode(1,'R-1',true);
+for(const word of ['Register Barcode','Paper','R-1','Barcode of unit 1 of 2 *'])assert(popupText.includes(word),word);
+// A barcode already used by another unit is refused with a message in the popup.
+app.state.data.UNIT_BARCODES=[{productId:2,receiptId:'R-0',barcode:'SAME-1',status:'In Stock'}];app.state.receivingBarcodeDrafts={1:'same-1'};
+app.assignReceivedBarcode(1,'R-1');
 assert(app.state.barcodePopup.error.includes('unique barcode'));
 assert(!JSON.stringify(app.buildManualLookupModal()).includes('Paper'));
-console.log('Unregistered Items registers one item at a time in a popup and rejects duplicate barcodes.');
+// Scanning a unit barcode: sold units are refused, in-stock units add one piece with their code.
+app.state.data.UNIT_BARCODES=[{productId:2,receiptId:'R-0',barcode:'SOLD-1',status:'Sold'}];
+app.state.barcodeInput='SOLD-1';app.state.scannerConnected=true;let toast;app.toast=(m)=>{toast=m};
+app.scanBarcode();assert.equal(toast,'This unit was already sold.');
+console.log('Unregistered Items registers every unit with its own barcode, rejects duplicates and sold units.');

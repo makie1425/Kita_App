@@ -65,6 +65,7 @@ class KitaDataController extends Controller
                 'SALES_LOG' => $cashierOnly ? [] : $measure('sales', fn () => $this->numericRows($pdo, ['table'=>'sales_log','columns'=>['date','hour','productId','qty','amount'],'order'=>'date, hour, id'], ['hour', 'productId', 'qty', 'amount'])),
                 'TRANSACTIONS' => $measure('transactions', fn () => $this->transactions($pdo)),
                 'PERMISSIONS' => collect(['promotions', 'manager_accounts', 'cashier_accounts', 'item_requests', 'purchase_orders', 'receiving', 'inventory_adjustments', 'checkout', 'refunds', 'analytics', 'approvals'])->mapWithKeys(fn ($module) => [$module => \App\Services\Permission::allows(request()->user()->role, $module, request()->user()->workspace_id ? (int) request()->user()->workspace_id : null)])->all(),
+                'UNIT_BARCODES' => \Illuminate\Support\Facades\Schema::hasTable('product_unit_barcodes') ? $measure('unit_barcodes', fn () => WorkspaceRead::table('product_unit_barcodes')->orderBy('id')->get(['productId', 'receiptId', 'barcode', 'status'])->map(fn ($r) => (array) $r)->all()) : [],
                 'BATCH_RECALL' => $cashierOnly ? ['batch'=>'','lot'=>'','product'=>'','affected'=>[]] : $measure('recalls', fn () => $this->batchRecall($pdo)),
             ];
             if (request()->user()->normalizedRole() === 'cashier') {
