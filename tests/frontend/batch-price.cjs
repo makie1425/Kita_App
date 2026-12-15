@@ -10,13 +10,8 @@ Object.assign(app.state,{invTab:'categories',data:{PRODUCTS:[product],PRODUCT_BA
   {id:11,productId:1,receivedDate:'2026-12-05',quantityRemaining:3,unitCost:16,sellingPrice:21,productPrice:20}]},productsLocal:[product]});
 const tree=app.buildMgrInventory(),t=text(tree);
 for(const word of ['Batch 1','Batch 2','₱20.00','₱21.00'])assert(t.includes(word),word);
-const edits=nodes(tree).filter(n=>n.type==='button'&&text(n)==='Edit Selling Price');
-assert(!t.includes('sold first')&&!t.includes('product price'));
-assert.equal(edits.length,2,'One edit button per batch');
-edits[1].props.onClick();
-assert.deepEqual({...app.state.priceEditTarget},{productId:1,batchId:11,field:'batch'});
-assert.equal(app.state.priceEditValue,'21');
+assert(!nodes(tree).some(n=>n.type==='button'&&text(n)==='Edit Selling Price'),'Selling price is read-only here');
 // A cart line cannot straddle two batch prices.
 assert.equal(app.saleLimit(product),2);
 assert(app.priceLimitMessage(product).includes('next batch price'));
-console.log('Selling price is edited per batch, oldest batch first, and carts stop at the current price run.');
+console.log('Selling price is shown per batch, oldest first, read-only, and carts stop at the current price run.');

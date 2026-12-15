@@ -169,11 +169,13 @@ class ProductFifoTest extends TestCase
         $receiptId = DB::table('receiving_records')->where('poId', $po)->value('id');
         $url = '/api/products/'.$id.'/unit-barcodes';
 
+        $this->postJson($url, ['barcode' => 'UNIT-A', 'receiptId' => $receiptId])->assertUnprocessable()->assertJsonValidationErrors('price');
         $this->postJson($url, ['barcode' => 'UNIT-A', 'receiptId' => $receiptId, 'price' => 75])->assertOk()->assertJsonPath('registered', 1)->assertJsonPath('complete', false);
         $this->postJson($url, ['barcode' => 'unit-a', 'receiptId' => $receiptId])->assertUnprocessable()->assertJsonValidationErrors('barcode');
         $this->assertDatabaseHas('products', ['id' => $id, 'barcode' => null, 'barcodeStatus' => 'Pending receiving']);
         $this->postJson($url, ['barcode' => 'UNIT-B', 'receiptId' => $receiptId])->assertOk()->assertJsonPath('complete', true);
-        $this->assertDatabaseHas('products', ['id' => $id, 'barcodeStatus' => 'Scanned', 'price' => 75]);
+        $this->assertDatabaseHas('products', ['id' => $id, 'barcodeStatus' => 'Scanned']);
+        $this->assertEquals(75, DB::table('inventory_batches')->where('productId', $id)->value('sellingPrice'));
         $this->postJson($url, ['barcode' => 'UNIT-C', 'receiptId' => $receiptId])->assertUnprocessable();
         $this->assertSame(2, DB::table('product_unit_barcodes')->where('productId', $id)->count());
         $units = collect($this->getJson('/api/kita-data')->assertOk()->json('UNIT_BARCODES'))->where('productId', $id);
@@ -292,10 +294,10 @@ class ProductFifoTest extends TestCase
         $this->receive(3, 16);
         $first = DB::table('inventory_batches')->where('productId', $this->product)->orderBy('id')->first();
         $second = DB::table('inventory_batches')->where('productId', $this->product)->orderByDesc('id')->first();
-        $this->patchJson('/api/inventory/batches/'.$first->id.'/selling-price', ['price' => 20])->assertUnprocessable()->assertJsonValidationErrors('reason');
-        $this->patchJson('/api/inventory/batches/'.$first->id.'/selling-price', ['price' => 20, 'reason' => 'First batch'])->assertOk();
-        $this->patchJson('/api/inventory/batches/'.$second->id.'/selling-price', ['price' => 21, 'reason' => 'Costlier batch'])->assertOk();
-        $this->assertDatabaseHas('audit_logs', ['action' => 'Changed batch selling price']);
+        // Batch prices are declared at registration; there is no endpoint to edit them afterwards.
+        $this->patchJson('/api/inventory/batches/'.$first->id.'/selling-price', ['price' => 20, 'reason' => 'x'])->assertStatus(404);
+        DB::table('inventory_batches')->where('id', $first->id)->update(['sellingPrice' => 20]);
+        DB::table('inventory_batches')->where('id', $second->id)->update(['sellingPrice' => 21]);
 
         $catalog = fn () => collect($this->getJson('/api/kita-data')->assertOk()->json('PRODUCTS'))->firstWhere('id', $this->product);
         $this->assertEquals(20, $catalog()['price']);

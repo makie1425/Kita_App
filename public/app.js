@@ -1330,7 +1330,6 @@ this.setState({...view?.tabs,role,authStep:"in",screen:view?.screen||d,authentic
   closeCashierModal=this.closeAcctModal;
 
   setPriceEditTarget=(productId,field)=>()=>{ const p=this.state.productsLocal.find(pp=>pp.id===productId); this.setState({priceEditOpen:true,priceEditTarget:{productId,field},priceEditValue:String(p[field]),priceEditReason:""}); };
-  setBatchPriceEditTarget=batchId=>()=>{ const b=(this.state.data?.PRODUCT_BATCHES||[]).find(x=>Number(x.id)===Number(batchId)); if(!b)return; this.setState({priceEditOpen:true,priceEditTarget:{productId:Number(b.productId),batchId:b.id,field:'batch'},priceEditValue:String(b.sellingPrice??b.productPrice??''),priceEditReason:""}); };
   closePriceEdit=()=>this.setState({priceEditOpen:false,priceEditTarget:null});
   setPriceEditValue=e=>this.setState({priceEditValue:e.target.value});
   setPriceEditReason=e=>this.setState({priceEditReason:e.target.value});
@@ -1339,12 +1338,6 @@ this.setState({...view?.tabs,role,authStep:"in",screen:view?.screen||d,authentic
     markFields([['priceValue',this.validAmount(priceEditValue)&&(t.field!=='price'||Number(priceEditValue)>0)?'':'Enter a valid price.'],['priceReason',priceEditReason.trim()?'':'Reason is required.']]);
     if(!priceEditReason.trim()||!this.validAmount(priceEditValue)||(t.field==='price'&&Number(priceEditValue)<=0)){this.toast("Enter a positive unit price and a reason.","error");return;}
     const p=this.state.productsLocal.find(p=>p.id===t.productId);
-    if(t.field==='batch'){
-      const b=(this.state.data?.PRODUCT_BATCHES||[]).find(x=>Number(x.id)===Number(t.batchId));
-      if(!await this.requestConfirmation('Change the selling price of this batch of '+this.productLabel(p)+' from '+peso(Number(b?.sellingPrice??b?.productPrice??0))+' to '+peso(Number(priceEditValue))+'? Only this batch is affected.',{title:'Change Batch Price',confirmLabel:'Save'}))return;
-      this.authPost('/api/inventory/batches/'+t.batchId+'/selling-price',{price:Number(priceEditValue),reason:priceEditReason},"PATCH").then(()=>{this.setState({priceEditOpen:false});this.toast('Batch selling price saved.');return this.reloadCatalog();}).catch(error=>this.toast(error.message,'error'));
-      return;
-    }
     if(!await this.requestConfirmation('Change the '+(t.field==='price'?'Selling Price':'Unit Cost')+' of '+this.productLabel(p)+' from '+peso(p[t.field])+' to '+peso(Number(priceEditValue))+'?',{title:'Change Price',confirmLabel:'Save'}))return;
     this.authPost(`/api/products/${p.id}`,{...p,[t.field]:Number(priceEditValue),reason:priceEditReason},"PATCH")
       .then(()=>{this.setState({priceEditOpen:false});this.toast("Price saved.");return this.reloadCatalog();}).catch(error=>this.toast(error.message,"error"));
@@ -2756,7 +2749,7 @@ this.setState({...view?.tabs,role,authStep:"in",screen:view?.screen||d,authentic
     return [...totals].map(([unit,n])=>n+' '+unit).join(' · ')||'0 units';
   }
   receivingActivity=order=>String(order.received_at||(order.receipts||[]).map(r=>r.received_at||r.date||'').sort().at(-1)||order.request?.approved_at||order.created||'');
-  receivingPriceInput=(product,id,disabled=false)=>React.createElement('input',{type:'number',min:'0.01',step:'0.01','aria-label':'Selling price (optional) for '+(product?.name||id),placeholder:'Optional',value:this.state.receivingPriceDrafts?.[id]??product?.price??'',disabled,onChange:e=>this.setState(s=>({receivingPriceDrafts:{...(s.receivingPriceDrafts||{}),[id]:e.target.value}}))});
+  receivingPriceInput=(product,id,disabled=false)=>React.createElement('input',{type:'number',min:'0.01',step:'0.01',id:'barcode-popup-price','data-field':'price-'+id,'aria-label':'Selling price for '+(product?.name||id),placeholder:'Required',value:this.state.receivingPriceDrafts?.[id]??(Number(product?.price)>0?product.price:''),disabled,onChange:e=>this.setState(s=>({receivingPriceDrafts:{...(s.receivingPriceDrafts||{}),[id]:e.target.value}}))});
   openBarcodePopup=(productId,receiptId)=>this.setState(s=>({barcodePopup:{productId,receiptId,error:''},receivingBarcodeDrafts:{...(s.receivingBarcodeDrafts||{}),[productId]:''}}));
   closeBarcodePopup=()=>{if(!this.barcodeSaving)this.setState({barcodePopup:null});};
   // Every received unit carries its own barcode: units received on a receipt, and the ones already registered.
@@ -2777,7 +2770,7 @@ this.setState({...view?.tabs,role,authStep:"in",screen:view?.screen||d,authentic
         h('dl',{key:'d',className:'receiving-transaction-details'},[['Item',this.productLabel(product)],['Product ID',product.id],['Receiving No.',popup.receiptId],['Registered',progress.registered+' of '+progress.expected+' units']].map(([label,value])=>h('div',{key:label},[h('dt',null,label),h('dd',null,String(value))]))),
         h('p',{key:'h',className:'inventory-help'},'Each unit has its own barcode. Scan or type the barcode of one unit, then press Enter — repeat for every unit.'),
         done?null:h('div',{key:'b',className:'field-group'},[h('label',{htmlFor:'barcode-popup-input'},'Barcode of unit '+(progress.registered+1)+' of '+progress.expected+' *'),h('input',{id:'barcode-popup-input','data-field':'barcode-'+product.id,autoFocus:true,autoComplete:'off',placeholder:'Scan or type the unit barcode',value:barcode,onChange:e=>this.setState(s=>({receivingBarcodeDrafts:{...(s.receivingBarcodeDrafts||{}),[product.id]:e.target.value},barcodePopup:{...s.barcodePopup,error:''}})),onKeyDown:e=>{if(e.key==='Enter'){e.preventDefault();save();}}})]),
-        done?null:h('div',{key:'p',className:'field-group'},[h('label',{htmlFor:'barcode-popup-price'},'Selling Price (₱) (optional)'),this.receivingPriceInput(product,product.id)]),
+        done||progress.registered>0?null:h('div',{key:'p',className:'field-group'},[h('label',{htmlFor:'barcode-popup-price'},'Selling Price (₱) *'),this.receivingPriceInput(product,product.id)]),
         progress.codes.length?h('p',{key:'c',className:'inventory-help'},'Registered: '+progress.codes.slice(-5).join(', ')+(progress.codes.length>5?' … (+'+(progress.codes.length-5)+' earlier)':'')):null,
         popup.error?h('div',{key:'e',role:'alert',className:'alert'},popup.error):null,
         h('div',{key:'a',className:'dialog-actions'},[btn(done?'Close':'Cancel',this.closeBarcodePopup),done?null:btn('Register Unit',save,'primary')]),
@@ -2795,9 +2788,9 @@ this.setState({...view?.tabs,role,authStep:"in",screen:view?.screen||d,authentic
     const product=(this.state.productsLocal||this.state.data?.PRODUCTS||[]).find(p=>Number(p.id)===Number(productId));
     const price=this.state.receivingPriceDrafts?.[productId]??product?.price;
     const hasPrice=String(price??'').trim()!==''&&Number(price)!==0;
-    if(hasPrice&&(!this.validAmount(price)||Number(price)<0)){fail('Enter a valid selling price, or leave it blank and set it later in Inventory.');return;}
+    if(progress.registered===0&&(!hasPrice||!this.validAmount(price)||Number(price)<=0)){fail('Enter the selling price for this delivery before registering the first unit.');return;}
     this.barcodeSaving=true;
-    this.authPost('/api/products/'+productId+'/unit-barcodes',{barcode,receiptId,...(hasPrice?{price:Number(price)}:{})}).then(result=>this.reloadCatalog().then(()=>this.setState(s=>({barcodePopup:result.complete?null:s.barcodePopup,receivingBarcodeDrafts:{...(s.receivingBarcodeDrafts||{}),[productId]:''}}))).then(()=>{if(result.complete)this.toast('All '+result.expected+' units registered. The item is now available at checkout.');})).catch(error=>fail(error.message)).finally(()=>{this.barcodeSaving=false;});
+    this.authPost('/api/products/'+productId+'/unit-barcodes',{barcode,receiptId,...(hasPrice&&progress.registered===0?{price:Number(price)}:{})}).then(result=>this.reloadCatalog().then(()=>this.setState(s=>({barcodePopup:result.complete?null:s.barcodePopup,receivingBarcodeDrafts:{...(s.receivingBarcodeDrafts||{}),[productId]:''}}))).then(()=>{if(result.complete)this.toast('All '+result.expected+' units registered. The item is now available at checkout.');})).catch(error=>fail(error.message)).finally(()=>{this.barcodeSaving=false;});
   };
   deliveryOverdue(order){
     const expected=String(order.expectedDeliveryDate||'').slice(0,10),today=this.state.data?.BUSINESS_DATE;
@@ -3224,20 +3217,20 @@ this.setState({...view?.tabs,role,authStep:"in",screen:view?.screen||d,authentic
         this.state.barcodePopup?this.buildBarcodePopup():null,
       ]);
     } else if(invTab==="categories"){
-      // Selling prices are per batch. Stock sells first-in-first-out, so the oldest batch is listed (and sold) first.
+      // Selling prices are declared when the item's barcodes are registered and are per batch; this list is read-only. Oldest batch first.
       const list=(this.state.productsLocal||data.PRODUCTS).filter(p=>p.status!=="Inactive"&&!p.archivedAt&&this.sellableStock(p)>0);
       const batchesOf=id=>(data.PRODUCT_BATCHES||[]).filter(b=>Number(b.productId)===Number(id));
       const rows=[];
       list.forEach(p=>{
         const batches=batchesOf(p.id);
-        if(!batches.length){rows.push(tr([td(p.id),td(this.productLabel(p)),td('—'),td(p.category||"—"),td(p.stockUnit||p.unit||"Not set"),td(this.sellableStock(p)),td(Number(p.productPrice??p.price)>0?peso(p.productPrice??p.price):'Price not set'),td(btn('Edit Selling Price',this.setPriceEditTarget(p.id,'price')))],'p'+p.id));return;}
+        if(!batches.length){rows.push(tr([td(p.id),td(this.productLabel(p)),td('—'),td(p.category||"—"),td(p.stockUnit||p.unit||"Not set"),td(this.sellableStock(p)),td(Number(p.productPrice??p.price)>0?peso(p.productPrice??p.price):'Price not set')],'p'+p.id));return;}
         batches.forEach((b,i)=>{
           const price=b.sellingPrice!=null?Number(b.sellingPrice):Number(b.productPrice);
           rows.push(tr([td(p.id),td(this.productLabel(p)),td('Batch '+(i+1)+(b.receivedDate?' · received '+String(b.receivedDate).slice(0,10):'')),td(p.category||"—"),td(p.stockUnit||p.unit||"Not set"),
-            td(Number(b.quantityRemaining)),td(price>0?peso(price):'Price not set'),td(btn('Edit Selling Price',this.setBatchPriceEditTarget(b.id)))],'b'+b.id));
+            td(Number(b.quantityRemaining)),td(price>0?peso(price):'Price not set')],'b'+b.id));
         });
       });
-      body=this.recordTable("inventory-products-list",["Product ID","Product Name","Batch","Category","Stock Unit","Stock Qty","Selling Price","Actions"],rows);
+      body=this.recordTable("inventory-products-list",["Product ID","Product Name","Batch","Category","Stock Unit","Stock Qty","Selling Price"],rows);
     } else {
       body=this.buildStockBalance();
     }
@@ -3276,7 +3269,7 @@ this.setState({...view?.tabs,role,authStep:"in",screen:view?.screen||d,authentic
   }
   buildPriceEditModal(){
     const {priceEditTarget,priceEditValue,priceEditReason,productsLocal}=this.state; const p=productsLocal.find(pp=>pp.id===priceEditTarget.productId);
-    const fieldLabel={cost:"Unit Cost",unitPrice:"Unit Cost",price:"Selling Price",batch:"Batch Selling Price"}[priceEditTarget.field];
+    const fieldLabel={cost:"Unit Cost",unitPrice:"Unit Cost",price:"Selling Price"}[priceEditTarget.field];
     return React.createElement("div",{style:{position:"fixed",inset:0,background:"rgba(15,31,74,0.38)",display:"flex",alignItems:"center",justifyContent:"center",zIndex:50}},
       React.createElement("div",{style:{width:360,maxWidth:'calc(100vw - 32px)',maxHeight:'calc(100dvh - 32px)',overflowY:'auto',background:"#fff",borderRadius:14,padding:20}},[
         React.createElement("div",{key:"t",style:{fontWeight:800,marginBottom:4}},"Edit "+fieldLabel),

@@ -166,26 +166,6 @@ class ProductController extends Controller
         return response()->json(['message' => 'Barcode assigned.', 'product' => $product]);
     }
 
-    /** Sets the selling price of one batch. Stock is sold first-in-first-out, so each batch is priced on its own. */
-    public function updateBatchPrice(Request $request, string $id): JsonResponse
-    {
-        InventoryRules::authorize($request);
-        abort_unless(ctype_digit($id), 404);
-        $data = $request->validate([
-            'price' => ['required', 'numeric', 'decimal:0,2', 'gt:0', 'max:99999999.99'],
-            'reason' => ['required', 'string', 'max:500'],
-        ]);
-        return DB::transaction(function () use ($request, $id, $data) {
-            InventoryRules::lockActor($request);
-            $batch = \App\Services\WorkspaceRead::table('inventory_batches')->where('id', $id)->lockForUpdate()->first();
-            abort_unless($batch, 404);
-            \App\Services\WorkspaceRead::table('inventory_batches')->where('id', $id)->update(['sellingPrice' => $data['price']]);
-            InventoryRules::audit($request->user()->name, 'Changed batch selling price', (string) $batch->productId,
-                json_encode(['batch' => $batch->id, 'sellingPrice' => $batch->sellingPrice]), json_encode(['batch' => $batch->id, 'sellingPrice' => $data['price'], 'reason' => trim($data['reason'])]));
-            return response()->json(['message' => 'Batch selling price saved.']);
-        }, 3);
-    }
-
     /** Registers the unique barcode of ONE received unit; the product goes on sale once every received unit has one. */
     public function registerUnitBarcode(Request $request, string $id): JsonResponse
     {
@@ -212,13 +192,18 @@ class ProductController extends Controller
                 || \App\Services\WorkspaceRead::table('products')->whereRaw('lower(barcode) = ?', [mb_strtolower($barcode)])->exists();
             if ($taken) throw ValidationException::withMessages(['barcode' => 'This barcode is already used by another item. Every unit needs its own unique barcode.']);
             $count = (clone $units)->where('productId', $id)->where('receiptId', $data['receiptId'])->count();
+            if ($count === 0 && ! isset($data['price'])) throw ValidationException::withMessages(['price' => 'Enter the selling price when registering the first unit.']);
             if ($count >= $expected) throw ValidationException::withMessages(['barcode' => 'Every received unit already has a barcode.']);
             DB::table('product_unit_barcodes')->insert(\App\Services\WorkspaceWrite::owned([
                 'productId' => $id, 'receiptId' => $data['receiptId'], 'barcode' => $barcode, 'status' => 'In Stock', 'created_at' => now(),
             ]));
             $count++;
             $update = [];
-            if (isset($data['price'])) $update['price'] = $data['price'];
+            // The selling price is declared here, on the first unit, and belongs to this delivery's batch.
+            if (isset($data['price'])) {
+                \App\Services\WorkspaceRead::table('inventory_batches')->where('productId', $id)->where('receiptId', $data['receiptId'])->update(['sellingPrice' => $data['price']]);
+                if ((float) $product->price <= 0) $update['price'] = $data['price'];
+            }
             if ($count >= $expected) $update += ['barcode' => $barcode, 'barcodeStatus' => 'Scanned'];
             if ($update) \App\Services\WorkspaceRead::table('products')->where('id', $id)->update($update);
             InventoryRules::audit($request->user()->name, 'Registered unit barcode', $id, null, json_encode(['receiptId' => $data['receiptId'], 'barcode' => $barcode, 'registered' => $count, 'received' => $expected]));
