@@ -56,7 +56,7 @@ class FifoInventory
         }
     }
 
-    public static function returnStock(int $id, int $qty, string $reference, bool $restock = true, bool $reservationRelease = false): void
+    public static function returnStock(int $id, int $qty, string $reference, bool $restock = true, bool $reservationRelease = false): array
     {
         self::requireProduct($id);
         if (config('workspaces.enabled')) {
@@ -74,8 +74,9 @@ class FifoInventory
                 self::receive($id, $qty, max(0, (float) $product->unitPrice), now()->toDateString(), null, null, 'legacy_return', expiry: $product->expiry);
             }
 
-            return;
+            return [];
         }
+        $taken = [];
         foreach ($allocations as $a) {
             abort_unless(WorkspaceRead::table('inventory_batches')->where('id', $a->batchId)->where('productId', $id)->exists(), 403);
             $take = min($qty, $a->quantity - $a->returnedQuantity);
@@ -88,6 +89,7 @@ class FifoInventory
                 WorkspaceRead::table('inventory_batches')->where('id', $a->batchId)->increment('quantityRemaining', $take);
             }
             WorkspaceRead::table('inventory_allocations')->where('id', $a->id)->increment('returnedQuantity', $take);
+            $taken[$a->batchId] = ($taken[$a->batchId] ?? 0) + $take;
             $qty -= $take;
             if ($qty === 0) {
                 break;
@@ -96,6 +98,9 @@ class FifoInventory
         if ($qty > 0) {
             throw ValidationException::withMessages(['stock' => 'Returned quantity exceeds the original FIFO allocation.']);
         }
+
+        // Batch id => quantity returned from it, so callers can trace returned goods to their batch.
+        return $taken;
     }
 
     private static function requireProduct(int $productId): object

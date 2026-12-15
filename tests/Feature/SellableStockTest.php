@@ -169,6 +169,34 @@ class SellableStockTest extends TestCase
         $this->getJson('/api/inventory/availability')->assertJsonPath('products.0.stockOnHand', 4)->assertJsonPath('products.0.sellableStock', 0)->assertJsonPath('products.0.expiredStock', 4);
     }
 
+    public function test_damaged_refund_is_written_off_against_its_batch_and_traceable(): void
+    {
+        $batch = $this->batch(4);
+        $this->sale(3)->assertCreated();
+        $this->patchJson('/api/transactions/STOCK-SALE', ['action' => 'refund', 'refund_classification' => 'Damaged', 'reason' => 'Crushed in transit', 'manager_id' => $this->manager->id, 'manager_pin' => '1234'])->assertOk();
+
+        // Not restocked: the unit left at the sale and does not come back.
+        $this->assertSame(1, (int) DB::table('products')->where('id', 1)->value('stock'));
+        $this->assertSame(1, (int) DB::table('inventory_batches')->where('id', $batch)->value('quantityRemaining'));
+        $event = DB::table('inventory_events')->where('batchId', $batch)->first();
+        $this->assertSame('Write-off', $event->type);
+        $this->assertSame(3, (int) $event->quantity);
+        $this->assertStringContainsString('Damaged', $event->reason);
+        $this->assertStringContainsString($this->manager->name, $event->reason);
+        $this->assertNotEmpty($event->actor);
+
+        $remark = \App\Services\InventoryLedger::describe(collect([(object) ['referenceType' => 'refund_write_off', 'referenceId' => 'STOCK-SALE', 'productId' => 1, 'quantityChange' => 0]]))->first()->remarks;
+        $this->assertStringContainsString('3 returned and written off (Damaged)', $remark);
+    }
+
+    public function test_restocked_refund_does_not_create_a_write_off(): void
+    {
+        $this->batch(4);
+        $this->sale(2)->assertCreated();
+        $this->patchJson('/api/transactions/STOCK-SALE', ['action' => 'refund', 'refund_classification' => 'Cancellation', 'reason' => 'Changed mind', 'manager_id' => $this->manager->id, 'manager_pin' => '1234'])->assertOk();
+        $this->assertDatabaseCount('inventory_events', 0);
+    }
+
     public function test_inactive_category_mismatched_balances_and_manual_quantities_fail_closed(): void
     {
         $this->batch(2);

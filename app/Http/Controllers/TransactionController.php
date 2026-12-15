@@ -210,7 +210,17 @@ class TransactionController extends Controller
                     $product->stock = $after;
                 }
                 if (! $restock) {
-                    FifoInventory::returnStock($line->productId, $return['qty'], $uuid, false);
+                    $batches = FifoInventory::returnStock($line->productId, $return['qty'], $uuid, false);
+                    // Returned goods that are not restocked are written off against the batch they came from, so the
+                    // manager can see them under Stock Issues / Returns and in the supplier's Stock Movement.
+                    foreach ($batches as $batchId => $written) {
+                        DB::table('inventory_events')->insert(WorkspaceWrite::owned([
+                            'requestKey' => (string) \Illuminate\Support\Str::uuid(), 'batchId' => $batchId, 'productId' => $line->productId,
+                            'type' => 'Write-off', 'quantity' => $written, 'destination' => null,
+                            'reason' => ucfirst($action).' (not restocked): '.($classification ?? $data['reason']).'. Transaction '.(\App\Services\TransactionNumber::map([$uuid])[$uuid] ?? $uuid).' approved by '.$manager->name.'.',
+                            'actor' => $request->user()->name, 'created_at' => now(),
+                        ]));
+                    }
                     if ($action === 'refund') {
                         $product = $products->get($line->productId);
                         if (! $product) {
