@@ -49,6 +49,27 @@ class BetterStackMonitoringTest extends TestCase
         Http::assertSent(fn($r)=>str_contains($r->url(), '/sla') && str_contains($r->url(), 'from=2026-12-15') && str_contains($r->url(), 'to=2026-12-15'));
     }
 
+    public function test_today_is_counted_from_midnight_in_manila_using_incidents(): void
+    {
+        // 3:10 AM Manila: only 3h10m (11400s) have passed today.
+        $this->travelTo(\Carbon\CarbonImmutable::parse('2026-12-16 03:10:00', 'Asia/Manila'));
+        Http::fake([
+            '*/api/v8/incidents*'=>Http::response(['data'=>[
+                // Started yesterday evening and ended at 12:30 AM today: only 30 minutes count.
+                ['attributes'=>['started_at'=>'2026-12-15T15:00:00Z', 'resolved_at'=>'2026-12-15T16:30:00Z']],
+                // Ongoing since 3:00 AM: 10 minutes count.
+                ['attributes'=>['started_at'=>'2026-12-15T19:00:00Z', 'resolved_at'=>null]],
+                // Fully before today: ignored.
+                ['attributes'=>['started_at'=>'2026-12-14T01:00:00Z', 'resolved_at'=>'2026-12-14T02:00:00Z']],
+            ], 'pagination'=>['next'=>null]]),
+            '*/5173244'=>Http::response(['data'=>['id'=>'5173244','attributes'=>['status'=>'up','last_checked_at'=>now()->subSeconds(10)->toIso8601String(),'check_frequency'=>180]]]),
+        ]);
+        $data = app(BetterStackMonitoring::class)->snapshot();
+        $this->assertSame(2400, $data['downtime_seconds']);
+        $this->assertSame(11400 - 2400, $data['uptime_seconds']);
+        $this->assertSame(round(9000 / 11400 * 100, 4), $data['uptime_percentage']);
+    }
+
     public function test_stale_checks_are_not_reported_as_up(): void
     {
         $this->fake('up', 1000);
