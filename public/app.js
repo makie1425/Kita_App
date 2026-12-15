@@ -1073,6 +1073,16 @@ this.setState({...view?.tabs,role,authStep:"in",screen:view?.screen||d,authentic
     const h=React.createElement;
     return h('div',{className:'purchase-filters'},[h('label',null,['Notification Window (days)',h('input',{type:'number',min:0,max:365,value:this.state.expiryAlertDays??this.state.data?.EXPIRY_ALERT_DAYS??30,onChange:e=>this.setState({expiryAlertDays:e.target.value})})]),btn('Save Alert Window',this.saveExpiryWindow)]);
   }
+  // Where the stock of each product in a batch went, in totals by kind of movement (not per transaction).
+  buildBatchMovement(items){
+    const h=React.createElement,total=key=>items.reduce((sum,b)=>sum+Number(b.movement?.[key]||0),0);
+    const columns=[['Received','received'],['Sold','sold'],['Returned to Stock','returnedToStock'],['Written Off','writtenOff'],['Disposed','disposed'],['Returned to Supplier','supplierReturned'],['Transferred','transferred'],['Other Adjustments','other'],['On Hand','onHand']];
+    return h('section',{className:'batch-movement','aria-label':'Batch movement'},[
+      h('h3',null,'Batch Movement'),
+      table(['Product Name',...columns.map(([label])=>label)],[...items.map(b=>tr([td(b.name),...columns.map(([,key])=>td(Number(b.movement?.[key]||0).toLocaleString('en-PH')))],b.id)),...(items.length>1?[tr([td('All products',{fontWeight:700}),...columns.map(([,key])=>td(total(key).toLocaleString('en-PH'),{fontWeight:700}))],'total')]:[])]),
+      h('p',{className:'report-filter-hint'},'Totals for this batch by kind of movement. Individual transactions are not listed. Stock that was sold and later returned counts under both Sold and Returned to Stock.')
+    ]);
+  }
   buildRecallTrace(){
     const h=React.createElement;
     const batches=this.state.inventoryWorkflows?.batches||[];
@@ -2898,7 +2908,8 @@ this.setState({...view?.tabs,role,authStep:"in",screen:view?.screen||d,authentic
     rows.forEach(row=>{const batch=row.batchNumber||'Unnumbered batch #'+row.id;if(!groups.has(batch))groups.set(batch,[]);groups.get(batch).push(row);});
     return [...groups].map(([batch,items])=>({batch,items}));
   };
-  groupedBatchTables=(key,rows,headers,renderRow,options={})=>{
+  groupedBatchTables=(key,rows,headers,renderRow,allOptions={})=>{
+    const {dialogExtra,...options}=allOptions;
     const h=React.createElement,groups=this.inventoryBatchGroups(rows);
     const close=()=>this.setState({viewingBatch:null});
     return groups.length?h('div',{className:'inventory-batch-groups'},groups.map(({batch,items})=>{
@@ -2911,7 +2922,7 @@ this.setState({...view?.tabs,role,authStep:"in",screen:view?.screen||d,authentic
         ]),
         this.state.viewingBatch===id?h('dialog',{className:'inventory-batch-dialog','aria-label':'Batch '+batch,ref:node=>{if(node&&!node.open)node.showModal();},onCancel:e=>{e.preventDefault();close();}},[
           h('div',{className:'inventory-batch-dialog-header'},[h('div',null,[h('h2',null,batch),h('p',null,summary)]),h('div',{className:'inventory-batch-actions'},[h('button',{type:'button',className:'kita-button',autoFocus:true,onClick:close},'Close')])]),
-          h('div',{className:'inventory-batch-dialog-body',tabIndex:0,'aria-label':'Batch items, scroll for more'},this.recordTable(id,headers,items.map(renderRow),options)),
+          h('div',{className:'inventory-batch-dialog-body',tabIndex:0,'aria-label':'Batch items, scroll for more'},[this.recordTable(id,headers,items.map(renderRow),options),dialogExtra?dialogExtra(items):null]),
           h('footer',{className:'inventory-batch-dialog-footer'},[print()]),
         ]):null,
       ]);
@@ -2948,7 +2959,7 @@ this.setState({...view?.tabs,role,authStep:"in",screen:view?.screen||d,authentic
       recall?this.groupedBatchTables('recall-stock',visibleRecallBatches,['Product Name','Supplier reference','On hand','Unit','Expiration Date','Status','Actions'],b=>tr([
         td(b.name),td(supplierLotLabel(b.lotNumber)),td(b.stockOnHand??b.quantityRemaining),td(b.stockUnit),td(b.expiryDate||'No expiration'),td(b.recalled?'Recalled':b.eligibility||'Available'),
         td(btn(b.recalled?'Release recall':'Recall batch',async()=>{const reason=String(this.state.recallReason||'').trim();if(!reason){this.toast('Enter the recall reason first.','error');this.setState({viewingBatch:null},()=>markFields([['recallReason','Recall reason is required.']]));return;}if(!await this.requestConfirmation((b.recalled?'Release recall for ':'Recall ')+(b.batchNumber||b.id)+'? Physical stock is unchanged.'))return;await this.saveInventoryWorkflow('events',{requestKey:crypto.randomUUID(),type:b.recalled?'Release recall':'Recall',batchId:Number(b.id),quantity:Number(b.quantityRemaining||0),reason,destination:null});this.setState({recallReason:''});},b.recalled?'primary':'danger'))
-      ],b.id)):null,
+      ],b.id),{dialogExtra:items=>this.buildBatchMovement(items)}):null,
       recall?null:this.recordTable('inventory-events-'+tab,['Reference','Date','Product Name','Batch','Type','Quantity Affected','Destination','Reason','Recorded By'],d.events.filter(e=>!['Recall','Release recall'].includes(e.type)).map(e=>tr([td('INV-'+e.id),td(e.created_at),td(e.name),td(e.batchNumber||'Batch #'+e.batchId),td(e.type),td(e.quantity),td(e.destination||'-'),td(e.reason),td(e.actor)],e.id)),{columnPicker:true,defaultHidden:['Destination']})]);
   }
   inventoryCondition=p=>p.stockCondition||(p.status!=='Active'?'Inactive':Number(p.stockOnHand??p.stock)===0?'Out of Stock':this.sellableStock(p)===0?'Unavailable':this.sellableStock(p)<=Number(p.minStock||0)?'Low Stock':'In Stock');

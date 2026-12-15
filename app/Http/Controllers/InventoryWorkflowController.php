@@ -25,7 +25,7 @@ class InventoryWorkflowController extends Controller
         }
 
         return response()->json([
-            'batches' => \App\Services\InventoryAvailability::batches(\App\Services\WorkspaceRead::table('inventory_batches as b')->join('products as p', 'p.id', '=', 'b.productId')->when(config('workspaces.enabled'), fn ($query) => $query->where('p.workspace_id', \App\Services\WorkspaceWrite::requireId()))->orderByDesc('b.id')->get(['b.*', 'p.name', 'p.category', 'p.stockUnit', 'p.status as productStatus', 'p.archivedAt as productArchivedAt'])),
+            'batches' => \App\Services\BatchMovement::attach(\App\Services\InventoryAvailability::batches(\App\Services\WorkspaceRead::table('inventory_batches as b')->join('products as p', 'p.id', '=', 'b.productId')->when(config('workspaces.enabled'), fn ($query) => $query->where('p.workspace_id', \App\Services\WorkspaceWrite::requireId()))->orderByDesc('b.id')->get(['b.*', 'p.name', 'p.category', 'p.stockUnit', 'p.status as productStatus', 'p.archivedAt as productArchivedAt']))),
             'events' => \App\Services\WorkspaceRead::table('inventory_events as e')->join('products as p', 'p.id', '=', 'e.productId')->join('inventory_batches as b', 'b.id', '=', 'e.batchId')->when(config('workspaces.enabled'), fn ($query) => $query->where('p.workspace_id', \App\Services\WorkspaceWrite::requireId())->where('b.workspace_id', \App\Services\WorkspaceWrite::requireId()))->orderByDesc('e.id')->get(['e.*', 'p.name', 'b.batchNumber']),
             'counts' => $counts, 'today' => now()->toDateString(),
         ])->header('Cache-Control', 'no-store');

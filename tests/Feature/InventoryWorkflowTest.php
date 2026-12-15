@@ -48,6 +48,17 @@ class InventoryWorkflowTest extends TestCase
         $this->getJson('/api/inventory/workflows')->assertOk()->assertJsonCount(2, 'events')->assertJsonPath('batches.0.batchNumber', 'B1');
     }
 
+    public function test_batch_movement_is_totalled_by_kind_not_per_transaction(): void
+    {
+        $this->postJson('/api/inventory/workflows/events', $this->event(['quantity' => 2, 'type' => 'Write-off']))->assertCreated();
+        $this->postJson('/api/inventory/workflows/events', $this->event(['quantity' => 1, 'type' => 'Disposal']))->assertCreated();
+        FifoInventory::consume(1, 1, 'checkout', 'sale-1');
+        FifoInventory::consume(1, 2, 'checkout', 'sale-2');
+        $movement = $this->getJson('/api/inventory/workflows')->assertOk()->json('batches.0.movement');
+        $this->assertSame(['received' => 10, 'sold' => 3, 'returnedToStock' => 0, 'writtenOff' => 2, 'disposed' => 1, 'supplierReturned' => 0, 'transferred' => 0, 'other' => 0, 'onHand' => 4], $movement);
+        $this->assertArrayNotHasKey('transactions', $movement);
+    }
+
     public function test_recall_requires_entire_batch(): void
     {
         $this->postJson('/api/inventory/workflows/events', $this->event(['type' => 'Recall']))->assertUnprocessable();

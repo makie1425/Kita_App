@@ -1,0 +1,11 @@
+const fs=require('fs'),vm=require('vm'),assert=require('assert/strict');
+const ctx=vm.createContext({React:{createElement:(type,props,...children)=>({type,props,children})},DCLogic:class{},window:{}});
+vm.runInContext(fs.readFileSync('public/app.js','utf8')+';globalThis.App=Component;',ctx);
+const app=new ctx.App();
+const text=n=>n==null?'':typeof n!=='object'?String(n):Array.isArray(n)?n.map(text).join(' '):text(n.children);
+const item=(id,name,movement)=>({id,name,movement});
+const items=[item(1,'Soda',{received:10,sold:3,returnedToStock:1,writtenOff:2,disposed:1,supplierReturned:0,transferred:0,other:0,onHand:5}),item(2,'Juice',{received:4,sold:1,returnedToStock:0,writtenOff:0,disposed:0,supplierReturned:0,transferred:0,other:0,onHand:3})];
+const html=text(app.buildBatchMovement(items));
+for(const word of ['Batch Movement','Received','Sold','Returned to Stock','Written Off','Disposed','Returned to Supplier','Transferred','On Hand','Soda','Juice','All products'])assert(html.includes(word),word);
+assert(html.includes('Individual transactions are not listed'));
+console.log('Batch movement shows totals per product.');
