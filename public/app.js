@@ -1475,7 +1475,7 @@ this.setState({...view?.tabs,role,authStep:"in",screen:view?.screen||d,authentic
     const value=e.target.value;
     this.setState(s=>{
       const next={...s,[field]:value};
-      return {[field]:value,registrationError:"",registrationNotice:null,regSaved:false,...(field==="regCategory"?{regSubcategoryId:"",regSupplier:"",...(!s.regEditing?{regParentId:"",regVariantLabel:""}:{})}:{}),...(field==='regParentId'&&!value?{regVariantLabel:''}:{}),...(["regUnitPrice","regQuantity"].includes(field)?{regCostPrice:this.registrationCost(next.regUnitPrice,next.regQuantity)}:{})};
+      return {[field]:value,registrationError:"",registrationNotice:null,regSaved:false,...(field==="regCategory"?{regSubcategoryId:"",regBrandId:"",regSupplier:"",...(!s.regEditing?{regParentId:"",regVariantLabel:""}:{})}:{}),...(field==='regParentId'&&!value?{regVariantLabel:''}:{}),...(field==='regSubcategoryId'&&value&&(this.state.data?.BRANDS||[]).some(b=>String(b.id)===String(s.regBrandId)&&b.subcategoryId&&String(b.subcategoryId)!==String(value))?{regBrandId:''}:{}),...(["regUnitPrice","regQuantity"].includes(field)?{regCostPrice:this.registrationCost(next.regUnitPrice,next.regQuantity)}:{})};
     });
   };
   registrationDuplicate=()=>{
@@ -3211,7 +3211,7 @@ this.setState({...view?.tabs,role,authStep:"in",screen:view?.screen||d,authentic
   };
   buildMasterTable(kind){
     const h=React.createElement,data=this.state.data;
-    return this.recordTable(kind,['Name','Main Category',...(kind==='brands'?['Subcategory']:[]),'Status','Actions'],(data[kind.toUpperCase()]||[]).map(r=>tr([td(r.name),td(r.category||'Not assigned'),...(kind==='brands'?[td((data.SUBCATEGORIES||[]).find(c=>String(c.id)===String(r.subcategoryId))?.name||'None')]:[]),td(badge(r.status)),td(this.viewButton(kind+'-'+r.id,r.name,[['Main Category',r.category||'Not assigned'],...(kind==='brands'?[['Subcategory',(data.SUBCATEGORIES||[]).find(c=>String(c.id)===String(r.subcategoryId))?.name||'None']]:[]),['Status',r.status]],[[r.status==='Active'?'Deactivate':'Activate',async()=>{if(r.status==='Active'&&!await this.requestConfirmation('Deactivate '+r.name+'?'))return;try{await this.authPost('/api/product-master/'+kind+'/'+r.id,{...r,status:r.status==='Active'?'Inactive':'Active'},'PATCH');await this.reloadCatalog();}catch(e){this.toast(e.message,'error');}},r.status==='Active'?'danger':undefined],[kind==='brands'?'Edit Brand':'Edit Subcategory',()=>this.setState({masterForm:{...r,kind}}),'primary']]))],r.id)));
+    return this.recordTable(kind,['Main Category',...(kind==='brands'?['Subcategory']:[]),'Name','Status','Actions'],[...(data[kind.toUpperCase()]||[])].sort((a,b)=>(a.category?0:1)-(b.category?0:1)||String(a.category||'').localeCompare(String(b.category||''))||String(a.name).localeCompare(String(b.name))).map(r=>tr([td(r.category||'Not assigned'),...(kind==='brands'?[td((data.SUBCATEGORIES||[]).find(c=>String(c.id)===String(r.subcategoryId))?.name||'None')]:[]),td(r.name),td(badge(r.status)),td(this.viewButton(kind+'-'+r.id,r.name,[['Main Category',r.category||'Not assigned'],...(kind==='brands'?[['Subcategory',(data.SUBCATEGORIES||[]).find(c=>String(c.id)===String(r.subcategoryId))?.name||'None']]:[]),['Status',r.status]],[[r.status==='Active'?'Deactivate':'Activate',async()=>{if(r.status==='Active'&&!await this.requestConfirmation('Deactivate '+r.name+'?'))return;try{await this.authPost('/api/product-master/'+kind+'/'+r.id,{...r,status:r.status==='Active'?'Inactive':'Active'},'PATCH');await this.reloadCatalog();}catch(e){this.toast(e.message,'error');}},r.status==='Active'?'danger':undefined],[kind==='brands'?'Edit Brand':'Edit Subcategory',()=>this.setState({masterForm:{...r,kind}}),'primary']]))],r.id)));
   }
   closeMasterModal=()=>{if(!this.masterBusy)this.setState({masterForm:null});};
   buildMasterModal(){
@@ -3250,7 +3250,7 @@ this.setState({...view?.tabs,role,authStep:"in",screen:view?.screen||d,authentic
     catch(e){if(this.inventoryLoadId===requestId)this.setState({inventoryHistoryError:e.message});}finally{if(this.inventoryLoadId===requestId)this.setState({inventoryHistoryLoading:false});}
   };
   setInventoryHistoryFilter=(key,value)=>{
-    const filters={...(this.state.inventoryFilters||{}),[key]:value,...(key==='category'?{subcategoryId:'',productId:''}:['brandId','subcategoryId','supplierId'].includes(key)?{productId:''}:{})};
+    const filters={...(this.state.inventoryFilters||{}),[key]:value,...(key==='category'?{subcategoryId:'',brandId:'',productId:''}:['brandId','subcategoryId','supplierId'].includes(key)?{productId:''}:{})};
     this.setState({inventoryFilters:filters,inventoryAppliedFilters:filters});this.loadInventoryHistory(filters);
   };
   applyInventoryFilters=()=>{const filters={...(this.state.inventoryFilters||{})};this.setState({inventoryAppliedFilters:filters});this.loadInventoryHistory(filters);};
@@ -3289,7 +3289,7 @@ this.setState({...view?.tabs,role,authStep:"in",screen:view?.screen||d,authentic
     const field=(key,label,options)=>h('label',{key},[label,options?h('select',{value:f[key]||'',onChange:e=>this.setInventoryHistoryFilter(key,e.target.value)},[h('option',{value:''},'All'),...options.map(([value,text])=>h('option',{key:value,value},text))]):h('input',{type:'date',value:f[key]||'',onChange:e=>this.setInventoryHistoryFilter(key,e.target.value)})]);
     const schema=this.inventorySchema(kind),rows=this.inventoryRows(kind),busy=this.state.inventoryHistoryLoading,blocked=!history||busy||!!this.state.inventoryHistoryError;
     const item=f.productId?d.PRODUCTS.find(p=>String(p.id)===String(f.productId)):null,grouped=kind==='batches';
-    const filterFields=[field('category','Category',d.CATEGORIES.map(c=>[c.name,c.name])),this.buildSubcategorySelect(f.category,f.subcategoryId,e=>this.setInventoryHistoryFilter('subcategoryId',e.target.value),{includeInactive:true}),field('brandId','Brand',(d.BRANDS||[]).map(c=>[c.id,c.name])),field('productId','Product Name',d.PRODUCTS.filter(p=>(!f.category||p.category===f.category)&&(!f.subcategoryId||String(p.subcategoryId)===String(f.subcategoryId))&&(!f.brandId||String(p.brandId)===String(f.brandId))&&(kind==='batches'||!f.supplierId||String(p.supplierId)===String(f.supplierId))).map(c=>[c.id,c.name+' #'+c.id])),field('supplierId',kind==='batches'?'Receipt supplier':'Default item supplier',d.SUPPLIERS.map(c=>[c.id,c.name])),...(kind==='products'?[field('lowStock','Stock Filter',[['1','At or below minimum stock']])]:[field('from',kind==='movements'?'Posted from':'Receipt date from'),field('to',kind==='movements'?'Posted to':'Receipt date to')]),kind==='movements'?field('movementType','Transaction Type',Object.entries(history?.movementTypes||{})):null];
+    const filterFields=[field('category','Category',d.CATEGORIES.map(c=>[c.name,c.name])),this.buildSubcategorySelect(f.category,f.subcategoryId,e=>this.setInventoryHistoryFilter('subcategoryId',e.target.value),{includeInactive:true}),field('brandId','Brand',this.brandFilterOptions(f.category)),field('productId','Product Name',d.PRODUCTS.filter(p=>(!f.category||p.category===f.category)&&(!f.subcategoryId||String(p.subcategoryId)===String(f.subcategoryId))&&(!f.brandId||String(p.brandId)===String(f.brandId))&&(kind==='batches'||!f.supplierId||String(p.supplierId)===String(f.supplierId))).map(c=>[c.id,c.name+' #'+c.id])),field('supplierId',kind==='batches'?'Receipt supplier':'Default item supplier',d.SUPPLIERS.map(c=>[c.id,c.name])),...(kind==='products'?[field('lowStock','Stock Filter',[['1','At or below minimum stock']])]:[field('from',kind==='movements'?'Posted from':'Receipt date from'),field('to',kind==='movements'?'Posted to':'Receipt date to')]),kind==='movements'?field('movementType','Transaction Type',Object.entries(history?.movementTypes||{})):null];
     const keyed=key=>filterFields.find(node=>node&&node.key===key);
     const primary=['productId','movementType','from','to','lowStock'],main=primary.map(keyed).filter(Boolean),more=filterFields.filter(node=>node&&!primary.includes(node.key));
     const actions=h('div',{key:'export',className:'inventory-export-actions'},[h('button',{key:'csv',type:'button',className:'kita-button',disabled:blocked,onClick:this.exportInventoryHistory(kind)},'Download CSV'),h('button',{key:'print',type:'button',className:'kita-button',disabled:blocked,onClick:this.printInventoryHistory(kind)},'Print Inventory Report')]);
@@ -3327,6 +3327,16 @@ this.setState({...view?.tabs,role,authStep:"in",screen:view?.screen||d,authentic
       ]);
   }
   subcategoriesFor=(category,includeInactive=false)=>(this.state.data.SUBCATEGORIES||[]).filter(c=>c.category===category&&(includeInactive||c.status==='Active'));
+  // Filter list: only the chosen category's brands, and the category is named when the same brand exists in more than one.
+  brandFilterOptions(category){
+    const all=this.state.data?.BRANDS||[],list=all.filter(b=>!category||!b.category||b.category===category);
+    const counts=new Map();all.forEach(b=>{const k=String(b.name).trim().toLowerCase();counts.set(k,(counts.get(k)||0)+1);});
+    return list.slice().sort((x,y)=>String(x.name).localeCompare(String(y.name))).map(b=>[b.id,b.name+(!category&&b.category&&counts.get(String(b.name).trim().toLowerCase())>1?' ('+b.category+')':'')]);
+  }
+  // Brands that belong to the chosen category (and subcategory). Older brands with no category stay available until they are assigned.
+  brandsForRegistration(category,subcategoryId,selectedId){
+    return (this.state.data?.BRANDS||[]).filter(b=>String(b.id)===String(selectedId||'')||(b.status==='Active'&&(!b.category||b.category===category)&&(!b.subcategoryId||!subcategoryId||String(b.subcategoryId)===String(subcategoryId)))).sort((a,b)=>String(a.name).localeCompare(String(b.name)));
+  }
   buildSubcategorySelect(category,value,onChange,{registration=false,includeInactive=false}={}){
     const h=React.createElement,options=this.subcategoriesFor(category,includeInactive);
     const placeholder=!category?'Select category first':!options.length?'No subcategories':registration?'No subcategory (optional)':'All subcategories';
@@ -3400,9 +3410,9 @@ this.setState({...view?.tabs,role,authStep:"in",screen:view?.screen||d,authentic
         h("legend",null,"Product details"),
         h("div",{className:"form-grid"},[
           field("regProductName","Product name",{required:true,placeholder:"e.g. Organic Almond Milk 1L"}),
-          h('div',{key:'brand',className:'field-group'},[h('label',{htmlFor:'registration-regBrandId'},['Brand',h('span',{className:'required-marker','aria-hidden':true},' *')]),h("select",{id:'registration-regBrandId','data-field':'regBrandId',required:true,"aria-required":true,value:s.regBrandId||"",onChange:this.setRegField("regBrandId")},[h("option",{value:""},"Select brand"),...(data.BRANDS||[]).filter(b=>b.status==="Active").map(b=>h("option",{value:b.id,key:b.id},b.name))])]),
           select("regCategory","Category",data.CATEGORIES.filter(c=>c.status==="Active").map(c=>c.name),true),
           this.buildSubcategorySelect(s.regCategory,s.regSubcategoryId,this.setRegField("regSubcategoryId"),{registration:true}),
+          h('div',{key:'brand',className:'field-group'},[h('label',{htmlFor:'registration-regBrandId'},['Brand',h('span',{className:'required-marker','aria-hidden':true},' *')]),h("select",{id:'registration-regBrandId',disabled:!s.regCategory,'data-field':'regBrandId',required:true,"aria-required":true,value:s.regBrandId||"",onChange:this.setRegField("regBrandId")},[h("option",{value:""},s.regCategory?"Select brand":"Select category first"),...this.brandsForRegistration(s.regCategory,s.regSubcategoryId,s.regBrandId).map(b=>h("option",{value:b.id,key:b.id},b.name))])]),
           field("regSize","Size",{type:"number",step:"0.001",placeholder:'e.g. 500'}),
           measurement,
           select("regStockUnit","Stock unit",units,true),
@@ -3684,7 +3694,7 @@ this.setState({...view?.tabs,role,authStep:"in",screen:view?.screen||d,authentic
     this.reportFilterTimer=setTimeout(()=>{if(this.state.screen==='admReports')this.generateReport();},300);
   };
   clearReportDates=()=>this.setState(s=>({reportFilters:{...s.reportFilters,from:'',to:''},reportFilterOpen:null}),this.scheduleReport);
-  setReportFilter=(key,value)=>{if(key==='type'){this.reportRequestId=(this.reportRequestId||0)+1;this.reportController?.abort();}return this.setState(s=>({reportFilters:{...(s.reportFilters||{type:'sales'}),[key]:value,...(key==='category'?{subcategoryId:'',productId:''}:['brandId','subcategoryId','supplierId','type'].includes(key)?{productId:''}:{}),...(key==='type'?{batch:'',supplierId:'',status:'',audit:'',expiryStatus:'',lowStock:'',paymentMode:'',manager:'',category:'',brandId:'',subcategoryId:'',...(value==='inventory'?{from:'',to:''}:{})}:{})},reportFilterOpen:['from','to'].includes(key)?s.reportFilterOpen:null,...(key==='type'?{reportResult:null,reportAppliedFilters:null,reportError:'',reportLoading:false}:{})}),this.scheduleReport);};
+  setReportFilter=(key,value)=>{if(key==='type'){this.reportRequestId=(this.reportRequestId||0)+1;this.reportController?.abort();}return this.setState(s=>({reportFilters:{...(s.reportFilters||{type:'sales'}),[key]:value,...(key==='category'?{subcategoryId:'',brandId:'',productId:''}:['brandId','subcategoryId','supplierId','type'].includes(key)?{productId:''}:{}),...(key==='type'?{batch:'',supplierId:'',status:'',audit:'',expiryStatus:'',lowStock:'',paymentMode:'',manager:'',category:'',brandId:'',subcategoryId:'',...(value==='inventory'?{from:'',to:''}:{})}:{})},reportFilterOpen:['from','to'].includes(key)?s.reportFilterOpen:null,...(key==='type'?{reportResult:null,reportAppliedFilters:null,reportError:'',reportLoading:false}:{})}),this.scheduleReport);};
   resetReportFilters=()=>this.setState({reportFilters:{type:this.state.reportFilters?.type||'sales'},reportFilterOpen:null},this.scheduleReport);
   generateReport=async()=>{
     clearTimeout(this.reportFilterTimer);
@@ -3850,7 +3860,7 @@ this.setState({...view?.tabs,role,authStep:"in",screen:view?.screen||d,authentic
       ['People',[['cashier_performance','Cashier performance','Sales, refunds, voids and cash over/short per cashier.'],['manager_performance','Manager performance','Approvals, requests and deliveries handled per manager.']]],
     ];
     const products=d.PRODUCTS.filter(p=>(!f.category||p.category===f.category)&&(!f.subcategoryId||String(p.subcategoryId)===String(f.subcategoryId))&&(!f.brandId||String(p.brandId)===String(f.brandId))&&(['receipts','batches','purchases','receiving','expiry'].includes(f.type)||!f.supplierId||String(p.supplierId)===String(f.supplierId)));
-    const facets=[['category','Category',d.CATEGORIES.map(c=>[c.name,c.name])],['subcategoryId','Subcategory',this.subcategoriesFor(f.category,true).map(c=>[c.id,c.name])],['brandId','Brand',(d.BRANDS||[]).map(b=>[b.id,b.name])],['supplierId','Supplier',d.SUPPLIERS.map(p=>[p.id,p.name])],['productId','Product Name',products.map(p=>[p.id,this.productLabel(p)+' #'+p.id])]].filter(([key])=>f.type!=='general'&&!['cashier_performance','manager_performance','payments','write_offs','disposals','voided_sales','exchanged_sales'].includes(f.type)&&(!['supplier_book','payables'].includes(f.type)||key==='supplierId'));
+    const facets=[['category','Category',d.CATEGORIES.map(c=>[c.name,c.name])],['subcategoryId','Subcategory',this.subcategoriesFor(f.category,true).map(c=>[c.id,c.name])],['brandId','Brand',this.brandFilterOptions(f.category)],['supplierId','Supplier',d.SUPPLIERS.map(p=>[p.id,p.name])],['productId','Product Name',products.map(p=>[p.id,this.productLabel(p)+' #'+p.id])]].filter(([key])=>f.type!=='general'&&!['cashier_performance','manager_performance','payments','write_offs','disposals','voided_sales','exchanged_sales'].includes(f.type)&&(!['supplier_book','payables'].includes(f.type)||key==='supplierId'));
     const selected=facets.filter(([key])=>f[key]);
     const activeCount=selected.length+(f.status?1:0)+(f.audit?1:0)+(f.expiryStatus?1:0)+(f.lowStock?1:0)+(f.from||f.to?1:0)+(f.batch?1:0)+(f.manager?1:0)+(f.paymentMode?1:0);
     const open=s.reportFilterOpen,facet=facets.find(([key])=>key===open);

@@ -234,6 +234,17 @@ class ProductController extends Controller
             'price.gt' => 'Selling price must be greater than zero.',
             'stock.integer' => 'Quantity must be a whole number.', 'stock.min' => 'Quantity must not be negative.',
         ]);
+        // A brand that belongs to a category can only be used with that category. Unchanged older records are left alone.
+        $brandChanged = ! $current || (int) ($current->brandId ?? 0) !== (int) ($validated['brandId'] ?? 0) || (string) ($current->category ?? '') !== (string) $validated['category'];
+        if ($brandChanged && ! empty($validated['brandId'])) {
+            $brand = \App\Services\WorkspaceRead::table('brands')->where('id', $validated['brandId'])->first();
+            if ($brand && filled($brand->category) && $brand->category !== $validated['category']) {
+                throw ValidationException::withMessages(['brandId' => 'This brand belongs to '.$brand->category.'. Choose a brand for '.$validated['category'].'.']);
+            }
+            if ($brand && ! empty($brand->subcategoryId) && ! empty($validated['subcategoryId']) && (int) $brand->subcategoryId !== (int) $validated['subcategoryId']) {
+                throw ValidationException::withMessages(['brandId' => 'This brand belongs to a different subcategory.']);
+            }
+        }
         $validated['stock'] = isset($validated['stock']) ? (int) $validated['stock'] : null;
         $validated['vatClass'] = $validated['vatClass'] ?? 'VAT-Exempt';
         // Current stock may differ from the initial registration quantity after movements.

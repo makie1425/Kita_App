@@ -10,6 +10,7 @@ use Database\Seeders\RetailSubcategorySeeder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 
 class ProductMasterController extends Controller
 {
@@ -66,13 +67,19 @@ class ProductMasterController extends Controller
         if ($kind === 'subcategories') {
             $rules['category'] = ['required', Rule::exists('categories', 'name')->where('status', 'Active')->where(fn ($q) => WorkspaceWrite::scopeValidation($q))];
         }
-        $request->merge(['name' => trim((string) $request->input('name'))]);
+        $request->merge(['name' => trim(preg_replace('/\s+/u', ' ', (string) $request->input('name')))]);
         $data = $request->validate($rules);
-        $unique = Rule::unique($kind, 'name')->ignore($id)->where(fn ($q) => WorkspaceWrite::scopeValidation($q));
-        if ($kind === 'subcategories') {
-            $unique->where('category', $data['category']);
+        if (! preg_match('/[\p{L}\p{N}]/u', $data['name'])) {
+            throw ValidationException::withMessages(['name' => 'Enter a name with at least one letter or number.']);
         }
-        $request->validate(['name' => [$unique]]);
+        // The same name may exist in another category, but never twice in one (letter case and extra spaces ignored).
+        $normalized = mb_strtolower(preg_replace('/\s+/u', ' ', $data['name']));
+        $duplicate = WorkspaceRead::table($kind)->when($id, fn ($q) => $q->where('id', '!=', $id))
+            ->when($kind === 'subcategories' || filled($data['category'] ?? null), fn ($q) => $q->where('category', $data['category']))
+            ->whereRaw("LOWER(TRIM(name)) = ?", [$normalized])->exists();
+        if ($duplicate) {
+            throw ValidationException::withMessages(['name' => 'This '.($kind === 'brands' ? 'brand' : 'subcategory').' already exists'.(filled($data['category'] ?? null) ? ' in '.$data['category'] : '').'.']);
+        }
 
         return DB::transaction(function () use ($request, $kind, $id, $data) {
             InventoryRules::lockActor($request);
