@@ -2686,16 +2686,38 @@ this.setState({...view?.tabs,role,authStep:"in",screen:view?.screen||d,authentic
   }
   receivingActivity=order=>String(order.received_at||(order.receipts||[]).map(r=>r.received_at||r.date||'').sort().at(-1)||order.request?.approved_at||order.created||'');
   receivingPriceInput=(product,id,disabled=false)=>React.createElement('input',{type:'number',min:'0.01',step:'0.01','aria-label':'Selling price (optional) for '+(product?.name||id),placeholder:'Optional',value:this.state.receivingPriceDrafts?.[id]??product?.price??'',disabled,onChange:e=>this.setState(s=>({receivingPriceDrafts:{...(s.receivingPriceDrafts||{}),[id]:e.target.value}}))});
-  assignReceivedBarcode=async(productId,receiptId)=>{
+  openBarcodePopup=(productId,receiptId)=>this.setState(s=>({barcodePopup:{productId,receiptId,error:''},receivingBarcodeDrafts:{...(s.receivingBarcodeDrafts||{}),[productId]:''}}));
+  closeBarcodePopup=()=>{if(!this.barcodeSaving)this.setState({barcodePopup:null});};
+  // One item at a time: a popup to scan or type its unique barcode.
+  buildBarcodePopup(){
+    const h=React.createElement,popup=this.state.barcodePopup,products=this.state.productsLocal||this.state.data?.PRODUCTS||[];
+    const product=products.find(p=>Number(p.id)===Number(popup.productId));if(!product)return null;
+    const barcode=String(this.state.receivingBarcodeDrafts?.[product.id]||''),save=()=>this.assignReceivedBarcode(product.id,popup.receiptId,true);
+    return h('div',{key:'barcode-popup',style:{position:'fixed',inset:0,background:'rgba(15,31,74,0.38)',display:'flex',alignItems:'center',justifyContent:'center',zIndex:50,padding:16},onKeyDown:e=>{if(e.key==='Escape')this.closeBarcodePopup();}},
+      h('div',{role:'dialog','aria-modal':true,'aria-labelledby':'barcode-popup-title',className:'category-dialog',style:{width:440,maxWidth:'100%',maxHeight:'90vh',overflowY:'auto',background:'#fff',padding:24}},[
+        h('h2',{key:'t',id:'barcode-popup-title',className:'panel-title'},'Register Barcode'),
+        h('dl',{key:'d',className:'receiving-transaction-details'},[['Item',this.productLabel(product)],['Product ID',product.id],['Receiving No.',popup.receiptId],['Received',Number(product.stockOnHand??product.stock??0)+' '+(product.stockUnit||product.unit||'')]].map(([label,value])=>h('div',{key:label},[h('dt',null,label),h('dd',null,String(value))]))),
+        h('div',{key:'b',className:'field-group'},[h('label',{htmlFor:'barcode-popup-input'},'Barcode *'),h('input',{id:'barcode-popup-input','data-field':'barcode-'+product.id,autoFocus:true,autoComplete:'off',placeholder:'Scan or type the unique barcode',value:barcode,onChange:e=>this.setState(s=>({receivingBarcodeDrafts:{...(s.receivingBarcodeDrafts||{}),[product.id]:e.target.value},barcodePopup:{...s.barcodePopup,error:''}})),onKeyDown:e=>{if(e.key==='Enter'){e.preventDefault();save();}}})]),
+        h('div',{key:'p',className:'field-group'},[h('label',{htmlFor:'barcode-popup-price'},'Selling Price (₱) (optional)'),this.receivingPriceInput(product,product.id)]),
+        popup.error?h('div',{key:'e',role:'alert',className:'alert'},popup.error):null,
+        h('div',{key:'a',className:'dialog-actions'},[btn('Cancel',this.closeBarcodePopup),btn('Register Barcode',save,'primary')]),
+      ]));
+  }
+  assignReceivedBarcode=async(productId,receiptId,fromPopup=false)=>{
     const barcode=String(this.state.receivingBarcodeDrafts?.[productId]||'').trim();
+    const fail=message=>{if(fromPopup)this.setState(s=>({barcodePopup:s.barcodePopup?{...s.barcodePopup,error:message}:null}));else this.toast(message,'error');};
     markFields([['barcode-'+productId,barcode?'':'Barcode is required.']]);
-    if(!barcode){this.toast('Enter the barcode before assigning it.','error');return;}
+    if(!barcode){fail('Enter the barcode before registering it.');return;}
+    const taken=(this.state.productsLocal||this.state.data?.PRODUCTS||[]).find(p=>Number(p.id)!==Number(productId)&&String(p.barcode||'').trim().toLowerCase()===barcode.toLowerCase());
+    if(taken){fail('This barcode already belongs to '+this.productLabel(taken)+'. Every item needs its own unique barcode.');return;}
+    if(this.barcodeSaving)return;
     const product=(this.state.productsLocal||this.state.data?.PRODUCTS||[]).find(p=>Number(p.id)===Number(productId));
     const price=this.state.receivingPriceDrafts?.[productId]??product?.price;
     const hasPrice=String(price??'').trim()!==''&&Number(price)!==0;
-    if(hasPrice&&(!this.validAmount(price)||Number(price)<0)){this.toast('Enter a valid selling price, or leave it blank and set it later in Inventory.','error');return;}
-    if(!await this.requestConfirmation('Assign barcode '+barcode+' to '+this.productLabel(product||{name:'product '+productId})+(hasPrice?' at '+peso(Number(price)):'')+'?',{title:'Assign Barcode',confirmLabel:'Assign'}))return;
-    this.authPost('/api/products/'+productId+'/barcode',{barcode,receiptId,...(hasPrice?{price:Number(price)}:{})}).then(()=>this.reloadCatalog()).then(()=>this.setState(s=>({receivingBarcodeDrafts:{...(s.receivingBarcodeDrafts||{}),[productId]:''},receivingPriceDrafts:{...(s.receivingPriceDrafts||{}),[productId]:undefined}}))).then(()=>this.toast(hasPrice?'Barcode and selling price saved.':'Barcode saved. Set the selling price in Inventory.')).catch(error=>this.toast(error.message,'error'));
+    if(hasPrice&&(!this.validAmount(price)||Number(price)<0)){fail('Enter a valid selling price, or leave it blank and set it later in Inventory.');return;}
+    if(!fromPopup&&!await this.requestConfirmation('Assign barcode '+barcode+' to '+this.productLabel(product||{name:'product '+productId})+(hasPrice?' at '+peso(Number(price)):'')+'?',{title:'Assign Barcode',confirmLabel:'Assign'}))return;
+    this.barcodeSaving=true;
+    this.authPost('/api/products/'+productId+'/barcode',{barcode,receiptId,...(hasPrice?{price:Number(price)}:{})}).then(()=>this.reloadCatalog()).then(()=>this.setState(s=>({barcodePopup:null,receivingBarcodeDrafts:{...(s.receivingBarcodeDrafts||{}),[productId]:''},receivingPriceDrafts:{...(s.receivingPriceDrafts||{}),[productId]:undefined}}))).then(()=>this.toast(hasPrice?'Barcode and selling price saved.':'Barcode saved. Set the selling price in Inventory.')).catch(error=>fail(error.message)).finally(()=>{this.barcodeSaving=false;});
   };
   deliveryOverdue(order){
     const expected=String(order.expectedDeliveryDate||'').slice(0,10),today=this.state.data?.BUSINESS_DATE;
@@ -3083,7 +3105,7 @@ this.setState({...view?.tabs,role,authStep:"in",screen:view?.screen||d,authentic
   buildMgrInventory(){
     if(this.state.inventoryHistoryOpen)return this.buildInventoryHistory();
     const {data,invTab,adjustmentsLocal}=this.state; if(!data) return null;
-    const tabs=[["table","Stock Balance"],["adjustments","Stock Adjustments"],["writeoffs","Stock Issues / Returns"],["recall","Batch Recall"],["reconciliation","Stock Count"],["expiry","Expiry Monitoring"],["categories","Product List"],["unregistered","Unregistered Products"],["ledger","Inventory Ledger"]];
+    const tabs=[["table","Stock Balance"],["adjustments","Stock Adjustments"],["writeoffs","Stock Issues / Returns"],["recall","Batch Recall"],["reconciliation","Stock Count"],["expiry","Expiry Monitoring"],["categories","Product List"],["unregistered","Unregistered Items"],["ledger","Inventory Ledger"]];
     let body;
     if(invTab==="adjustments"){
       const {newAdjForm}=this.state;
@@ -3111,11 +3133,12 @@ this.setState({...view?.tabs,role,authStep:"in",screen:view?.screen||d,authentic
     } else if(invTab==="unregistered"){
       const pending=data.PRODUCTS.filter(p=>p.barcodeStatus==='Pending receiving');
       body=React.createElement('div',null,[
-        React.createElement('p',{className:'inventory-help'},'Received products stay unavailable at checkout until their barcode is registered.'),
-        this.recordTable('unregistered-products',['Product ID','Product Name','Received Stock','Receiving No.','Barcode','Selling Price','Actions'],pending.map(p=>{
+        React.createElement('p',{className:'inventory-help'},'Received items stay unavailable at checkout until their barcode is registered. Each item has its own unique barcode, registered one item at a time.'),
+        this.recordTable('unregistered-products',['Product ID','Item Name','Received Stock','Receiving No.','Actions'],pending.map(p=>{
           const receipt=(data.RECEIVING_RECORDS||[]).find(r=>(r.lines||[]).some(l=>Number(l.productId)===Number(p.id)&&Number(l.deliveredQty)>0));
-          return tr([td(p.id),td(this.productLabel(p)),td(Number(p.stockOnHand??p.stock??0)+' '+(p.stockUnit||p.unit||'')),td(receipt?.id||'Awaiting receipt'),td(React.createElement('input',{'aria-label':'Barcode for '+p.name,value:this.state.receivingBarcodeDrafts?.[p.id]||'',disabled:!receipt,onChange:e=>this.setState(s=>({receivingBarcodeDrafts:{...(s.receivingBarcodeDrafts||{}),[p.id]:e.target.value}}))})),td(this.receivingPriceInput(p,p.id,!receipt)),td(receipt?btn('Register Barcode',()=>this.assignReceivedBarcode(p.id,receipt.id),'primary'):'Receive product first')],p.id);
+          return tr([td(p.id),td(this.productLabel(p)),td(Number(p.stockOnHand??p.stock??0)+' '+(p.stockUnit||p.unit||'')),td(receipt?.id||'Awaiting receipt'),td(receipt?btn('Register Barcode',()=>this.openBarcodePopup(p.id,receipt.id),'primary'):'Receive item first')],p.id);
         })),
+        this.state.barcodePopup?this.buildBarcodePopup():null,
       ]);
     } else if(invTab==="categories"){
       const list=(this.state.productsLocal||data.PRODUCTS).filter(p=>p.status!=="Inactive"&&!p.archivedAt&&this.sellableStock(p)>0);
@@ -3383,7 +3406,7 @@ this.setState({...view?.tabs,role,authStep:"in",screen:view?.screen||d,authentic
     const actions=h('div',{key:'export',className:'inventory-export-actions'},[h('button',{key:'csv',type:'button',className:'kita-button',disabled:blocked,onClick:this.exportInventoryHistory(kind)},'Download CSV'),h('button',{key:'print',type:'button',className:'kita-button',disabled:blocked,onClick:this.printInventoryHistory(kind)},'Print Inventory Report')]);
     return h('div',{className:'inventory-workspace'},[
       !embedded?moduleTitle('Inventory'):null,
-      !embedded?this.buildInventoryTabBar([["table","Stock Balance"],["adjustments","Stock Adjustments"],["writeoffs","Stock Issues / Returns"],["recall","Batch Recall"],["reconciliation","Stock Count"],["expiry","Expiry Monitoring"],["categories","Product List"],["unregistered","Unregistered Products"],["ledger","Inventory Ledger"]],kind==='movements'?'ledger':null,kind==='movements'?null:titles[kind]):null,
+      !embedded?this.buildInventoryTabBar([["table","Stock Balance"],["adjustments","Stock Adjustments"],["writeoffs","Stock Issues / Returns"],["recall","Batch Recall"],["reconciliation","Stock Count"],["expiry","Expiry Monitoring"],["categories","Product List"],["unregistered","Unregistered Items"],["ledger","Inventory Ledger"]],kind==='movements'?'ledger':null,kind==='movements'?null:titles[kind]):null,
       embedded?sectionTitle(titles[kind]):null,
       item?h('p',{key:'item',className:'inventory-help'},item.name+' · Product ID '+item.id):null,
       h('div',{className:'purchase-filters'},[...main,h('button',{key:'clear',type:'button',className:'kita-button',onClick:()=>{this.setState({inventoryFilters:{},inventoryAppliedFilters:{}});this.loadInventoryHistory({});}},'Clear Filters'),h('button',{key:'refresh',type:'button',className:'kita-button',disabled:busy,onClick:this.applyInventoryFilters},busy?'Refreshing...':'Refresh')]),
