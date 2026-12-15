@@ -82,7 +82,8 @@ class PasswordSetupController extends Controller
         $r->session()->regenerate();
         $r->session()->put('password_reset_grant', ['email' => $email, 'version' => $version, 'expires' => now()->addMinutes(5)->timestamp]);
 
-        return response()->json(['message' => 'Email verified. Enter your new password.', 'verified' => true]);
+        // regenerate() above issued a new CSRF token; hand it to the page so the next request is accepted.
+        return response()->json(['message' => 'Email verified. Enter your new password.', 'verified' => true, 'csrf_token' => csrf_token()]);
     }
 
     public function save(Request $r)

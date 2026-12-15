@@ -43,7 +43,9 @@ class PasswordSetupTest extends TestCase
         $this->postJson('/password/verify', $data)->assertUnprocessable();
         $this->assertDatabaseHas('password_reset_challenges', ['email' => $u->email, 'attempts' => 1]);
         $data['otp'] = '123456';
-        $this->postJson('/password/verify', $data)->assertOk();
+        $verified = $this->postJson('/password/verify', $data)->assertOk();
+        // The session id is regenerated here, which rotates the CSRF token; the page must receive the new one.
+        $this->assertSame(csrf_token(), $verified->json('csrf_token'));
         $this->postJson('/password/verify', $data)->assertUnprocessable();
         $this->postJson('/password/recovery', $data)->assertOk();
         $this->postJson('/password/recovery', $data)->assertUnprocessable();
