@@ -3676,14 +3676,12 @@ this.setState({...view?.tabs,role,authStep:"in",screen:view?.screen||d,authentic
       const infoRows=[["Contact",s.contact],["Phone",s.phone],["Email",s.email],["Address",s.address]].map(function(pair,i){ const l=pair[0],v=pair[1];
         return React.createElement("div",{key:i,style:{display:"flex",justifyContent:"space-between",padding:"6px 0",borderBottom:"1px solid #eef1f6"}},[React.createElement("span",{key:"l",style:{color:COLORS.textSoft}},l),React.createElement("span",{key:"v",style:{fontWeight:600}},v)]); });
       infoRows.push(React.createElement("div",{key:"status",style:{display:"flex",justifyContent:"space-between",padding:"6px 0"}},[React.createElement("span",{key:"l",style:{color:COLORS.textSoft}},"Status"),badge(s.status)]));
-      const callbackRows = s.callbackLog.length===0 ? [React.createElement("div",{key:"e",style:{fontSize:13,color:COLORS.textMuted}},"No callbacks logged.")]
-        : s.callbackLog.map((c,i)=>React.createElement("div",{key:i,style:{fontSize:13,padding:"6px 0",borderBottom:"1px solid #eef1f6"}},c.date+" — "+c.note));
       const tab=this.state.supplierDetailTab||'performance';
       return React.createElement("div",null,[
         sectionTitle(s.name),
         card(infoRows,{marginBottom:14}),
-        React.createElement('div',{className:'archive-tabs'},[['performance','Supplier Performance'],['balance','Supplier Balance'],['callback','Callback Log']].map(([key,label])=>btn(label,()=>{this.setState({supplierDetailTab:key,supplierBalanceDetail:null});if(key==='balance')this.loadSupplierAccounts();},tab===key?'primary':'ghost'))),
-        tab==='balance'?this.buildSupplierAccounts(s.id):tab==='callback'?card([React.createElement("div",{key:"t",style:{fontWeight:800,marginBottom:8}},"Supplier Callback Log")].concat(callbackRows)):React.createElement('div',null,[this.buildSupplierPerformance(s.id,'orders'),this.buildSupplierPerformance(s.id)]),
+        React.createElement('div',{className:'archive-tabs'},[['performance','Supplier Performance'],['balance','Supplier Balance']].map(([key,label])=>btn(label,()=>{this.setState({supplierDetailTab:key,supplierBalanceDetail:null});if(key==='balance')this.loadSupplierAccounts();},tab===key?'primary':'ghost'))),
+        tab==='balance'?this.buildSupplierAccounts(s.id):React.createElement('div',null,[this.buildSupplierPerformance(s.id,'orders'),this.buildSupplierPerformance(s.id)]),
       ]);
     }
     return React.createElement("div",null,[moduleTitle("Suppliers"),
