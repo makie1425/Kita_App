@@ -7,8 +7,9 @@ const text=n=>n==null?'':typeof n!=='object'?String(n):Array.isArray(n)?n.map(te
 app.purchasingState=()=>null;app.recordTable=(k,headers)=>({type:'table',children:headers});
 Object.assign(app.state,{role:'admin',screen:'admStockReceipts',data:{PRODUCTS:[],PERMISSIONS:{}},purchaseData:{requests:[],orders:[],stockReceipts:[]},tableViews:{}});
 const vals=app.renderVals();
-const groups=vals.navGroups||[];
-const purchasing=groups.find(g=>g.label==='PURCHASING');
-assert.deepEqual(Array.from(purchasing.items.map(i=>i.label)),['Purchase Requests','Purchase Orders','Stock Receipts','Receiving History']);
-assert(text(vals.activeScreen||vals).includes('Stock Receipts'));
-console.log('Admin Purchasing menu lists Purchase Orders and Stock Receipts.');
+const purchasing=vals.navGroups.find(g=>g.label==='PURCHASING');
+assert.deepEqual(Array.from(purchasing.items.map(i=>i.label)),['Purchasing','Receiving History'],'Sidebar is unchanged');
+assert(purchasing.items.find(i=>i.label==='Purchasing').current==='page','Stock Receipts keeps Purchasing highlighted');
+const tabs=nodes(vals.activeScreen).filter(n=>n.props?.['aria-label']==='Section views').flatMap(n=>nodes(n.children)).filter(n=>n.type==='button').map(n=>text(n));
+assert.deepEqual(tabs,['Purchase Requests','Purchase Orders','Stock Receipts']);
+console.log('Admin Purchasing page has Purchase Requests, Purchase Orders and Stock Receipts tabs.');
