@@ -11,7 +11,7 @@ Object.assign(app.state,{invTab:'categories',data:{PRODUCTS:[product],PRODUCT_BA
 const tree=app.buildMgrInventory(),t=text(tree);
 for(const word of ['Batch 1','Batch 2','₱20.00','₱21.00'])assert(t.includes(word),word);
 const edits=nodes(tree).filter(n=>n.type==='button'&&text(n)==='Edit Selling Price');
-assert(!t.includes('sold first'));
+assert(!t.includes('sold first')&&!t.includes('product price'));
 assert.equal(edits.length,2,'One edit button per batch');
 edits[1].props.onClick();
 assert.deepEqual({...app.state.priceEditTarget},{productId:1,batchId:11,field:'batch'});

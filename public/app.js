@@ -3234,7 +3234,7 @@ this.setState({...view?.tabs,role,authStep:"in",screen:view?.screen||d,authentic
         batches.forEach((b,i)=>{
           const price=b.sellingPrice!=null?Number(b.sellingPrice):Number(b.productPrice);
           rows.push(tr([td(p.id),td(this.productLabel(p)),td('Batch '+(i+1)+(b.receivedDate?' · received '+String(b.receivedDate).slice(0,10):'')),td(p.category||"—"),td(p.stockUnit||p.unit||"Not set"),
-            td(Number(b.quantityRemaining)),td(price>0?peso(price)+(b.sellingPrice==null?' (product price)':''):'Price not set'),td(btn('Edit Selling Price',this.setBatchPriceEditTarget(b.id)))],'b'+b.id));
+            td(Number(b.quantityRemaining)),td(price>0?peso(price):'Price not set'),td(btn('Edit Selling Price',this.setBatchPriceEditTarget(b.id)))],'b'+b.id));
         });
       });
       body=this.recordTable("inventory-products-list",["Product ID","Product Name","Batch","Category","Stock Unit","Stock Qty","Selling Price","Actions"],rows);
