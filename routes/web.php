@@ -50,6 +50,7 @@ Route::middleware('role:cashier,manager')->prefix('api/cashier-shifts')->group(f
     Route::get('/history', [\App\Http\Controllers\CashierShiftController::class, 'history']);
     Route::get('/{id}/report', [\App\Http\Controllers\CashierShiftController::class, 'report'])->whereNumber('id');
 });
+Route::get('/api/cashier-dashboard', \App\Http\Controllers\CashierDashboardController::class)->middleware('role:cashier,manager');
 Route::middleware('role:cashier,manager')->group(function () {
     Route::get('/api/transactions/{uuid}', [TransactionController::class, 'show']);
     Route::post('/api/transactions', [TransactionController::class, 'store'])->name('transactions.store')->middleware('permission:checkout');

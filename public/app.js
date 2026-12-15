@@ -102,7 +102,7 @@ function auditChanges(before, after, products) {
 }
 function statusStyle(status) {
   const s = String(status||"").toLowerCase().replace(/[_-]+/g," ");
-  if (/\b(rejected|disapproved|failed|overdue|blocked|quarantine|discrepancy|damaged|declined|void|voided|expired|timeout)\b|timed out/.test(s)) return {bg:COLORS.redBg,fg:"#b91c1c"};
+  if (/\b(rejected|disapproved|failed|overdue|blocked|quarantine|discrepancy|damaged|declined|void|voided|expired|timeout)\b|timed out|out of stock/.test(s)) return {bg:COLORS.redBg,fg:"#b91c1c"};
   if (/\b(cancelled|canceled|closed|inactive|ended)\b/.test(s)) return {bg:"#eef0f4",fg:COLORS.textSoft};
   if (/\b(partial|partially)\b/.test(s)&&!/refund/.test(s)) return {bg:COLORS.blueBg,fg:"#1d4ed8"};
   if (/\b(released|release|refunded|refund|reversed)\b/.test(s)) return {bg:COLORS.blueBg,fg:"#1d4ed8"};
@@ -247,7 +247,7 @@ function uiIcon(name){
 function navigationIcon(key){
   const icons={
     pos:'cart',refunds:'refund',shift:'receipt',
-    mgrDashboard:'grid',admDashboard:'grid',saDashboard:'grid',
+    mgrDashboard:'grid',cashDashboard:'grid',admDashboard:'grid',saDashboard:'grid',
     mgrRequest:'filePlus',mgrRequestView:'clipboard',admPurchasedOrders:'clipboard',
     admForwarded:'clipboardCheck',admDisapproved:'clipboardX',purchaseOrders:'file',
     mgrPO:'receiving',admReceivingApprovals:'receiving',
@@ -375,7 +375,7 @@ function loadingStatus(label){
 class Component extends DCLogic {
   state = {
     data: null,
-    dashboardPeriod:"monthly", dashboardDate:"",
+    dashboardPeriod:"monthly", dashboardDate:"", cashierPeriod:"daily", cashierDate:"",
     authStep:"login", loginPending:false, loginUsername:"", loginPassword:"", otpCode:"", otpEmail:"", loginError:"", loginTries:0, loginLocked:false, pendingRole:null,
     role:null, screen:null, toasts:[], sidebarOpen:false,tableViews:{},
     barcodeInput:"", cart:[], scannerConnected:true, manualLookupOpen:false, manualSearch:"",
@@ -633,12 +633,12 @@ class Component extends DCLogic {
     this.startSessionWatch();
     if(user?.password_setup_required){window.location.assign("/password/setup");return;}
     role=String(role||"").toLowerCase().replace(/[ _-]/g,"");
-    const d={cashier:"pos",manager:"mgrDashboard",admin:"admDashboard",superadmin:"saDashboard"}[role];
+    const d={cashier:"cashDashboard",manager:"mgrDashboard",admin:"admDashboard",superadmin:"saDashboard"}[role];
     if(!d || !user?.name){ this.setState({authStep:"login",role:null,screen:null,loginError:"Your session could not be loaded. Refresh the page and sign in again."}); return; }
 // Purchasing and account management load through goScreen when opened, so
 // their requests do not compete with the initial dashboard/catalog request.
 const view=this.savedView(role,user);
-this.setState({...view?.tabs,role,authStep:"in",screen:view?.screen||d,authenticatedUser:user,cashShift:null,cashShiftLoaded:false,cashShiftEntries:[],cashShiftExpected:null,cashShiftHistory:[],mgrNotificationsLocal:[],notificationUnread:0,notificationNext:null,mgrNotifOpen:false},()=>{this.reloadNotifications();this.reloadCatalog().catch(()=>{});if(["cashier","manager"].includes(role))this.loadCashShift();if(view){this.loadScreen(view.screen);this.restoreSubView(view);}else if(role==="superadmin")this.reloadSaDashboard();});
+this.setState({...view?.tabs,role,authStep:"in",screen:view?.screen||d,authenticatedUser:user,cashShift:null,cashShiftLoaded:false,cashShiftEntries:[],cashShiftExpected:null,cashShiftHistory:[],mgrNotificationsLocal:[],notificationUnread:0,notificationNext:null,mgrNotifOpen:false},()=>{this.reloadNotifications();this.reloadCatalog().catch(()=>{});if(["cashier","manager"].includes(role))this.loadCashShift();if(view){this.loadScreen(view.screen);this.restoreSubView(view);}else if(role==="superadmin")this.reloadSaDashboard();else if(role==="cashier")this.loadCashierDashboard();});
   };
   logout=()=>{ this.authPost((window.KITA_AUTH&&window.KITA_AUTH.logoutUrl)||"/logout",{}).then(res=>{ this.forgetView(); if(window.KITA_AUTH) window.KITA_AUTH.csrfToken=res.csrf_token; this.endClientSession('',res.csrf_token); this.newSale(); this.setState({role:null,authenticatedUser:null,mgrNotificationsLocal:[],notificationUnread:0,mgrNotifOpen:false,data:null,accountsLocal:null,purchaseData:null,purchaseReceivingId:null,purchaseRequestDetail:null,newReqCart:[],cart:[],discountManagerPin:"",approvalPin:"",approvalManagerId:"",newApprovalPin:"",confirmApprovalPin:"",currentApprovalPin:"",refundTxn:null,authStep:"login",screen:null,pendingRole:null,loginUsername:"",loginPassword:"",otpEmail:"",loginError:""}); }).catch(error=>this.toast(error.message,"error")); };
   toggleSidebar=()=>this.setState(s=>({sidebarOpen:!s.sidebarOpen}),()=>{
@@ -661,7 +661,7 @@ this.setState({...view?.tabs,role,authStep:"in",screen:view?.screen||d,authentic
   };
   // A reload keeps the current module and tab. Kept per browser tab, only for the same account, and cleared on logout.
   viewScreens={
-    cashier:['pos','refunds','shift'],
+    cashier:['cashDashboard','pos','refunds','shift'],
     manager:['mgrDashboard','pos','refunds','shift','cashDrawers','mgrRequest','mgrRequestView','purchaseOrders','mgrPO','mgrPurchaseHistory','mgrInventory','mgrCategories','mgrRegistration','archive','admReports','mgrCashiers','mgrPromotions','mgrSupplier','supplierAccounts'],
     admin:['admDashboard','admPurchasedOrders','admForwarded','admDisapproved','purchaseOrders','admReceivingApprovals','mgrCategories','mgrRegistration','mgrInventory','admInventoryApprovals','admSuppliers','admReports','archive','admManagers','admNotifications','supplierAccounts'],
     superadmin:['saDashboard','saAdmins','saRoles','saBackup','saAudit'],
@@ -688,7 +688,7 @@ this.setState({...view?.tabs,role,authStep:"in",screen:view?.screen||d,authentic
   }
   loadScreen(key){
     if(key==='auditLog')this.loadAuditLog();
-    if(key==='cashDrawers'){this.loadCashShift();this.loadCashShiftHistory();} if(["mgrRequest","mgrRequestView","mgrPurchaseHistory","mgrPO","mgrSupplier","admSuppliers","admPurchasedOrders","admForwarded","admDisapproved","admReceivingApprovals"].includes(key)&&!this.state.purchaseData&&!this.state.purchaseLoading)this.reloadPurchasing().catch(()=>{}); if(key==="supplierAccounts")this.loadSupplierAccounts(); if(key==="purchaseOrders"&&!this.state.purchaseData&&!this.state.purchaseLoading)this.reloadPurchasing().catch(()=>{}); if(key==="saDashboard")this.reloadSaDashboard(); if(key==="saBackup")this.loadSaRecords("backup"); if(key==="saAudit")this.loadSaRecords("audit");if(key==="saRoles")this.loadSaRoles(); if(["mgrCashiers","admManagers","saAdmins"].includes(key)&&!this.state.accountsLocal)this.reloadAccounts().catch(error=>this.toast(error.message,"error")); if(key==="shift") this.reloadCatalog().catch(()=>this.toast("Could not refresh shift transactions.","error"));
+    if(key==='cashDashboard')this.loadCashierDashboard(); if(key==='cashDrawers'){this.loadCashShift();this.loadCashShiftHistory();} if(["mgrRequest","mgrRequestView","mgrPurchaseHistory","mgrPO","mgrSupplier","admSuppliers","admPurchasedOrders","admForwarded","admDisapproved","admReceivingApprovals"].includes(key)&&!this.state.purchaseData&&!this.state.purchaseLoading)this.reloadPurchasing().catch(()=>{}); if(key==="supplierAccounts")this.loadSupplierAccounts(); if(key==="purchaseOrders"&&!this.state.purchaseData&&!this.state.purchaseLoading)this.reloadPurchasing().catch(()=>{}); if(key==="saDashboard")this.reloadSaDashboard(); if(key==="saBackup")this.loadSaRecords("backup"); if(key==="saAudit")this.loadSaRecords("audit");if(key==="saRoles")this.loadSaRoles(); if(["mgrCashiers","admManagers","saAdmins"].includes(key)&&!this.state.accountsLocal)this.reloadAccounts().catch(error=>this.toast(error.message,"error")); if(key==="shift") this.reloadCatalog().catch(()=>this.toast("Could not refresh shift transactions.","error"));
   }
   goScreen=key=>async()=>{ if(key===this.state.screen){this.setState({supMgrScreen:"list",supMgrDetailId:null,supplierDetailId:null,inventoryHistoryOpen:false,supplierBalanceDetail:null,sidebarOpen:false});return;}if(!await this.confirmNavigation())return;this.setState({screen:key,supMgrScreen:['mgrSupplier','admSuppliers'].includes(key)?'list':this.state.supMgrScreen,supMgrDetailId:['mgrSupplier','admSuppliers'].includes(key)?null:this.state.supMgrDetailId,supplierDetailId:key==='admSuppliers'?null:this.state.supplierDetailId,inventoryHistoryOpen:key==='mgrInventory'?false:this.state.inventoryHistoryOpen,sidebarOpen:false}); this.loadScreen(key); };
 
@@ -2034,14 +2034,15 @@ this.setState({...view?.tabs,role,authStep:"in",screen:view?.screen||d,authentic
     this.goScreen('mgrRequest')();
     this.toast(exists?'This product is already in your purchase request.':supplierId?'Product added. Review the quantity before submitting.':'Product added. Select a supplier before submitting.');
   };
-  buildDashboardSalesFilter(sales){
+  buildDashboardSalesFilter(sales,keys){
+    const pk=keys?.period||'dashboardPeriod',dk=keys?.date||'dashboardDate',after=keys?.after,set=patch=>this.setState(patch,after);
     const h=React.createElement;
     return h("div",{className:"dashboard-sales-filter"},[
-      h("div",{key:"buttons",className:"dashboard-period-tabs",role:"group","aria-label":"Sales Period"},["daily","weekly","monthly","yearly"].map(value=>h("button",{key:value,type:"button","aria-pressed":this.state.dashboardPeriod===value,onClick:()=>this.setState({dashboardPeriod:value})},value[0].toUpperCase()+value.slice(1)))),
-      h("label",{key:"period",className:"dashboard-period-select"},["Sales Period ",h("select",{value:this.state.dashboardPeriod,onChange:e=>this.setState({dashboardPeriod:e.target.value})},
+      h("div",{key:"buttons",className:"dashboard-period-tabs",role:"group","aria-label":"Sales Period"},["daily","weekly","monthly","yearly"].map(value=>h("button",{key:value,type:"button","aria-pressed":this.state[pk]===value,onClick:()=>set({[pk]:value})},value[0].toUpperCase()+value.slice(1)))),
+      h("label",{key:"period",className:"dashboard-period-select"},["Sales Period ",h("select",{value:this.state[pk],onChange:e=>set({[pk]:e.target.value})},
         ["daily","weekly","monthly","yearly"].map(value=>h("option",{key:value,value},value[0].toUpperCase()+value.slice(1))))]),
-      h("label",{key:"date"},["Date in Period ",h("input",{type:"date",value:this.state.dashboardDate||this.state.data.BUSINESS_DATE||"",onChange:e=>this.setState({dashboardDate:e.target.value})})]),
-      h("span",{key:"range",role:"status"},dashboardRangeLabel(sales.range)+(this.state.dashboardPeriod==="weekly"?" (Monday–Sunday)":"")),
+      h("label",{key:"date"},["Date in Period ",h("input",{type:"date",value:this.state[dk]||this.state.data.BUSINESS_DATE||"",onChange:e=>set({[dk]:e.target.value})})]),
+      h("span",{key:"range",role:"status"},dashboardRangeLabel(sales.range)+(this.state[pk]==="weekly"?" (Monday–Sunday)":"")),
     ]);
   }
   buildProductComparison(sales){
@@ -2065,6 +2066,42 @@ this.setState({...view?.tabs,role,authStep:"in",screen:view?.screen||d,authentic
         h('figcaption',null,'Least selling includes only products with recorded sales.')
       ]):h('p',{className:'record-empty'},'No sales recorded for this period.'),
       h('div',{className:'comparison-footer'},[h('span',null,'Units sold in selected period'),h('span',null,countLabel(least.length,'pair')+' compared')])
+    ]);
+  }
+  loadCashierDashboard=async()=>{
+    this.setState(s=>({cashierDash:{...(s.cashierDash||{}),loading:true,error:''}}));
+    try{const q=new URLSearchParams({period:this.state.cashierPeriod||'daily'});if(this.state.cashierDate)q.set('date',this.state.cashierDate);const r=await this.sessionFetch('/api/cashier-dashboard?'+q,{headers:{Accept:'application/json'},cache:'no-store'});const body=await r.json();if(!r.ok)throw Error(body.message||'Unable to load your dashboard.');this.setState({cashierDash:{data:body,loading:false,error:''}});}
+    catch(e){this.setState(s=>({cashierDash:{...(s.cashierDash||{}),loading:false,error:e.message}}));}
+  };
+  buildCashierDashboard(){
+    const h=React.createElement,{data,cashierDash}=this.state;if(!data)return null;
+    const d=cashierDash?.data,products=(data.PRODUCTS||[]).filter(p=>p.status==='Active'&&!p.archivedAt);
+    const outOfStock=products.filter(p=>this.sellableStock(p)<=0).sort((a,b)=>a.name.localeCompare(b.name));
+    const lowStock=this.managerLowStock().filter(p=>this.sellableStock(p)>0);
+    const heading=(title,extra)=>h('div',{className:'dashboard-panel-heading'},[h('div',null,[h('h2',{className:'panel-title'},title),null]),extra]);
+    const stockRow=(p,alertText)=>h('div',{key:p.id,className:'dashboard-record'},[h('div',{className:'dashboard-record-main'},[h('strong',null,this.productLabel(p)),h('p',null,['Available: ',h('b',{className:'dashboard-stock-alert'},String(this.sellableStock(p))),' / Minimum: '+(p.minStock||0)+' '+(p.stockUnit||p.unit||'')])]),badge(alertText)]);
+    const sales=d?{series:d.sales.series.map((p,i)=>({key:String(i),label:p.label,value:p.value})),total:d.sales.revenue,units:d.sales.units,rows:d.sales.count?[{}]:[],range:d.range}:null;
+    const period=d?.period||this.state.cashierPeriod||'daily',names={daily:'Daily',weekly:'Weekly',monthly:'Monthly',yearly:'Yearly'},keys={period:'cashierPeriod',date:'cashierDate',after:()=>this.loadCashierDashboard()};
+    return h('div',{className:'operations-dashboard'},[
+      h('header',{key:'header',className:'dashboard-header'},[moduleTitle('Dashboard'),this.buildDashboardSalesFilter(sales||{range:this.state.cashierDate||this.state.data.BUSINESS_DATE||''},keys),
+        h('button',{type:'button',className:'kita-button refresh-action',disabled:!!cashierDash?.loading,onClick:()=>{this.loadCashierDashboard();this.reloadCatalog().catch(e=>this.toast(e.message,'error'));}},'Refresh')]),
+      cashierDash?.error?h('p',{key:'err',role:'alert'},cashierDash.error):null,
+      !d&&!cashierDash?.error?h('p',{key:'load',role:'status'},'Loading your dashboard...'):null,
+      d?h('div',{key:'metrics',className:'dashboard-metrics cashier-dashboard-metrics'},[
+        kpi(names[period]+' Sales',d.sales.count,Number(d.sales.units).toLocaleString('en-PH')+' units sold',COLORS.brand),
+        kpi(period==='daily'?"Today's Revenue":'Revenue',peso(d.sales.revenue),'Net of refunds',COLORS.brand),
+        kpi('Remaining Cash Balance',d.cash.open?peso(d.cash.remaining):'No open shift',d.cash.open?'In your cash drawer':'Open a cash drawer shift in Checkout',d.cash.open?COLORS.green:COLORS.red),
+        kpi('Void Transactions',d.voids.count,peso(d.voids.amount)+' voided',d.voids.count?COLORS.red:undefined),
+      ]):null,
+      d?h('div',{key:'charts',className:'dashboard-chart-grid'},[
+        salesHistoryChart(sales,period,data.BUSINESS_DATE),
+        card([heading('Recent Voids',badge(d.voids.count+(d.voids.count===1?' void':' voids'))),
+          h('div',{className:'dashboard-records',tabIndex:0,'aria-label':'Recent voided transactions'},d.voids.recent.length?d.voids.recent.map((v,i)=>h('div',{key:i,className:'dashboard-record'},[h('div',{className:'dashboard-record-main'},[h('strong',null,v.transactionNumber),h('p',null,v.time+' / '+peso(v.total)),h('small',null,v.reason)]),badge('Voided')])):h('p',{role:'status',className:'record-empty'},'No voids in this period.'))])
+      ]):null,
+      h('div',{key:'operations',className:'dashboard-operations-grid'},[
+        card([heading('Low Stock Products',badge(lowStock.length+' items')),h('div',{className:'dashboard-records',tabIndex:0,'aria-label':'Low stock products'},lowStock.length?lowStock.map(p=>stockRow(p,'Low stock')):h('p',{role:'status',className:'record-empty'},'No low-stock products.'))]),
+        card([heading('Out of Stock Products',badge(outOfStock.length+' items')),h('div',{className:'dashboard-records',tabIndex:0,'aria-label':'Out of stock products'},outOfStock.length?outOfStock.map(p=>stockRow(p,'Out of stock')):h('p',{role:'status',className:'record-empty'},'No out-of-stock products.'))]),
+      ]),
     ]);
   }
   buildMgrDashboard(){ return this.buildOperationsDashboard(true); }
@@ -4295,7 +4332,7 @@ A password reset code will be emailed to ${account.email}.`))return;
     };
     const activePortal=portalMeta[s.pendingRole]||portalMeta.cashier;
     const navMap={
-      cashier:[{label:null,items:[{key:"pos",label:"Checkout"},{key:"refunds",label:"Refunds, Exchanges & Voids"},{key:"shift",label:"My Shift Transactions"}]}],
+      cashier:[{label:null,items:[{key:"cashDashboard",label:"Dashboard"},{key:"pos",label:"Checkout"},{key:"refunds",label:"Refunds, Exchanges & Voids"},{key:"shift",label:"My Shift Transactions"}]}],
       manager:[{label:"OPERATIONS",items:[{key:"mgrDashboard",label:"Dashboard"},{key:"pos",label:"Checkout"},{key:"cashDrawers",label:"Cash Drawer Shifts"}]},
         {label:"PURCHASING",items:[{key:"mgrRequestView",label:"Purchasing"},{key:"mgrPO",label:"Receiving"}]},
         {label:"INVENTORY",items:[{key:"mgrInventory",label:"Inventory"},{key:"mgrCategories",label:"Categories / Brands"},{key:"mgrRegistration",label:"Product Registration"},{key:"archive",label:"Archive"}]},
@@ -4311,7 +4348,7 @@ A password reset code will be emailed to ${account.email}.`))return;
     const perms=(s.data&&s.data.PERMISSIONS)||{},navHidden=key=>(key==='pos'&&perms.checkout===false)||(key==='refunds'&&perms.refunds===false)||(key==='admReports'&&perms.analytics===false)||(key==='mgrPO'&&perms.receiving===false)||(key==='admInventoryApprovals'&&perms.inventory_adjustments===false)||(['mgrRequestView','admPurchasedOrders'].includes(key)&&perms.item_requests===false&&perms.purchase_orders===false)||(key==='mgrPromotions'&&perms.promotions===false)||(key==='mgrCashiers'&&perms.cashier_accounts===false)||(key==='admManagers'&&perms.cashier_accounts===false&&perms.manager_accounts===false);
     const navGroups=(navMap[s.role]||[]).map(g=>({label:g.label,items:g.items.filter(it=>!navHidden(it.key)).map(it=>({key:it.key,label:it.label,icon:navigationIcon(it.key),go:this.goScreen(it.key),className:navScreen===it.key?"nav-item nav-item--active":"nav-item",current:navScreen===it.key?"page":undefined,
       style:{padding:"9px 12px",borderRadius:8,fontSize:13,fontWeight:600,cursor:"pointer",marginBottom:2,background:navScreen===it.key?"rgba(255,255,255,0.14)":"transparent"}}))}));
-    const titles={purchaseOrders:"Purchase Orders",supplierAccounts:"Supplier Balances",pos:"Checkout",refunds:"Refunds, Exchanges & Voids",shift:"My Shift Transactions",mgrDashboard:"Dashboard",mgrRequest:"Create Purchase Request",mgrRequestView:"Purchase Requests",mgrPurchaseHistory:"Receiving History",mgrPO:"Stock Receiving",
+    const titles={purchaseOrders:"Purchase Orders",supplierAccounts:"Supplier Balances",pos:"Checkout",refunds:"Refunds, Exchanges & Voids",shift:"My Shift Transactions",cashDashboard:"Dashboard",mgrDashboard:"Dashboard",mgrRequest:"Create Purchase Request",mgrRequestView:"Purchase Requests",mgrPurchaseHistory:"Receiving History",mgrPO:"Stock Receiving",
       cashDrawers:"Cash Drawer Shifts",mgrInventory:"Inventory",mgrCategories:"Categories / Brands",mgrRegistration:"Product Registration",mgrCashiers:"Cashier Accounts",mgrPromotions:"Promotions",mgrSupplier:"Suppliers",archive:"Archive",
       admDashboard:"Dashboard",admPurchasedOrders:"Purchase Requests",admForwarded:"Purchase Requests",admDisapproved:"Purchase Requests",
       admReceivingApprovals:"Receiving History",admInventoryApprovals:"Inventory Adjustment Approvals",admSuppliers:"Suppliers",admReports:"Reports",admManagers:"Account Management",admNotifications:"Notifications",auditLog:"Audit Log",
@@ -4321,7 +4358,7 @@ A password reset code will be emailed to ${account.email}.`))return;
       const map={pos:()=>this.buildPos(), refunds:()=>this.buildRefunds(), shift:()=>this.buildShift(),
         cashDrawers:()=>this.buildCashDrawerHistory(),purchaseOrders:()=>this.buildPurchaseOrderWorkspace(), supplierAccounts:()=>this.buildSupplierAccounts(), mgrDashboard:()=>this.buildMgrDashboard(), mgrRequest:()=>this.buildMgrRequest(), mgrRequestView:()=>this.buildPurchaseRequests(), mgrPurchaseHistory:()=>this.buildPurchaseHistory(), mgrPO:()=>this.buildMgrPO(),
         mgrInventory:()=>this.buildMgrInventory(), mgrCategories:()=>this.buildMgrCategories(), mgrRegistration:()=>this.buildMgrRegistration(), mgrCashiers:()=>this.buildMgrCashiers(), mgrPromotions:()=>this.buildMgrPromotions(), mgrSupplier:()=>this.buildMgrSupplier(), archive:()=>this.buildArchive(),
-        admDashboard:()=>this.buildAdmDashboard(), admPurchasedOrders:()=>this.buildAdmPurchasedOrders(), admForwarded:()=>this.buildAdmForwarded(), admDisapproved:()=>this.buildAdmDisapproved(),
+        admDashboard:()=>this.buildAdmDashboard(), cashDashboard:()=>this.buildCashierDashboard(), admPurchasedOrders:()=>this.buildAdmPurchasedOrders(), admForwarded:()=>this.buildAdmForwarded(), admDisapproved:()=>this.buildAdmDisapproved(),
         admReceivingApprovals:()=>this.buildAdmReceivingApprovals(), admInventoryApprovals:()=>this.buildAdmInventoryApprovals(), admSuppliers:()=>this.buildAdmSuppliers(), admReports:()=>this.buildAdmReports(),
         auditLog:()=>this.buildAuditLog(), admManagers:()=>this.buildAdmManagers(), admNotifications:()=>this.buildAdmNotifications(),
         saDashboard:()=>this.buildSaDashboard(), saAdmins:()=>this.buildSaAdmins(), saRoles:()=>this.buildSaRoles(), saBackup:()=>this.buildSaBackup(),saAudit:()=>this.buildSaAudit()};
