@@ -3822,6 +3822,8 @@ this.setState({...view?.tabs,role,authStep:"in",screen:view?.screen||d,authentic
       movements:{...common,'Recorded at':'date','Type':'movement','Reference':'reference','Change':'change','Before':'before','After':'after'}
     };
     schemas.batches=schemas.receipts;
+    schemas.cashier_performance={'Cashier':'cashier','Transactions':'transactions','Gross Sales (₱)':'gross','Refunds (₱)':'refunded','Net Sales (₱)':'net','Average Sale (₱)':'average','Voided Sales':'voids','Shifts':'shifts','Cash Over / Short (₱)':'cashVariance'};
+    schemas.manager_performance={'Manager':'manager','Refunds Approved':'refunds','Voids Approved':'voids','Exchanges Approved':'exchanges','Shifts Approved':'shiftApprovals','Purchase Requests':'requests','Deliveries Received':'deliveries','Stock Actions Recorded':'stockActions'};
     schemas.purchase_orders={'PO No.':'reportPo','Order Date':'date','Supplier':'supplier','Requested By':'manager','Product Name':'name','Ordered Qty':'orderedQty','Accepted Here':'deliveredQty','Outstanding Qty':'outstandingQty'};
     schemas.outstanding_orders=schemas.purchase_orders;
     schemas.orders={'PO No.':'reportPo','Order Date':'date','Supplier':'supplier','Requested By':'manager','Expected Delivery':'expectedDeliveryDate','Product Name':'name','Ordered Qty':'orderedQty','Accepted Here':'deliveredQty','Outstanding Qty':'outstandingQty','Order Status':'status'};
@@ -3840,9 +3842,10 @@ this.setState({...view?.tabs,role,authStep:"in",screen:view?.screen||d,authentic
       ['Inventory',[['inventory','Stock on hand','Current quantities.'],['receipts','Stock received','Received products, batches and costs.'],['movements','Stock changes','Stock movements.'],['expiry','Expiring products','Expiration dates.']]],
       ['Purchasing',[['orders','Purchase Orders','Supplier orders and their status.'],['receiving','Delivery discrepancies','Missing or damaged deliveries.']]],
       ['Suppliers & balances',[['payables','Supplier balances','Goods owed by suppliers.']]],
+      ['People',[['cashier_performance','Cashier performance','Sales, refunds, voids and cash over/short per cashier.'],['manager_performance','Manager performance','Approvals, requests and deliveries handled per manager.']]],
     ];
     const products=d.PRODUCTS.filter(p=>(!f.category||p.category===f.category)&&(!f.subcategoryId||String(p.subcategoryId)===String(f.subcategoryId))&&(!f.brandId||String(p.brandId)===String(f.brandId))&&(['receipts','batches','purchases','receiving','expiry'].includes(f.type)||!f.supplierId||String(p.supplierId)===String(f.supplierId)));
-    const facets=[['category','Category',d.CATEGORIES.map(c=>[c.name,c.name])],['subcategoryId','Subcategory',this.subcategoriesFor(f.category,true).map(c=>[c.id,c.name])],['brandId','Brand',(d.BRANDS||[]).map(b=>[b.id,b.name])],['supplierId','Supplier',d.SUPPLIERS.map(p=>[p.id,p.name])],['productId','Product Name',products.map(p=>[p.id,this.productLabel(p)+' #'+p.id])]].filter(([key])=>f.type!=='general'&&(!['supplier_book','payables'].includes(f.type)||key==='supplierId'));
+    const facets=[['category','Category',d.CATEGORIES.map(c=>[c.name,c.name])],['subcategoryId','Subcategory',this.subcategoriesFor(f.category,true).map(c=>[c.id,c.name])],['brandId','Brand',(d.BRANDS||[]).map(b=>[b.id,b.name])],['supplierId','Supplier',d.SUPPLIERS.map(p=>[p.id,p.name])],['productId','Product Name',products.map(p=>[p.id,this.productLabel(p)+' #'+p.id])]].filter(([key])=>f.type!=='general'&&!['cashier_performance','manager_performance'].includes(f.type)&&(!['supplier_book','payables'].includes(f.type)||key==='supplierId'));
     const selected=facets.filter(([key])=>f[key]);
     const activeCount=selected.length+(f.status?1:0)+(f.audit?1:0)+(f.expiryStatus?1:0)+(f.lowStock?1:0)+(f.from||f.to?1:0)+(f.batch?1:0)+(f.manager?1:0);
     const open=s.reportFilterOpen,facet=facets.find(([key])=>key===open);

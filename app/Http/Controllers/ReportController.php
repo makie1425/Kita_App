@@ -18,7 +18,7 @@ class ReportController extends Controller
     {
         InventoryRules::authorize($request, ['manager', 'admin']);
         $filters = $request->validate([
-            'type' => ['required', Rule::in(['general', 'inventory', 'sales', 'receipts', 'batches', 'movements', 'expiry', 'receiving', ...\App\Services\PurchasingReports::TYPES])],
+            'type' => ['required', Rule::in(['general', 'inventory', 'sales', 'receipts', 'batches', 'movements', 'expiry', 'receiving', ...\App\Services\PurchasingReports::TYPES, ...\App\Services\PerformanceReports::TYPES])],
             'format' => ['nullable', Rule::in(['json', 'print', 'csv', 'pdf', 'xlsx'])],
             'from' => ['nullable', 'date_format:Y-m-d'],
             'to' => ['nullable', 'date_format:Y-m-d', ...($request->filled('from') ? ['after_or_equal:from'] : [])],
@@ -62,6 +62,9 @@ class ReportController extends Controller
                 'generated'=>now()->timezone('Asia/Manila')->format('Y-m-d H:i:s').' Asia/Manila',
                 'preparedBy'=>$request->user()->name,
             ]);
+        }
+        if (in_array($type, \App\Services\PerformanceReports::TYPES)) {
+            return $this->respond($request, $type, \App\Services\PerformanceReports::data($request));
         }
         if (in_array($type, \App\Services\PurchasingReports::TYPES)) {
             return $this->respond($request, $type, \App\Services\PurchasingReports::data($request));
