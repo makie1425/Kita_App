@@ -268,6 +268,12 @@ class PurchasingController extends Controller
         }, 3);
     }
 
+    private function syncSupplierCategories(int $supplierId, array $categories): void
+    {
+        WorkspaceRead::table('supplier_categories')->where('supplierId', $supplierId)->delete();
+        foreach ($categories as $name) DB::table('supplier_categories')->insert(WorkspaceWrite::owned(['supplierId' => $supplierId, 'category' => $name, 'created_at' => now()]));
+    }
+
     public function supplier(Request $request, ?string $id = null)
     {
         InventoryRules::authorize($request);
@@ -276,6 +282,7 @@ class PurchasingController extends Controller
             'phone' => ['nullable', 'string', 'max:40'], 'email' => ['nullable', 'email', 'max:160'],
             'address' => ['nullable', 'string', 'max:255'],
             'products'=>['sometimes','array','max:500'], 'products.*.productId'=>['required','integer','distinct'], 'products.*.costPrice'=>['required',...InventoryRules::moneyRules()], 'products.*.preferred'=>['required','boolean'],
+            'categories'=>['sometimes','array','max:100'], 'categories.*'=>['required','string','max:100','distinct'],
             'category'=>['nullable','string','max:100'], 'notes'=>['nullable','string','max:2000'],
         ]);
 
@@ -288,12 +295,15 @@ class PurchasingController extends Controller
                 throw ValidationException::withMessages(['name' => 'Enter a unique supplier name.']);
             }
             $products = $data['products'] ?? null; unset($data['products']);
+            $categories = isset($data['categories']) ? array_values(array_unique(array_map('trim', $data['categories']))) : null; unset($data['categories']);
+            if ($categories !== null) foreach ($categories as $name) abort_unless(WorkspaceRead::table('categories')->where('name', $name)->exists(), 422, 'Choose a category from the category list.');
             if ($products !== null) foreach ($products as $product) InventoryRules::product($product['productId'], 'products');
             if ($id !== null) {
                 if ($products !== null) {
                     WorkspaceRead::table('supplier_products')->where('supplierId',$id)->delete();
                     foreach ($products as $product) DB::table('supplier_products')->insert(WorkspaceWrite::owned(['supplierId'=>(int)$id]+$product));
                 }
+                if ($categories !== null) $this->syncSupplierCategories((int) $id, $categories);
                 WorkspaceRead::table('suppliers')->where('id',$id)->update($data);
                 InventoryRules::audit($request->user()->name,'Updated supplier',$id,null,json_encode($data));
                 return response()->json(['message'=>'Supplier updated.','supplier'=>WorkspaceRead::table('suppliers')->where('id',$id)->first()]);
@@ -302,6 +312,7 @@ class PurchasingController extends Controller
             DB::table('inventory_sequences')->where('name', 'suppliers')->update(['lastValue' => $id]);
             DB::table('suppliers')->insert(WorkspaceWrite::owned($data + ['id' => $id, 'status' => 'Active', 'callbackLog' => '[]']));
             if ($products !== null) foreach ($products as $product) DB::table('supplier_products')->insert(WorkspaceWrite::owned(['supplierId'=>$id]+$product));
+            if ($categories !== null) $this->syncSupplierCategories($id, $categories);
             InventoryRules::audit($request->user()->name, 'Created supplier', (string) $id, null, json_encode($data));
 
             return response()->json(['message' => 'Supplier created.', 'supplier' => $data + ['id' => $id, 'status' => 'Active']], 201);

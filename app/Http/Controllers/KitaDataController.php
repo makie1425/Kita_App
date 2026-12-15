@@ -139,6 +139,7 @@ class KitaDataController extends Controller
             $row = $this->numericRow($row, ['id']);
             $row['callbackLog'] = $this->jsonValue($row['callbackLog'], []);
             $row['products'] = [];
+            $row['categories'] = [];
 
             return $row;
         }, $this->rows($pdo, ['table'=>'suppliers','columns'=>['id','name','status','contact','phone','email','address','category','notes','archivedAt','archivedBy','callbackLog'],'order'=>'id DESC']));
@@ -146,6 +147,10 @@ class KitaDataController extends Controller
         $index = [];
         foreach ($suppliers as $key => $supplier) {
             $index[(int) $supplier['id']] = $key;
+        }
+
+        foreach ($this->rows($pdo, ['table'=>'supplier_categories','columns'=>['supplierId','category'],'order'=>'supplierId, category']) as $link) {
+            if (array_key_exists((int) $link['supplierId'], $index)) $suppliers[$index[(int) $link['supplierId']]]['categories'][] = $link['category'];
         }
 
         foreach ($this->rows($pdo, ['table'=>'supplier_products','columns'=>['supplierId','productId','costPrice','preferred'],'order'=>'supplierId, productId']) as $product) {

@@ -406,7 +406,7 @@ class Component extends DCLogic {
     promoSelectedItems:[], promoStartDate:"", promoEndDate:"", promoType:"Near-Expiry", promoOccasionName:"", promoCategory:"", promoDiscountPct:"",
     invSelected:{}, catSelected:{},
     supMgrScreen:"list", supMgrSearch:"", supMgrSelected:{}, supMgrDetailId:null, supMgrModalOpen:false,
-    supMgrForm:{id:null,name:"",address:"",contact:"",phone:"",email:"",category:"",status:"Active",notes:""},
+    supMgrForm:{id:null,name:"",address:"",contact:"",phone:"",email:"",category:"",status:"Active",notes:"",categories:[]},
     supMgrProductPickerOpen:false, supMgrProductSearch:"", supMgrProductChecked:{}, supMgrDetailTab:"products",
     accountsLocal:null, acctModalOpen:false, acctModalMode:"create", acctForm:{id:null,employeeId:"",name:"",role:"Cashier",password:"",status:"Active",dateCreated:""},
     saDashboard:null, saLoading:false, saError:"", acctRoleFilter:"", acctStatusFilter:"", acctCreatedNote:"",
@@ -1398,8 +1398,9 @@ this.setState({...view?.tabs,role,authStep:"in",screen:view?.screen||d,authentic
     if(!ids.length){ this.toast("Select at least one supplier.","error"); return; }
     return this.archiveAction('archive','suppliers',ids);
   };
-  openSupMgrModal=(sup)=>()=>this.setState({supMgrModalOpen:true,supMgrForm:sup?{...sup}:{id:null,name:"",address:"",contact:"",phone:"",email:"",category:"",status:"Active",notes:""}});
+  openSupMgrModal=(sup)=>()=>this.setState({supMgrModalOpen:true,supMgrForm:sup?{...sup,categories:[...(sup.categories||[])]}:{id:null,name:"",address:"",contact:"",phone:"",email:"",category:"",status:"Active",notes:"",categories:[]}});
   closeSupMgrModal=()=>this.setState({supMgrModalOpen:false});
+  toggleSupMgrFormCategory=name=>()=>this.setState(s=>{const list=s.supMgrForm.categories||[];return {supMgrForm:{...s.supMgrForm,categories:list.includes(name)?list.filter(c=>c!==name):[...list,name]}};});
   setSupMgrFormField=field=>e=>this.setState(s=>({supMgrForm:{...s.supMgrForm,[field]:e.target.value}}));
   saveSupMgrForm=async()=>{
     if(this.supplierSaving)return;
@@ -1412,6 +1413,7 @@ this.setState({...view?.tabs,role,authStep:"in",screen:view?.screen||d,authentic
     this.supplierSaving=true;
     try{
       const payload=Object.fromEntries(['name','contact','phone','email','address','notes'].map(key=>[key,f[key]||'']));
+      payload.categories=f.categories||[];
       const result=await this.authPost('/api/suppliers'+(f.id?'/'+f.id:''),payload,f.id?'PATCH':'POST');
       await this.reloadCatalog();
       this.setState({supMgrModalOpen:false,supMgrScreen:'detail',supMgrDetailId:Number(result.supplier.id)});
@@ -1419,7 +1421,7 @@ this.setState({...view?.tabs,role,authStep:"in",screen:view?.screen||d,authentic
     }catch(e){this.toast(e.message,'error');}finally{this.supplierSaving=false;}
   };
   openSupMgrDetail=id=>()=>this.setState({supMgrScreen:"detail",supMgrDetailId:id,supMgrDetailTab:"products",supplierBalanceDetail:null});
-  setSupMgrDetailTab=tab=>()=>{this.setState({supMgrDetailTab:tab,supplierBalanceDetail:null});if(tab==='balance')this.loadSupplierAccounts();};
+  setSupMgrDetailTab=tab=>()=>{this.setState({supMgrDetailTab:tab,supplierBalanceDetail:null});if(tab==='balance')this.loadSupplierAccounts();if(tab==='movement')this.loadSupplierMovement(this.state.supMgrDetailId);};
   openSupMgrProductPicker=()=>this.setState({supMgrProductPickerOpen:true,supMgrProductSearch:"",supMgrProductChecked:{}});
   closeSupMgrProductPicker=()=>this.setState({supMgrProductPickerOpen:false});
   setSupMgrProductSearch=e=>this.setState({supMgrProductSearch:e.target.value});
@@ -2393,6 +2395,80 @@ this.setState({...view?.tabs,role,authStep:"in",screen:view?.screen||d,authentic
     const h=React.createElement,entries=this.state.purchaseData?.carryovers||[];
     if(!entries.length)return null;
     return h('details',{className:'carryover-panel'},[h('summary',null,'Earlier Shortage Links'),null,this.recordTable('carryover-history',['Original PO','Linked PO','Received','Still Allocated','Actions'],entries.map(a=>tr([td(a.sourcePo),td(a.targetPo),td(a.receivedQty),td(Number(a.quantity)-Number(a.receivedQty)-Number(a.releasedQty)),td(Number(a.quantity)>Number(a.receivedQty)+Number(a.releasedQty)?btn('Release Unreceived',()=>this.releaseCarryover(a.id)):null)],a.id)))]);
+  }
+  // Products a supplier sells: explicit links plus products that name it as their main supplier.
+  activeCategoryNames=()=>(this.state.data?.CATEGORIES||[]).filter(c=>!c.archivedAt&&c.status!=='Archived').map(c=>c.name).sort((a,b)=>a.localeCompare(b));
+  supplierCategoryNames=supplier=>[...new Set([...(supplier?.categories||[]),...this.supplierProductRows(supplier).map(r=>r.product.category||'Uncategorized')])].sort((a,b)=>a.localeCompare(b));
+  supplierProductRows=supplier=>{
+    const products=this.state.data?.PRODUCTS||[],links=new Map((supplier?.products||[]).map(l=>[String(l.productId),l]));
+    products.filter(p=>String(p.supplierId)===String(supplier?.id)).forEach(p=>{if(!links.has(String(p.id)))links.set(String(p.id),{productId:p.id,costPrice:null,preferred:false});});
+    return [...links.values()].map(l=>({link:l,product:products.find(p=>String(p.id)===String(l.productId))})).filter(r=>r.product);
+  };
+  buildSupplierCategories(supplierId){
+    const h=React.createElement,supplier=((this.state.suppliersLocal||this.state.data?.SUPPLIERS)||[]).find(x=>String(x.id)===String(supplierId));
+    const groups=new Map((supplier?.categories||[]).map(n=>[n,[]]));this.supplierProductRows(supplier).forEach(r=>{const key=r.product.category||'Uncategorized';if(!groups.has(key))groups.set(key,[]);groups.get(key).push(r);});
+    const adding=this.state.supplierCategoryAdd,explicit=new Set(supplier?.categories||[]);
+    const names=[...groups.keys()].sort((a,b)=>a.localeCompare(b)),open=this.state.supplierCategoryView;
+    const rows=open&&groups.get(open)||[];
+    return h('section',{className:'supplier-performance'},[
+      h('div',{className:'page-toolbar'},[btn('+ Add Category',()=>this.setState({supplierCategoryAdd:[]}),'primary')]),
+      this.recordTable('supplier-categories-'+supplierId,['Category','Products','Actions'],names.map(n=>tr([td(n,{fontWeight:600}),td(groups.get(n).length),td(btn('View',()=>this.setState({supplierCategoryView:n}),'primary'))],n)),{emptyMessage:'No categories yet. Use Add Category to choose what this supplier sells.'}),
+      adding?h('dialog',{className:'purchase-details-dialog po-order-dialog','aria-labelledby':'supplier-category-add-title',ref:node=>{if(node&&!node.open)node.showModal();},onCancel:e=>{e.preventDefault();this.setState({supplierCategoryAdd:null});}},[h('header',{className:'po-dialog-header'},[h('h2',{id:'supplier-category-add-title'},'Add Category | '+(supplier?.name||'')),h('button',{className:'kita-button','aria-label':'Close add category',onClick:()=>this.setState({supplierCategoryAdd:null})},'Close')]),
+        h('div',{className:'supplier-category-grid',style:{margin:'12px 0',maxHeight:260}},this.activeCategoryNames().filter(n=>!groups.has(n)).map(n=>h('label',{key:n,style:{display:'flex',gap:8,alignItems:'center',fontSize:13,border:'1px solid '+COLORS.border,borderRadius:8,padding:'8px 10px',background:'#fff',cursor:'pointer'}},[h('input',{type:'checkbox',checked:adding.includes(n),onChange:()=>this.setState({supplierCategoryAdd:adding.includes(n)?adding.filter(c=>c!==n):[...adding,n]})}),n]))),
+        this.activeCategoryNames().every(n=>groups.has(n))?h('p',null,'All categories are already added.'):null,
+        h('div',{style:{display:'flex',gap:8,justifyContent:'flex-end'}},[btn('Cancel',()=>this.setState({supplierCategoryAdd:null})),btn('Add',()=>{if(!adding.length){this.toast('Choose at least one category.','error');return;}this.saveSupplierCategories(supplier,[...(supplier?.categories||[]),...adding],'Categories added.');},'primary')])]):null,
+      open?h('dialog',{className:'purchase-details-dialog po-order-dialog','aria-labelledby':'supplier-category-title',ref:node=>{if(node&&!node.open)node.showModal();},onCancel:e=>{e.preventDefault();this.setState({supplierCategoryView:null});}},[
+        h('header',{className:'po-dialog-header'},[h('h2',{id:'supplier-category-title'},open+' | '+(supplier?.name||'')),h('button',{className:'kita-button','aria-label':'Close category products',onClick:()=>this.setState({supplierCategoryView:null})},'Close')]),
+        table(['Product Name','Brand','Supplier Unit Cost (₱)'],rows.sort((a,b)=>String(a.product.name).localeCompare(String(b.product.name))).map(r=>tr([td(this.productLabel(r.product)),td((this.state.data?.BRANDS||[]).find(b=>String(b.id)===String(r.product.brandId))?.name||'—'),td(Number(r.link.costPrice)>0?peso(r.link.costPrice):'Not set')],r.product.id)),'No products in this category.'),
+        explicit.has(open)&&!rows.length?h('div',{style:{display:'flex',justifyContent:'flex-end',padding:'12px 16px'}},[btn('Remove',async()=>{this.setState({supplierCategoryView:null});await this.removeSupplierCategory(supplier,open);},'danger')]):null
+      ]):null
+    ]);
+  }
+  saveSupplierCategories=async(supplier,categories,message)=>{
+    try{await this.authPost('/api/suppliers/'+supplier.id,{...Object.fromEntries(['name','contact','phone','email','address','notes'].map(k=>[k,supplier[k]||''])),categories},'PATCH');await this.reloadCatalog();this.setState({supplierCategoryAdd:null});this.toast(message);}
+    catch(e){this.toast(e.message,'error');}
+  };
+  removeSupplierCategory=async(supplier,name)=>{
+    if(!await this.requestConfirmation('Remove '+name+' from '+supplier.name+'?',{title:'Remove Category',confirmLabel:'Remove'}))return;
+    this.saveSupplierCategories(supplier,(supplier.categories||[]).filter(c=>c!==name),'Category removed.');
+  };
+  loadSupplierMovement=async(supplierId)=>{
+    const m=this.state.supplierMove||{};const from=m.from||'',to=m.to||'',q=new URLSearchParams();if(from)q.set('from',from);if(to)q.set('to',to);
+    this.setState({supplierMove:{...m,supplierId,loading:true,error:''}});
+    try{const r=await this.sessionFetch('/api/suppliers/'+supplierId+'/stock-movement'+(q.toString()?'?'+q:''),{headers:{Accept:'application/json'},cache:'no-store'});const body=await r.json();if(!r.ok)throw Error(body.message||'Unable to load stock movement.');this.setState(s=>({supplierMove:{...s.supplierMove,supplierId,loading:false,data:body}}));}
+    catch(e){this.setState(s=>({supplierMove:{...s.supplierMove,supplierId,loading:false,error:e.message}}));}
+  };
+  buildSupplierMovement(supplierId){
+    const h=React.createElement,m=this.state.supplierMove||{};
+    const products=new Map((this.state.data?.PRODUCTS||[]).map(p=>[Number(p.id),p]));
+    const name=id=>{const p=products.get(Number(id));return p?this.productLabel(p):'Product #'+id;};
+    const net=t=>Math.max(0,t.sold-t.voided-t.returned),rate=t=>t.received?Math.round(1000*net(t)/t.received)/10+'%':'—';
+    const cols=[['Received',t=>t.received,'all'],['Sold (net)',net,'sold'],['Voided',t=>t.voided,'voided'],['Returned',t=>t.returned,'returned'],['Written off',t=>t.writtenOff,'written'],['On hand',t=>t.remaining,'onhand'],['Sold (%)',rate,'sold']];
+    const total=m.supplierId===supplierId?m.data?.summary:null,count={all:'',sold:total?' ('+net(total)+')':'',voided:total?' ('+total.voided+')':'',returned:total?' ('+total.returned+')':'',written:total?' ('+total.writtenOff+')':'',onhand:total?' ('+total.remaining+')':''};
+    const kinds=[['all','All'],['sold','Sold'],['voided','Voided'],['returned','Returned'],['written','Written off'],['onhand','On hand']],kind=m.kind||'all';
+    const shown=cols.filter(c=>kind==='all'||c[2]==='all'||c[2]===kind),heads=shown.map(c=>c[0]);
+    const cells=t=>shown.map(c=>td(c[1](t)));
+    const keep=t=>kind==='all'||(kind==='sold'?net(t)>0:kind==='voided'?t.voided>0:kind==='returned'?t.returned>0:kind==='written'?t.writtenOff>0:t.remaining>0);
+    const reasonHead=kind==='all'||kind==='written'?['Write-off Reasons']:[],reasonCell=r=>reasonHead.length?[td(r.reasons.join(', ')||'—')]:[];
+    const data=m.supplierId===supplierId?m.data:null,detail=data&&m.detail!=null?data.orders.find(o=>String(o.poId??'none')===String(m.detail)):null;
+    const set=patch=>this.setState(s=>({supplierMove:{...s.supplierMove,supplierId,...patch}}));
+    const chip=(label,on,fn)=>h('button',{key:label,type:'button',className:'kita-button kita-button--'+(on?'primary':'ghost'),'data-action-tone':on?'blue':'outline','aria-pressed':on,onClick:fn},label);
+    const range=(key,label)=>h('label',{key,style:{display:'flex',flexDirection:'column',gap:4,fontSize:12,fontWeight:700,color:COLORS.textSoft}},[label,h('input',{type:'date',value:m[key]||'',max:key==='from'?m.to||undefined:undefined,min:key==='to'?m.from||undefined:undefined,onChange:e=>{const v=e.target.value;this.setState(st=>({supplierMove:{...st.supplierMove,supplierId,[key]:v}}),()=>{const x=this.state.supplierMove;if(!x.from||!x.to||x.from<=x.to)this.loadSupplierMovement(supplierId);});},style:{height:38,width:170}})]);
+    const filters=h('div',{style:{display:'flex',flexWrap:'wrap',alignItems:'flex-end',gap:12,marginBottom:12}},[range('from','From'),range('to','To'),
+      (m.from||m.to)?h('button',{type:'button',className:'kita-button kita-button--ghost',style:{height:38},onClick:()=>{this.setState(st=>({supplierMove:{...st.supplierMove,from:'',to:''}}),()=>this.loadSupplierMovement(supplierId));}},'Clear'):null
+    ]);
+    if(m.supplierId===supplierId&&m.loading&&!data)return h('p',null,'Loading stock movement...');
+    if(m.supplierId===supplierId&&m.error)return h('div',null,[filters,h('p',{role:'alert'},m.error)]);
+    if(!data)return h('div',null,[filters,h('p',null,'Loading stock movement...')]);
+    const s=data.summary;
+    return h('section',{className:'supplier-performance'},[filters,
+      h('div',{style:{display:'flex',flexWrap:'wrap',gap:8,margin:'0 0 12px'}},kinds.map(([k,l])=>chip(l+count[k],kind===k,()=>set({kind:k})))),
+      this.recordTable('supplier-movement-orders-'+supplierId,['Order','First Received',...heads,'Actions'],data.orders.filter(o=>keep(o.totals)).map(o=>tr([td(o.poId||'No order'),td(String(o.firstReceived||'').slice(0,10)),...cells(o.totals),td(btn('View',()=>set({detail:o.poId??'none'}),'primary'))],o.poId||'none')),{emptyMessage:'No deliveries match this filter.'}),
+      detail?h('dialog',{className:'purchase-details-dialog po-order-dialog','aria-labelledby':'supplier-movement-title',ref:node=>{if(node&&!node.open)node.showModal();},onCancel:e=>{e.preventDefault();set({detail:null});}},[
+        h('header',{className:'po-dialog-header'},[h('h2',{id:'supplier-movement-title'},(detail.poId||'No order')+' | Stock movement'),h('button',{className:'kita-button','aria-label':'Close stock movement',onClick:()=>set({detail:null})},'Close')]),
+        table(['Product Name',...heads,...reasonHead],[...detail.products.map(r=>tr([td(name(r.productId)),...cells(r.totals),...reasonCell(r)],r.productId)),tr([td('Total',{fontWeight:700}),...cells(detail.totals),...(reasonHead.length?[td('')]:[])],'total')])
+      ]):null
+    ]);
   }
   buildSupplierPerformance(supplierId,mode='performance'){
     const h=React.createElement,data=this.state.purchaseData;if(!data)return h('p',null,['Loading supplier performance...',btn('Refresh',()=>this.reloadPurchasing().catch(()=>{}))]);
@@ -3496,6 +3572,7 @@ this.setState({...view?.tabs,role,authStep:"in",screen:view?.screen||d,authentic
             React.createElement("select",{value:supMgrForm.status,onChange:this.setSupMgrFormField("status"),style:{width:"100%",padding:8,border:"1px solid "+COLORS.border,borderRadius:7,marginTop:4}},["Active","Inactive"].map(o=>React.createElement("option",{key:o},o)))]),
         ]),
         f("Address","address"),
+        React.createElement("div",{key:"cats",style:{marginTop:10}},[React.createElement("label",{style:{fontSize:12,fontWeight:700,color:COLORS.textSoft}},"Categories sold"),React.createElement("div",{className:"supplier-category-grid",style:{marginTop:6,maxHeight:130}},this.activeCategoryNames().map(n=>React.createElement("label",{key:n,style:{display:"flex",gap:8,alignItems:"center",fontSize:13,border:"1px solid "+COLORS.border,borderRadius:8,padding:"7px 10px",background:"#fff",cursor:"pointer"}},[React.createElement("input",{type:"checkbox",checked:(supMgrForm.categories||[]).includes(n),onChange:this.toggleSupMgrFormCategory(n)}),n])))]),
         React.createElement("div",{key:"notes",style:{marginTop:10}},[React.createElement("label",{style:{fontSize:12,fontWeight:700,color:COLORS.textSoft}},"Notes / Remarks"),React.createElement("textarea",{value:supMgrForm.notes,onChange:this.setSupMgrFormField("notes"),placeholder:"e.g. delivers only on Tuesdays/Fridays",style:{width:"100%",padding:8,border:"1px solid "+COLORS.border,borderRadius:7,marginTop:4,minHeight:50}})]),
         React.createElement("div",{key:"a",style:{display:"flex",gap:8,marginTop:14}},[React.createElement("button",{key:"c",onClick:this.closeSupMgrModal,style:{flex:1,padding:10,background:"#f7f9fc",border:"none",borderRadius:8,fontWeight:700,cursor:"pointer"}},"Cancel"),React.createElement("button",{key:"s",onClick:this.saveSupMgrForm,style:{flex:1,padding:10,background:COLORS.brand,color:"#fff",border:"none",borderRadius:8,fontWeight:700,cursor:"pointer"}},supMgrForm.id==null?"Add Supplier":"Save Changes")]),
       ]));
@@ -3505,21 +3582,24 @@ this.setState({...view?.tabs,role,authStep:"in",screen:view?.screen||d,authentic
     if(!suppliersLocal) return null;
     if(supMgrScreen==="detail"){
       const sp=suppliersLocal.find(s=>s.id===supMgrDetailId); if(!sp) return null;
-      const tabs=[["products","Products"],["history","Orders"],["balance","Balance"],["performance","Performance"]];
+      const tabs=[["products","Products"],["categories","Categories"],["history","Orders"],["balance","Balance"],["performance","Performance"],["movement","Stock Movement"]];
       let body;
       if(supMgrDetailTab==="products"){
         body=React.createElement("div",null,[
           btn("+ Add Product",this.openSupMgrProductPicker,"primary"),
           React.createElement("div",{style:{height:10}}),
           sp.products.length===0?card(React.createElement("div",{style:{padding:16,textAlign:"center",color:COLORS.textMuted,fontSize:13}},"No products linked yet.")):
-          table(["Product Name","Category","Supplier Unit Cost (₱)","Preferred","Remove"],sp.products.map((pr,i)=>{ const p=(data.PRODUCTS||[]).find(pp=>pp.id===pr.productId);
+          table(["Product Name","Category","Supplier Unit Cost (₱)","Remove"],sp.products.map((pr,i)=>{ const p=(data.PRODUCTS||[]).find(pp=>pp.id===pr.productId);
             return tr([td(p?this.productLabel(p):"—"),td(p?p.category:"—"),
               td(React.createElement("input",{type:"number",placeholder:"Not set","aria-label":"Supplier unit cost for "+(p?p.name:pr.productId),value:pr.costPrice??"",onChange:this.setSupMgrProductCost(sp.id,pr.productId),onBlur:this.saveSupMgrProductCosts(sp.id),style:{width:90,padding:6,border:"1px solid "+(!(Number(pr.costPrice)>0)?"#e0a030":COLORS.border),background:!(Number(pr.costPrice)>0)?"#fff8e6":"#fff",borderRadius:6}})),
-              td(React.createElement("span",{onClick:this.toggleSupMgrPreferred(sp.id,pr.productId),style:{cursor:"pointer",fontSize:16,color:pr.preferred?COLORS.amber:"#ccc"}},pr.preferred?"★":"☆")),
               td(React.createElement("button",{onClick:this.removeSupMgrProduct(sp.id,pr.productId),style:{color:COLORS.red,background:"none",border:"none",fontWeight:700,cursor:"pointer"}},"✕"))],i); })),
         ]);
       } else if(supMgrDetailTab==="performance"){
         body=this.buildSupplierPerformance(sp.id);
+      } else if(supMgrDetailTab==="categories"){
+        body=this.buildSupplierCategories(sp.id);
+      } else if(supMgrDetailTab==="movement"){
+        body=this.buildSupplierMovement(sp.id);
       } else if(supMgrDetailTab==="balance"){
         body=this.buildSupplierAccounts(sp.id);
       } else {
@@ -3536,7 +3616,7 @@ this.setState({...view?.tabs,role,authStep:"in",screen:view?.screen||d,authentic
             ["Contact",sp.contact],["Phone",sp.phone],["Email",sp.email||"—"],["Address",sp.address],["Notes",sp.notes||"—"],
           ].map(([l,v],i)=>React.createElement("div",{key:i},[React.createElement("div",{style:{fontSize:11,fontWeight:700,color:COLORS.textMuted}},l),React.createElement("div",{style:{marginTop:2}},v)]))),
         ],{marginBottom:16}),
-        React.createElement("div",{className:"archive-tabs"},[...tabs.map(([k,l])=>React.createElement("button",{key:k,onClick:this.setSupMgrDetailTab(k),style:{padding:"8px 14px",borderRadius:8,fontSize:12,fontWeight:700,cursor:"pointer",background:supMgrDetailTab===k?COLORS.brand:"#fff",color:supMgrDetailTab===k?"#fff":COLORS.text,border:"1px solid "+(supMgrDetailTab===k?COLORS.brand:COLORS.border)}},l)),...(supMgrDetailTab==="balance"?[btn("Reports / Export",()=>this.setState({screen:"admReports",reportFilters:{type:"payables",supplierId:String(sp.id)}}))]:[]),btn("Refresh",supMgrDetailTab==="balance"?this.loadSupplierAccounts:()=>this.reloadPurchasing().catch(()=>{}))]),
+        React.createElement("div",{className:"archive-tabs"},[...tabs.map(([k,l])=>React.createElement("button",{key:k,onClick:this.setSupMgrDetailTab(k),style:{padding:"8px 14px",borderRadius:8,fontSize:12,fontWeight:700,cursor:"pointer",background:supMgrDetailTab===k?COLORS.brand:"#fff",color:supMgrDetailTab===k?"#fff":COLORS.text,border:"1px solid "+(supMgrDetailTab===k?COLORS.brand:COLORS.border)}},l)),...(supMgrDetailTab==="balance"?[btn("Reports / Export",()=>this.setState({screen:"admReports",reportFilters:{type:"payables",supplierId:String(sp.id)}}))]:[]),btn("Refresh",supMgrDetailTab==="balance"?this.loadSupplierAccounts:supMgrDetailTab==="movement"?()=>this.loadSupplierMovement(sp.id):()=>this.reloadPurchasing().catch(()=>{}))]),
         body,
         supMgrProductPickerOpen?this.buildMgrSupplierProductPicker():null,
         supMgrModalOpen?this.buildMgrSupplierModal():null,
@@ -3549,9 +3629,9 @@ this.setState({...view?.tabs,role,authStep:"in",screen:view?.screen||d,authentic
       React.createElement("div",{style:{display:"flex",gap:10,alignItems:"center",marginBottom:12}},[
         selCount>0?btn(`Move to Archive (${selCount})`,this.moveSupMgrSelectedToArchive,"danger"):null,
       ]),
-      this.recordTable("suppliers",["","Supplier Name","Contact Person","Contact Number","Status","Product Count","Actions"],list.map(sp=>tr([
+      this.recordTable("suppliers",["","Supplier Name","Contact Person","Contact Number","Categories","Status","Product Count","Actions"],list.map(sp=>tr([
         td(React.createElement("input",{type:"checkbox",checked:!!supMgrSelected[sp.id],onChange:this.toggleSupMgrSelect(sp.id)})),
-        td(sp.name,{fontWeight:600}),td(sp.contact),td(sp.phone),td(badge(sp.status)),td(sp.products.length),
+        td(sp.name,{fontWeight:600}),td(sp.contact),td(sp.phone),td(this.supplierCategoryNames(sp).join(", ")||"—"),td(badge(sp.status)),td(sp.products.length),
         td(btn('View',this.openSupMgrDetail(sp.id)))],sp.id))),
       supMgrModalOpen?this.buildMgrSupplierModal():null,
     ]);
