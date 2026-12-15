@@ -4172,8 +4172,20 @@ A password reset code will be emailed to ${account.email}.`))return;
       this.state.saError?h('p',{role:'alert'},'Refresh failed. Displayed measurements may be stale.'):null,
       h('div',{className:'monitor-summary-grid'},[
         metric('System Status',d.availability?.status||'Unavailable',d.availability?.source==='Better Stack'?'Better Stack; last check: '+(d.availability.observed_at?new Date(d.availability.observed_at).toLocaleString():'Unavailable'):'External availability monitoring'),
-        metric('System Uptime',d.availability?.source==='Better Stack'?(d.availability.uptime_percentage==null?'Unavailable':d.availability.uptime_percentage.toFixed(2)+'%'):duration(d.availability?.uptime_seconds),d.availability?.window||'Observed available time, last 24 hours'),
-        metric('System Downtime',duration(d.availability?.downtime_seconds),d.availability?.window||'Observed unavailable time, last 24 hours'),
+        ...(()=>{
+          // Show uptime and downtime both as a percentage and as a duration.
+          const av=d.availability||{},bs=av.source==='Better Stack',fmt=v=>v==null||!isFinite(v)?'Unavailable':duration(Math.round(v));
+          let up=av.uptime_seconds,down=av.downtime_seconds,upPct=null,downPct=null;
+          if(bs){
+            upPct=av.uptime_percentage;
+            if(upPct!=null){downPct=100-upPct;if(down!=null&&down>0&&downPct>0){up=down*upPct/downPct;}else if(down===0){up=null;}}
+          }else if(up!=null&&down!=null&&up+down>0){upPct=up/(up+down)*100;downPct=100-upPct;}
+          const pct=v=>v==null?'Unavailable':v.toFixed(2)+'%',win=av.window||'Observed time, last 24 hours';
+          return [
+            metric('System Uptime',bs?pct(upPct):fmt(up),(bs?(up!=null?'Duration: '+fmt(up):'Duration: not available'):'Share: '+pct(upPct))+' · '+win),
+            metric('System Downtime',bs?fmt(down):pct(downPct),(bs?'Share: '+pct(downPct):'Duration: '+fmt(down))+' · '+win),
+          ];
+        })(),
         metric('Requests Per Minute',!points.length?'Unavailable':(latest??0),'Last completed minute'+(points.length&&latest==null?' (no requests)':'')+(points.some(p=>p.requests!=null)?' (Peak: '+Math.max(...points.map(p=>p.requests??0))+' RPM)':''))]),
       h('div',{className:'monitor-resource-grid'},[resource('Storage Consumption',d.storage),resource('RAM Consumption',d.memory)]),
       h('section',{className:'sa-panel monitor-chart-panel'},[h('header',null,[h('h2',null,'Laravel Requests Per Minute'),h('span',{className:'sa-note'},'30-minute window')]),chart]),
