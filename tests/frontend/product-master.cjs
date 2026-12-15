@@ -73,7 +73,7 @@ console.log('Dependent subcategory options, resets, empty states and product fil
 app.state.reportFilters={type:'sales',category:'Beverages',brandId:'1',subcategoryId:'1',productId:'1'};
 let reportTree=app.buildAdmReports();
 assert(text(reportTree).includes('Refresh'));
-assert(text(reportTree).includes('Date Range'));
+assert(text(reportTree).includes('From')&&text(reportTree).includes('To'));
 app.setReportFilter('category','Snacks');
 assert.strictEqual(app.state.reportFilters.subcategoryId,'');
 assert.strictEqual(app.state.reportFilters.productId,'');

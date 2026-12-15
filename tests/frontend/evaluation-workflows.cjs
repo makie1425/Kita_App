@@ -10,14 +10,12 @@ app.generateReport=()=>{};
 for(const type of ['sales','inventory','receipts','movements']){
   app.state.reportFilters={type};app.state.reportFilterOpen=null;
   let tree=app.buildAdmReports();
-  const filters=nodes(tree).filter(n=>n.props?.className?.startsWith('report-filter-button'));
-  assert.equal(filters.length,type==='inventory'?3:4);
-  assert(!text(tree).includes('Low stock only'),'Advanced controls should initially be hidden');
-  filters.find(n=>text(n).includes('More Filters')).props.onClick();
-  tree=app.buildAdmReports();
-  assert.equal(nodes(nodes(tree).find(n=>n.props?.id==='report-filter-options')).filter(n=>n.type==='select').length,3,'Brand, supplier and product remain available under More filters');
+  const labels=nodes(tree).filter(n=>n.type==='select').map(n=>n.props['aria-label']);
+  for(const label of ['Report type','Category','Subcategory','Brand','Supplier','Product Name'])assert(labels.includes(label),label+' is a visible dropdown for '+type);
+  assert(!nodes(tree).some(n=>n.props?.className?.startsWith('report-filter-button')||n.props?.id==='report-filter-options'),'No hidden filter panels');
+  assert.equal(text(tree).includes('Low stock only'),type==='inventory');
 }
-app.state.reportFilters={type:'inventory',lowStock:'1'};app.setReportFilter('type','sales');assert.equal(app.state.reportFilters.lowStock,'');
+app.scheduleReport=()=>{};app.state.reportFilters={type:'inventory',lowStock:'1'};app.setReportFilter('type','sales');assert.equal(app.state.reportFilters.lowStock,'');
 assert(text(app.buildNearExpiredWidget(true)).includes('Expired - blocked from sale'));
 assert(!text(app.buildNearExpiredWidget(true)).includes('Create Promo'));
 app.state.inventoryWorkflows={today:'2026-10-12',batches:app.state.data.EXPIRING_BATCHES,events:[],counts:[]};

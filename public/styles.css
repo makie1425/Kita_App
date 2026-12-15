@@ -2543,3 +2543,12 @@ button.cash-tab.is-active { background: #1747e8 !important; color: #fff !importa
 .open-shift-form .field-group { flex: 1 1 200px; margin: 0; }
 .open-shift-form .field-group + button { margin-top: 28px; min-height: 44px; }
 @media (max-width: 640px) { .open-shift-form .field-group { flex-basis: 100%; } .open-shift-form .field-group + button { margin-top: 0; width: 100%; } }
+
+/* Reports filters: plain labelled fields in one grid. */
+.reports-page .report-filter-actions .general-table-filter { margin: 0; padding: 0; background: transparent; border: 0; align-self: end; }
+.reports-page .report-filter-actions .general-table-filter > summary { display: flex; align-items: center; height: 44px; box-sizing: border-box; padding: 0 12px; border: 1px solid #dce6f7; border-radius: 7px; background: #fff; color: #172033; font-size: 13px; font-weight: 400; cursor: pointer; list-style: none; }
+.reports-page .report-filter-actions .general-table-filter > summary::-webkit-details-marker { display: none; }
+.reports-page .report-filter-actions .report-low-stock-choice { display: flex; align-items: center; gap: 8px; height: 44px; font-size: 13px; color: #172033; }
+.reports-page .report-filter-actions .report-low-stock-choice input { width: 16px; height: 16px; min-height: 0; }
+.reports-page .report-filter-actions > .report-clear { align-self: end; justify-self: start; height: 44px; }
+.reports-page .report-filter-actions select:disabled { opacity: .5; cursor: not-allowed; }
