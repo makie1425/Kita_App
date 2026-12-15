@@ -70,7 +70,8 @@ class PerformanceReportsTest extends TestCase
     public function test_payment_void_exchange_write_off_and_disposal_reports(): void
     {
         DB::table('transactions')->where('uuid', 'A')->update(['paymentMode' => 'Cash', 'tendered' => 120, 'paid' => 100, 'changeAmount' => 20]);
-        DB::table('transactions')->where('uuid', 'B')->update(['paymentMode' => 'QR Ph', 'paid' => 50, 'referenceNo' => 'QR-1']);
+        DB::table('transactions')->where('uuid', 'B')->update(['paymentMode' => 'QR Ph', 'paid' => 50, 'referenceNo' => 'QR-1', 'status' => 'Paid']);
+        DB::table('transactions')->where('uuid', 'OLD')->update(['status' => 'Partially Refunded']);
         DB::table('transactions')->where('uuid', 'V')->update(['paymentMode' => 'Cash', 'tendered' => 70, 'paid' => 70]);
         $this->insertFixture('transaction_approvals', ['transaction_uuid' => 'A', 'manager_id' => $this->manager->id, 'requested_by' => $this->cashier->id, 'action' => 'exchange', 'reason' => 'Wrong size', 'created_at' => '2026-12-03 09:00:00']);
         $this->insertFixture('products', ['id' => 1, 'name' => 'Biscuit', 'category' => 'Snacks', 'stock' => 5]);
@@ -79,7 +80,8 @@ class PerformanceReportsTest extends TestCase
             $this->insertFixture('inventory_events', ['requestKey' => 'k'.$i, 'batchId' => 1, 'productId' => 1, 'type' => $type, 'quantity' => $qty, 'reason' => $reason, 'actor' => 'Mia Manager', 'created_at' => $at]);
         }
         $payments = $this->getJson('/reports/data?type=payments&from=2026-12-01&to=2026-12-31')->assertOk();
-        $this->assertCount(3, $payments->json('rows'));
+        $this->assertSame(['Completed'], array_unique(array_column($payments->json('rows'), 'status')));
+        $this->assertCount(2, $payments->json('rows')); // Voided, refunded and cancelled sales are not listed.
         $this->assertSame('Cash (₱)', array_keys($payments->json('summary'))[1]);
         $this->assertSame(['QR Ph'], array_unique(array_column($this->getJson('/reports/data?type=payments&paymentMode=QR%20Ph')->assertOk()->json('rows'), 'mode')));
         $this->getJson('/reports/data?type=payments&paymentMode=Cheque')->assertUnprocessable();

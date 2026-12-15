@@ -29,21 +29,19 @@ class ActivityReports
         $summary = [];
 
         if ($type === 'payments') {
-            $query = $between(WorkspaceRead::table('transactions'), 'date')->whereNotIn('status', ['Cancelled', 'Payment Failed', 'Pending Payment']);
+            $query = $between(WorkspaceRead::table('transactions'), 'date')->whereIn('status', ['Unused', 'Completed', 'Paid']);
             if ($request->filled('paymentMode')) { $query->where('paymentMode', $request->input('paymentMode')); $labels['Payment mode'] = $request->input('paymentMode'); }
             $transactions = $query->orderByDesc('date')->get();
-            $closed = WorkspaceRead::table('transaction_approvals')->whereIn('action', ['void', 'exchange'])->pluck('action', 'transaction_uuid');
             $numbers = TransactionNumber::map($transactions->pluck('uuid'));
             $rows = $transactions->map(fn ($t) => (object) [
                 'reference' => $numbers[$t->uuid] ?? $t->uuid, 'date' => $t->date, 'cashier' => $t->cashier, 'mode' => $t->paymentMode ?: 'Cash',
                 'paymentReference' => $t->referenceNo ?: ($t->paymentReference ?: '-'), 'total' => (float) $t->total, 'received' => $t->paymentMode === 'Cash' || ! $t->paymentMode ? (float) $t->tendered : (float) $t->paid,
-                'change' => (float) $t->changeAmount, 'status' => $t->status === 'Closed' ? (['void' => 'Voided', 'exchange' => 'Exchanged'][$closed[$t->uuid] ?? ''] ?? 'Closed') : ($t->status === 'Unused' ? 'Completed' : $t->status),
+                'change' => (float) $t->changeAmount, 'status' => 'Completed',
             ])->values();
             $columns = ['Transaction No.' => 'reference', 'Date' => 'date', 'Cashier' => 'cashier', 'Payment Mode' => 'mode', 'Payment Reference' => 'paymentReference', 'Total (₱)' => 'total', 'Amount Received (₱)' => 'received', 'Change (₱)' => 'change', 'Status' => 'status'];
             $moneyKeys = ['total', 'received', 'change'];
-            $kept = $rows->reject(fn ($r) => in_array($r->status, ['Voided', 'Exchanged'], true));
-            $summary = ['Transactions' => number_format($rows->count()), 'Cash (₱)' => number_format($kept->where('mode', 'Cash')->sum('total'), 2), 'QR Ph (₱)' => number_format($kept->where('mode', 'QR Ph')->sum('total'), 2), 'Total collected (₱)' => number_format($kept->sum('total'), 2)];
-            $note = 'Paid transactions by payment mode. Cancelled, failed and unpaid payments are excluded. Totals above leave out voided and exchanged sales, which are listed with their status.';
+            $summary = ['Transactions' => number_format($rows->count()), 'Cash (₱)' => number_format($rows->where('mode', 'Cash')->sum('total'), 2), 'QR Ph (₱)' => number_format($rows->where('mode', 'QR Ph')->sum('total'), 2), 'Total collected (₱)' => number_format($rows->sum('total'), 2)];
+            $note = 'Completed, paid transactions only, by payment mode. Cancelled, failed, unpaid, refunded, voided and exchanged sales are not listed here.';
         } elseif (in_array($type, ['write_offs', 'disposals'])) {
             $query = $between(WorkspaceRead::table('inventory_events as e'), 'e.created_at')->where('e.type', $type === 'write_offs' ? 'Write-off' : 'Disposal')
                 ->leftJoin('inventory_batches as b', 'b.id', '=', 'e.batchId')->leftJoin('products as p', 'p.id', '=', 'e.productId');
