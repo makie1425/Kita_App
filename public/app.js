@@ -250,7 +250,7 @@ function navigationIcon(key){
     mgrDashboard:'grid',admDashboard:'grid',saDashboard:'grid',
     mgrRequest:'filePlus',mgrRequestView:'clipboard',admPurchasedOrders:'clipboard',
     admForwarded:'clipboardCheck',admDisapproved:'clipboardX',purchaseOrders:'file',
-    mgrPO:'receiving',admStockReceipts:'receiving',admReceivingApprovals:'receiving',
+    mgrPO:'receiving',admReceivingApprovals:'receiving',
     supplierAccounts:'wallet',mgrSupplier:'building',admSuppliers:'building',mgrPurchaseHistory:'receipt',
     mgrInventory:'box',mgrCategories:'tag',mgrRegistration:'barcode',archive:'archive',
     admReports:'report',mgrCashiers:'users',admManagers:'users',saAdmins:'users',
@@ -663,7 +663,7 @@ this.setState({...view?.tabs,role,authStep:"in",screen:view?.screen||d,authentic
   viewScreens={
     cashier:['pos','refunds','shift'],
     manager:['mgrDashboard','pos','refunds','shift','cashDrawers','mgrRequest','mgrRequestView','purchaseOrders','mgrPO','mgrPurchaseHistory','mgrInventory','mgrCategories','mgrRegistration','archive','admReports','mgrCashiers','mgrPromotions','mgrSupplier','supplierAccounts'],
-    admin:['admDashboard','admPurchasedOrders','admForwarded','admDisapproved','purchaseOrders','admStockReceipts','admReceivingApprovals','mgrCategories','mgrRegistration','mgrInventory','admInventoryApprovals','admSuppliers','admReports','archive','admManagers','admNotifications','supplierAccounts'],
+    admin:['admDashboard','admPurchasedOrders','admForwarded','admDisapproved','purchaseOrders','admReceivingApprovals','mgrCategories','mgrRegistration','mgrInventory','admInventoryApprovals','admSuppliers','admReports','archive','admManagers','admNotifications','supplierAccounts'],
     superadmin:['saDashboard','saAdmins','saRoles','saBackup','saAudit'],
   };
   viewTabs=['invTab','receivingTab','cashTab','archiveTab','catTab','promoTab','promoSideTab','rolesTab','inventoryHistoryOpen','inventoryView'];
@@ -687,7 +687,7 @@ this.setState({...view?.tabs,role,authStep:"in",screen:view?.screen||d,authentic
     else if(['writeoffs','recall','reconciliation','expiry'].includes(tabs.invTab))this.loadInventoryWorkflows();
   }
   loadScreen(key){
-    if(key==='cashDrawers'){this.loadCashShift();this.loadCashShiftHistory();} if(["mgrRequest","mgrRequestView","mgrPurchaseHistory","mgrPO","mgrSupplier","admSuppliers","admPurchasedOrders","admForwarded","admDisapproved","admStockReceipts","admReceivingApprovals"].includes(key)&&!this.state.purchaseData&&!this.state.purchaseLoading)this.reloadPurchasing().catch(()=>{}); if(key==="supplierAccounts")this.loadSupplierAccounts(); if(key==="purchaseOrders"&&!this.state.purchaseData&&!this.state.purchaseLoading)this.reloadPurchasing().catch(()=>{}); if(key==="saDashboard")this.reloadSaDashboard(); if(key==="saBackup")this.loadSaRecords("backup"); if(key==="saAudit")this.loadSaRecords("audit");if(key==="saRoles")this.loadSaRoles(); if(["mgrCashiers","admManagers","saAdmins"].includes(key)&&!this.state.accountsLocal)this.reloadAccounts().catch(error=>this.toast(error.message,"error")); if(key==="shift") this.reloadCatalog().catch(()=>this.toast("Could not refresh shift transactions.","error"));
+    if(key==='cashDrawers'){this.loadCashShift();this.loadCashShiftHistory();} if(["mgrRequest","mgrRequestView","mgrPurchaseHistory","mgrPO","mgrSupplier","admSuppliers","admPurchasedOrders","admForwarded","admDisapproved","admReceivingApprovals"].includes(key)&&!this.state.purchaseData&&!this.state.purchaseLoading)this.reloadPurchasing().catch(()=>{}); if(key==="supplierAccounts")this.loadSupplierAccounts(); if(key==="purchaseOrders"&&!this.state.purchaseData&&!this.state.purchaseLoading)this.reloadPurchasing().catch(()=>{}); if(key==="saDashboard")this.reloadSaDashboard(); if(key==="saBackup")this.loadSaRecords("backup"); if(key==="saAudit")this.loadSaRecords("audit");if(key==="saRoles")this.loadSaRoles(); if(["mgrCashiers","admManagers","saAdmins"].includes(key)&&!this.state.accountsLocal)this.reloadAccounts().catch(error=>this.toast(error.message,"error")); if(key==="shift") this.reloadCatalog().catch(()=>this.toast("Could not refresh shift transactions.","error"));
   }
   goScreen=key=>async()=>{ if(key===this.state.screen){this.setState({supMgrScreen:"list",supMgrDetailId:null,supplierDetailId:null,inventoryHistoryOpen:false,supplierBalanceDetail:null,sidebarOpen:false});return;}if(!await this.confirmNavigation())return;this.setState({screen:key,supMgrScreen:key==='mgrSupplier'?'list':this.state.supMgrScreen,supMgrDetailId:key==='mgrSupplier'?null:this.state.supMgrDetailId,supplierDetailId:key==='admSuppliers'?null:this.state.supplierDetailId,inventoryHistoryOpen:key==='mgrInventory'?false:this.state.inventoryHistoryOpen,sidebarOpen:false}); this.loadScreen(key); };
 
@@ -3660,13 +3660,6 @@ this.setState({...view?.tabs,role,authStep:"in",screen:view?.screen||d,authentic
     ]);
   }
   buildAdmReceivingApprovals(){ return this.buildPurchaseHistory(); }
-  buildAdmStockReceipts(){
-    const h=React.createElement,state=this.purchasingState();if(state)return state;
-    const waiting=this.buildStockReceiptHistory(true),all=this.buildStockReceiptHistory(false);
-    return h('div',{className:'receiving-workspace'},[moduleTitle('Stock Receipts'),
-      h('h3',{key:'waiting'},'Waiting for Approval'),waiting||h('p',{key:'none',className:'record-empty'},'No stock receipts are waiting for approval.'),
-      h('h3',{key:'all-title'},'Stock Receipt History'),all||h('p',{key:'empty',className:'record-empty'},'No stock receipts have been recorded.')]);
-  }
   buildAdmInventoryApprovals(){ const {adjustmentsLocal,data}=this.state; if(!adjustmentsLocal) return null;
     const h=React.createElement,filter=this.state.adjustmentFilter||'',pending='Pending Admin Approval';
     const list=adjustmentsLocal.filter(a=>!filter||a.status===filter).slice().sort((a,b)=>(b.status===pending)-(a.status===pending));
@@ -4132,19 +4125,19 @@ A password reset code will be emailed to ${account.email}.`))return;
         {label:"REPORTS",items:[{key:"admReports",label:"Reports"}]},
         {label:"TEAM & PROMOTIONS",items:[{key:"mgrCashiers",label:"Cashier Accounts"},{key:"mgrPromotions",label:"Promotions"},{key:"mgrSupplier",label:"Suppliers"}]}],
       admin:[{label:null,items:[{key:"admDashboard",label:"Dashboard"}]},
-        {label:"PURCHASING",items:[{key:"admPurchasedOrders",label:"Purchase Requests"},{key:"purchaseOrders",label:"Purchase Orders"},{key:"admStockReceipts",label:"Stock Receipts"},{key:"admReceivingApprovals",label:"Receiving History"}]},
+        {label:"PURCHASING",items:[{key:"admPurchasedOrders",label:"Purchasing"},{key:"admReceivingApprovals",label:"Receiving History"}]},
         {label:"CONTROLS",items:[{key:"mgrCategories",label:"Categories / Brands"},{key:"mgrRegistration",label:"Product Registration"},{key:"mgrInventory",label:"Inventory"},{key:"admInventoryApprovals",label:"Inventory Adjustment Approvals"},{key:"admSuppliers",label:"Suppliers"},{key:"admReports",label:"Reports"},{key:"archive",label:"Archive"}]},
         {label:"ADMIN",items:[{key:"admManagers",label:"Account Management"},{key:"admNotifications",label:"Notifications"}]}],
       superadmin:[{label:null,items:[{key:"saDashboard",label:"Dashboard"},{key:"saAdmins",label:"Account Management"},{key:"saRoles",label:"Roles & Permissions"},{key:"saBackup",label:"Database Backup"},{key:"saAudit",label:"Audit Logs"}]}],
     };
-    const navScreen=['admForwarded','admDisapproved'].includes(s.screen)?'admPurchasedOrders':s.screen==='admReceivingApprovals'&&s.role==='admin'?'admReceivingApprovals':['mgrRequest','purchaseOrders'].includes(s.screen)&&s.role==='manager'?'mgrRequestView':s.screen==='mgrPurchaseHistory'?'mgrPO':s.screen;
+    const navScreen=['admForwarded','admDisapproved'].includes(s.screen)?'admPurchasedOrders':s.role==='admin'&&s.screen==='purchaseOrders'?'admPurchasedOrders':['mgrRequest','purchaseOrders'].includes(s.screen)&&s.role==='manager'?'mgrRequestView':s.screen==='mgrPurchaseHistory'?'mgrPO':s.screen;
     const perms=(s.data&&s.data.PERMISSIONS)||{},navHidden=key=>(key==='pos'&&perms.checkout===false)||(key==='refunds'&&perms.refunds===false)||(key==='admReports'&&perms.analytics===false)||(key==='mgrPO'&&perms.receiving===false)||(key==='admInventoryApprovals'&&perms.inventory_adjustments===false)||(['mgrRequestView','admPurchasedOrders'].includes(key)&&perms.item_requests===false&&perms.purchase_orders===false)||(key==='mgrPromotions'&&perms.promotions===false)||(key==='mgrCashiers'&&perms.cashier_accounts===false)||(key==='admManagers'&&perms.cashier_accounts===false&&perms.manager_accounts===false);
     const navGroups=(navMap[s.role]||[]).map(g=>({label:g.label,items:g.items.filter(it=>!navHidden(it.key)).map(it=>({key:it.key,label:it.label,icon:navigationIcon(it.key),go:this.goScreen(it.key),className:navScreen===it.key?"nav-item nav-item--active":"nav-item",current:navScreen===it.key?"page":undefined,
       style:{padding:"9px 12px",borderRadius:8,fontSize:13,fontWeight:600,cursor:"pointer",marginBottom:2,background:navScreen===it.key?"rgba(255,255,255,0.14)":"transparent"}}))}));
     const titles={purchaseOrders:"Purchase Orders",supplierAccounts:"Supplier Balances",pos:"Checkout",refunds:"Refunds, Exchanges & Voids",shift:"My Shift Transactions",mgrDashboard:"Dashboard",mgrRequest:"Create Purchase Request",mgrRequestView:"Purchase Requests",mgrPurchaseHistory:"Receiving History",mgrPO:"Stock Receiving",
       cashDrawers:"Cash Drawer Shifts",mgrInventory:"Inventory",mgrCategories:"Categories / Brands",mgrRegistration:"Product Registration",mgrCashiers:"Cashier Accounts",mgrPromotions:"Promotions",mgrSupplier:"Suppliers",archive:"Archive",
       admDashboard:"Dashboard",admPurchasedOrders:"Purchase Requests",admForwarded:"Purchase Requests",admDisapproved:"Purchase Requests",
-      admStockReceipts:"Stock Receipts",admReceivingApprovals:"Receiving History",admInventoryApprovals:"Inventory Adjustment Approvals",admSuppliers:"Suppliers",admReports:"Reports",admManagers:"Account Management",admNotifications:"Notifications",
+      admReceivingApprovals:"Receiving History",admInventoryApprovals:"Inventory Adjustment Approvals",admSuppliers:"Suppliers",admReports:"Reports",admManagers:"Account Management",admNotifications:"Notifications",
       saDashboard:"Dashboard",saAdmins:"Account Management",saRoles:"Roles & Permissions",saBackup:"Database Backup",saAudit:"Audit Logs"};
     let activeScreen=null;
     if(data || s.role==="superadmin"){
@@ -4152,20 +4145,20 @@ A password reset code will be emailed to ${account.email}.`))return;
         cashDrawers:()=>this.buildCashDrawerHistory(),purchaseOrders:()=>this.buildPurchaseOrderWorkspace(), supplierAccounts:()=>this.buildSupplierAccounts(), mgrDashboard:()=>this.buildMgrDashboard(), mgrRequest:()=>this.buildMgrRequest(), mgrRequestView:()=>this.buildPurchaseRequests(), mgrPurchaseHistory:()=>this.buildPurchaseHistory(), mgrPO:()=>this.buildMgrPO(),
         mgrInventory:()=>this.buildMgrInventory(), mgrCategories:()=>this.buildMgrCategories(), mgrRegistration:()=>this.buildMgrRegistration(), mgrCashiers:()=>this.buildMgrCashiers(), mgrPromotions:()=>this.buildMgrPromotions(), mgrSupplier:()=>this.buildMgrSupplier(), archive:()=>this.buildArchive(),
         admDashboard:()=>this.buildAdmDashboard(), admPurchasedOrders:()=>this.buildAdmPurchasedOrders(), admForwarded:()=>this.buildAdmForwarded(), admDisapproved:()=>this.buildAdmDisapproved(),
-        admStockReceipts:()=>this.buildAdmStockReceipts(), admReceivingApprovals:()=>this.buildAdmReceivingApprovals(), admInventoryApprovals:()=>this.buildAdmInventoryApprovals(), admSuppliers:()=>this.buildAdmSuppliers(), admReports:()=>this.buildAdmReports(),
+        admReceivingApprovals:()=>this.buildAdmReceivingApprovals(), admInventoryApprovals:()=>this.buildAdmInventoryApprovals(), admSuppliers:()=>this.buildAdmSuppliers(), admReports:()=>this.buildAdmReports(),
         admManagers:()=>this.buildAdmManagers(), admNotifications:()=>this.buildAdmNotifications(),
         saDashboard:()=>this.buildSaDashboard(), saAdmins:()=>this.buildSaAdmins(), saRoles:()=>this.buildSaRoles(), saBackup:()=>this.buildSaBackup(),saAudit:()=>this.buildSaAudit()};
       activeScreen = map[s.screen] ? map[s.screen]() : null;
       const tabsFor=s.role==='manager'
         ?(['mgrRequest','mgrRequestView','purchaseOrders'].includes(s.screen)?[['mgrRequest','Create Purchase Request'],['mgrRequestView','Purchase Requests'],['purchaseOrders','Purchase Orders']]:['mgrPO','mgrPurchaseHistory'].includes(s.screen)?[['mgrPO','Stock Receiving'],['mgrPurchaseHistory','Receiving History']]:null)
-        :s.role==='admin'&&['admPurchasedOrders','admForwarded','admDisapproved','purchaseOrders'].includes(s.screen)?[['admPurchasedOrders','Purchase Requests'],['purchaseOrders','Purchase Orders']]:s.role==='admin'&&['admStockReceipts','admReceivingApprovals'].includes(s.screen)?[['admStockReceipts','Stock Receipts'],['admReceivingApprovals','Receiving History']]:null;
+        :s.role==='admin'&&['admPurchasedOrders','admForwarded','admDisapproved','purchaseOrders'].includes(s.screen)?[['admPurchasedOrders','Purchase Requests'],['purchaseOrders','Purchase Orders']]:null;
       if(activeScreen&&tabsFor){const cur=['admForwarded','admDisapproved'].includes(s.screen)?'admPurchasedOrders':s.screen;
         activeScreen=React.createElement('div',null,[React.createElement('div',{key:'section-tabs',className:'inventory-view-tabs section-tabs','aria-label':'Section views'},tabsFor.map(([key,label])=>React.createElement('button',{key,type:'button',className:'kita-button kita-button--'+(cur===key?'primary':'ghost'),'data-action-tone':cur===key?'blue':'outline','aria-pressed':cur===key,onClick:this.goScreen(key)},label))),React.createElement('div',{key:'section-body'},activeScreen)]);}
     }
 
     return {
       sidebarClass:s.sidebarOpen?"sidebar sidebar--open":"sidebar",sidebarOpen:s.sidebarOpen,toggleSidebar:this.toggleSidebar,closeSidebar:this.closeSidebar,onShellKeyDown:this.onShellKeyDown,
-      dataLoading:((s.pendingLoads||0)>0&&!s.data)||(!!s.purchaseLoading&&["purchaseOrders","mgrRequest","mgrRequestView","mgrPurchaseHistory","mgrPO","mgrSupplier","admSuppliers","admPurchasedOrders","admForwarded","admDisapproved","admStockReceipts","admReceivingApprovals"].includes(s.screen))||!!s.supplierAccountsLoading||!!s.workflowLoading||!!s.inventoryHistoryLoading||!!s.loginPending||!!s.registrationSaving||s.paymentState==="processing",
+      dataLoading:((s.pendingLoads||0)>0&&!s.data)||(!!s.purchaseLoading&&["purchaseOrders","mgrRequest","mgrRequestView","mgrPurchaseHistory","mgrPO","mgrSupplier","admSuppliers","admPurchasedOrders","admForwarded","admDisapproved","admReceivingApprovals"].includes(s.screen))||!!s.supplierAccountsLoading||!!s.workflowLoading||!!s.inventoryHistoryLoading||!!s.loginPending||!!s.registrationSaving||s.paymentState==="processing",
       dataLoadingLabel:s.purchaseLoading?"Loading purchase records...":"Loading your workspace data...",dataError:s.dataError,activePortalColor:activePortal.fg,activePortalBg:activePortal.bg,activePortalIcon:activePortal.icon,activePortalLabel:activePortal.label,activePortalDesc:activePortal.desc,backToPortalSelect:this.backToPortalSelect,
       showLogin,showOtp,showApp,loginUsername:s.loginUsername,onUsernameChange:this.onUsernameChange,loginPassword:s.loginPassword,onPasswordChange:this.onPasswordChange,
       loginPasswordType:s.loginPasswordShown?"text":"password",loginPasswordShown:s.loginPasswordShown?"true":"false",loginPasswordToggleLabel:s.loginPasswordShown?"Hide password":"Show password",toggleLoginPassword:this.toggleLoginPassword,
