@@ -102,7 +102,7 @@ function auditChanges(before, after, products) {
 }
 function statusStyle(status) {
   const s = String(status||"").toLowerCase().replace(/[_-]+/g," ");
-  if (/\b(rejected|disapproved|failed|overdue|blocked|quarantine|discrepancy|damaged|declined|void|voided|expired|timeout)\b|timed out|out of stock/.test(s)) return {bg:COLORS.redBg,fg:"#b91c1c"};
+  if (/\b(rejected|disapproved|failed|overdue|blocked|quarantine|discrepancy|damaged|declined|void|voided|expired|timeout)\b|timed out|out of stock|written off/.test(s)) return {bg:COLORS.redBg,fg:"#b91c1c"};
   if (/\b(cancelled|canceled|closed|inactive|ended)\b/.test(s)) return {bg:"#eef0f4",fg:COLORS.textSoft};
   if (/\b(partial|partially)\b/.test(s)&&!/refund/.test(s)) return {bg:COLORS.blueBg,fg:"#1d4ed8"};
   if (/\b(released|release|refunded|refund|reversed)\b/.test(s)) return {bg:COLORS.blueBg,fg:"#1d4ed8"};
@@ -166,6 +166,13 @@ function lookupLabel(name,brand,size,unit){
 function transactionNo(t){return t?.transactionNumber||t?.uuid||'';}
 function supplierLotLabel(value){return /^LOT-[0-9A-F]{28}$/i.test(String(value||''))?'Assigned automatically':(value||'Not recorded');}
 function transactionStatus(t){return (t.status==='Closed'&&t.closedAs)||t.status;}
+// Cashier-facing status: a refund for damaged or expired goods is shown as what happened to the goods.
+function shiftStatus(t){
+  const s=transactionStatus(t);
+  if(s==='Refunded'||s==='Partially Refunded')return t.refundReason==='Damaged'?'Written off':t.refundReason==='Expired'?'Expired':s;
+  return s==='Unused'||s==='Paid'?'Completed':s;
+}
+function shiftStatusGroup(t){const s=shiftStatus(t);return s==='Partially Refunded'?'Refunded':s;}
 function countLabel(n,word){return n+' '+word+(Number(n)===1?'':'s');}
 function stockReceiptNo(data,receiptId){return ((data&&data.stockReceipts)||[]).find(s=>(s.receipts||[]).some(x=>String(x.receiptId)===String(receiptId)))?.id||'';}
 function purchaseStatusGroup(status){const label=statusLabel(status);return label==='Approved'?'Approved / Waiting for Delivery':label;}
@@ -1991,52 +1998,48 @@ this.setState({...view?.tabs,role,authStep:"in",screen:view?.screen||d,authentic
     if(!data) return card(loadingStatus("Loading shift transactions..."));
     const me=this.currentUser();
     const today=data.BUSINESS_DATE;
-    const transactions=(data.TRANSACTIONS||[]).filter(t=>t.date===today && (t.cashierId!=null?String(t.cashierId)===String(this.state.authenticatedUser?.id)&&String(t.cashierRole).toLowerCase().replace(/[ _-]/g,"")===this.state.role:t.cashierEmail?t.cashierEmail===me.email:t.cashier===me.name));
+    const mine=(data.TRANSACTIONS||[]).filter(t=>t.cashierId!=null?String(t.cashierId)===String(this.state.authenticatedUser?.id)&&String(t.cashierRole).toLowerCase().replace(/[ _-]/g,"")===this.state.role:t.cashierEmail?t.cashierEmail===me.email:t.cashier===me.name);
+    const transactions=mine.filter(t=>t.date===today);
     const sales=transactions.filter(t=>["Unused","Paid"].includes(t.status));
     const total=sales.reduce((sum,t)=>sum+Number(t.total),0);
-    const rows=transactions.map(t=>tr([td(transactionNo(t)),td(t.date),td(t.paymentMode),td(badge(transactionStatus(t))),td(peso(t.total)),td(t.status==="Pending Payment"?React.createElement("a",{href:"/payment/cancelled?uuid="+encodeURIComponent(t.uuid),style:{color:COLORS.brand,fontWeight:700}},"Review payment"):null)],t.uuid));
-    const tab=this.state.shiftTab||"transactions";
-    const refresh=React.createElement("button",{key:"refresh",type:"button",className:"kita-button","data-action-tone":"outline",onClick:()=>this.reloadCatalog().catch(()=>this.toast("Could not refresh shift transactions.","error"))},"\u27f3 Refresh");
-    return React.createElement("div",null,[
-      moduleTitle("My Shift Transactions",`${me.name} · Today, ${today||""}`),
-      React.createElement("div",{key:"tabs",className:"cash-tabs",role:"group","aria-label":"Shift views"},[["transactions","Transactions"],["past","Past Shifts"]].map(([key,label])=>React.createElement("button",{key,type:"button","aria-pressed":tab===key,className:"cash-tab"+(tab===key?" is-active":""),onClick:()=>{this.setState({shiftTab:key});if(key==="past")this.loadCashShiftHistory();}},label))),
-      tab==="past"
-        ?React.createElement("div",{key:"past"},(this.state.cashShiftHistory||[]).length?this.cashShiftTable('cash-shift-history',this.state.cashShiftHistory):card("No past shifts yet."))
-        :React.createElement("div",{key:"transactions"},[
-          React.createElement("div",{key:"drawer"},this.buildCashShift()),
-          React.createElement("p",{key:"totals",className:"shift-totals"},[
-            React.createElement("span",{key:"n"},countLabel(transactions.length,"transaction")),
-            React.createElement("span",{key:"c"},countLabel(sales.length,"completed sale")),
-            React.createElement("span",{key:"t"},["Total ",React.createElement("strong",{key:"v"},peso(total))]),
+    const h=React.createElement,statusKey=this.state.shiftStatusFilter||'all';
+    const statusChips=[['all','All'],['Completed','Completed'],['Refunded','Refunded'],['Voided','Voided'],['Written off','Written off'],['Expired','Expired']];
+    const refresh=h("button",{key:"refresh",type:"button",className:"kita-button","data-action-tone":"outline",onClick:()=>this.reloadCatalog().catch(()=>this.toast("Could not refresh shift transactions.","error"))},"\u27f3 Refresh");
+    // One list for both tabs: Current Shift shows today; Past Shifts adds From/To to search earlier days.
+    const txPanel=(withDates)=>{
+      const from=withDates?this.state.shiftFrom||'':'',to=withDates?this.state.shiftTo||'':'';
+      const inRange=mine.filter(t=>from||to?(!from||t.date>=from)&&(!to||t.date<=to):t.date===today);
+      const countOf=k=>k==='all'?inRange.length:inRange.filter(t=>shiftStatusGroup(t)===k).length;
+      const listed=inRange.filter(t=>statusKey==='all'||shiftStatusGroup(t)===statusKey);
+      const rows=listed.map(t=>tr([td(transactionNo(t)),td(t.date),td(t.paymentMode),td(badge(shiftStatus(t))),td(peso(t.total)),td(t.status==="Pending Payment"?h("a",{href:"/payment/cancelled?uuid="+encodeURIComponent(t.uuid),style:{color:COLORS.brand,fontWeight:700}},"Review payment"):null)],t.uuid));
+      return h("div",{key:"txpanel"},[
+        withDates?h("div",{key:"datefilter",style:{display:"flex",flexWrap:"wrap",alignItems:"flex-end",gap:12,margin:"4px 0 12px"}},[["shiftFrom","From",from],["shiftTo","To",to]].map(([key,label,value])=>h("label",{key,style:{display:"flex",flexDirection:"column",gap:4,fontSize:12,fontWeight:700,color:COLORS.textSoft}},[label,h("input",{type:"date",value,max:key==="shiftFrom"?to||today:today,min:key==="shiftTo"?from||undefined:undefined,onChange:e=>this.setState({[key]:e.target.value})})])).concat([from||to?h("button",{key:"clear",type:"button",className:"kita-button kita-button--ghost",style:{height:38},onClick:()=>this.setState({shiftFrom:"",shiftTo:""})},"Clear"):null])):null,
+        h("div",{key:"statuses",style:{display:"flex",flexWrap:"wrap",gap:8,margin:"0 0 12px"}},statusChips.map(([k,label])=>h("button",{key:k,type:"button",className:"kita-button kita-button--"+(statusKey===k?"primary":"ghost"),"data-action-tone":statusKey===k?"blue":"outline","aria-pressed":statusKey===k,onClick:()=>this.setState({shiftStatusFilter:k})},label+" ("+countOf(k)+")"))),
+        listed.length?this.recordTable(withDates?"shift-history":"shift",["Transaction No.","Date","Payment","Status","Amount","Actions"],rows,{toolbarActions:refresh}):card([h("p",{key:"none"},inRange.length?"No transactions match this status.":from||to?"No transactions found for these dates.":"No transactions recorded for you today."),refresh]),
+      ]);
+    };
+    const tab=this.state.shiftTab==="shifts"?"shifts":"transactions",view=this.state.shiftView==="past"?"past":"current";
+    const tabButton=(group,label,items,active,onPick)=>h("div",{key:group,className:"cash-tabs",role:"group","aria-label":label},items.map(([key,text])=>h("button",{key,type:"button","aria-pressed":active===key,className:"cash-tab"+(active===key?" is-active":""),onClick:()=>onPick(key)},text)));
+    return h("div",null,[
+      moduleTitle("Shift",`${me.name} · Today, ${today||""}`),
+      tabButton("tabs","Shift views",[["transactions","Transactions"],["shifts","Shifts"]],tab,key=>{this.setState({shiftTab:key});if(key==="shifts"&&view==="past")this.loadCashShiftHistory();}),
+      tab==="transactions"
+        ?h("div",{key:"transactions"},[
+            h("p",{key:"totals",className:"shift-totals"},[
+              h("span",{key:"n"},countLabel(transactions.length,"transaction")+" today"),
+              h("span",{key:"c"},countLabel(sales.length,"completed sale")),
+              h("span",{key:"t"},["Total ",h("strong",{key:"v"},peso(total))]),
+            ]),
+            txPanel(true),
+          ])
+        :h("div",{key:"shifts"},[
+            h("div",{key:"views",role:"group","aria-label":"Shift list",style:{display:"flex",flexWrap:"wrap",gap:8,margin:"0 0 12px"}},[["current","Current Shift"],["past","Past Shifts"]].map(([key,text])=>h("button",{key,type:"button",className:"kita-button kita-button--"+(view===key?"primary":"ghost"),"data-action-tone":view===key?"blue":"outline","aria-pressed":view===key,onClick:()=>{this.setState({shiftView:key});if(key==="past")this.loadCashShiftHistory();}},text))),
+            view==="past"
+              ?((this.state.cashShiftHistory||[]).length?this.cashShiftTable('cash-shift-history',this.state.cashShiftHistory):card("No past shifts yet."))
+              :h("div",{key:"drawer"},this.buildCashShift()),
           ]),
-          transactions.length?this.recordTable("shift",["Transaction No.","Date","Payment","Status","Amount","Actions"],rows,{toolbarActions:refresh}):card([React.createElement("p",{key:"none"},"No transactions recorded for you today."),refresh]),
-        ]),
     ]);
   }
-
-  // ---- Manager screens ----
-  isLowStock=p=>p.needsReorder??(p.status==='Active'&&!p.archivedAt&&this.sellableStock(p)<=Number(p.minStock||0));
-  managerLowStock=()=> (this.state.data?.PRODUCTS||[]).filter(p=>this.isLowStock(p))
-    .sort((a,b)=>this.sellableStock(a)-this.sellableStock(b)||a.name.localeCompare(b.name));
-  purchaseLowStock=productId=>()=>{
-    const product=this.managerLowStock().find(p=>String(p.id)===String(productId));
-    if(!product){this.toast('This product is no longer available in the low-stock list.','warn');return;}
-    const supplier=(this.state.data.SUPPLIERS||[]).find(s=>String(s.id)===String(product.supplierId)&&s.status==='Active'&&!s.archivedAt);
-    const cart=this.state.newReqCart||[];
-    const selected=this.state.newReqSupplier||cart[0]?.supplierId||'';
-    if(cart.length&&supplier&&selected&&String(selected)!==String(supplier.id)){
-      this.toast('Your draft contains items for another supplier. Submit or clear that request first.','warn');
-      this.goScreen('mgrRequest')();return;
-    }
-    const supplierId=cart.length?selected:(supplier?.id||'');
-    const exists=cart.some(line=>String(line.productId)===String(product.id));
-    const qty=Math.min(1000000,Math.max(1,Math.ceil(Number(product.minStock)-Number(product.stock)+1)));
-    this.setState({newReqSupplier:String(supplierId),newReqCart:exists?cart:[...cart,{
-      productId:product.id,name:product.name,category:product.category,unit:product.stockUnit||product.unit,qty,supplierId
-    }],purchaseProductOpen:false,itemPickerOpen:false});
-    this.goScreen('mgrRequest')();
-    this.toast(exists?'This product is already in your purchase request.':supplierId?'Product added. Review the quantity before submitting.':'Product added. Select a supplier before submitting.');
-  };
   buildDashboardSalesFilter(sales,keys){
     const pk=keys?.period||'dashboardPeriod',dk=keys?.date||'dashboardDate',after=keys?.after,set=patch=>this.setState(patch,after);
     const h=React.createElement;
@@ -4363,7 +4366,7 @@ A password reset code will be emailed to ${account.email}.`))return;
     };
     const activePortal=portalMeta[s.pendingRole]||portalMeta.cashier;
     const navMap={
-      cashier:[{label:null,items:[{key:"cashDashboard",label:"Dashboard"},{key:"pos",label:"Checkout"},{key:"refunds",label:"Refunds, Exchanges & Voids"},{key:"shift",label:"My Shift Transactions"}]}],
+      cashier:[{label:null,items:[{key:"cashDashboard",label:"Dashboard"},{key:"pos",label:"Checkout"},{key:"refunds",label:"Refunds, Exchanges & Voids"},{key:"shift",label:"Shift"}]}],
       manager:[{label:"OPERATIONS",items:[{key:"mgrDashboard",label:"Dashboard"},{key:"pos",label:"Checkout"},{key:"cashDrawers",label:"Cash Drawer Shifts"}]},
         {label:"PURCHASING",items:[{key:"mgrRequestView",label:"Purchasing"},{key:"mgrPO",label:"Receiving"}]},
         {label:"INVENTORY",items:[{key:"mgrInventory",label:"Inventory"},{key:"mgrCategories",label:"Categories / Brands"},{key:"mgrRegistration",label:"Product Registration"},{key:"archive",label:"Archive"}]},
@@ -4379,7 +4382,7 @@ A password reset code will be emailed to ${account.email}.`))return;
     const perms=(s.data&&s.data.PERMISSIONS)||{},navHidden=key=>(key==='pos'&&perms.checkout===false)||(key==='refunds'&&perms.refunds===false)||(key==='admReports'&&perms.analytics===false)||(key==='mgrPO'&&perms.receiving===false)||(key==='admInventoryApprovals'&&perms.inventory_adjustments===false)||(['mgrRequestView','admPurchasedOrders'].includes(key)&&perms.item_requests===false&&perms.purchase_orders===false)||(key==='mgrPromotions'&&perms.promotions===false)||(key==='mgrCashiers'&&perms.cashier_accounts===false)||(key==='admManagers'&&perms.cashier_accounts===false&&perms.manager_accounts===false);
     const navGroups=(navMap[s.role]||[]).map(g=>({label:g.label,items:g.items.filter(it=>!navHidden(it.key)).map(it=>({key:it.key,label:it.label,icon:navigationIcon(it.key),go:this.goScreen(it.key),className:navScreen===it.key?"nav-item nav-item--active":"nav-item",current:navScreen===it.key?"page":undefined,
       style:{padding:"9px 12px",borderRadius:8,fontSize:13,fontWeight:600,cursor:"pointer",marginBottom:2,background:navScreen===it.key?"rgba(255,255,255,0.14)":"transparent"}}))}));
-    const titles={purchaseOrders:"Purchase Orders",supplierAccounts:"Supplier Balances",pos:"Checkout",refunds:"Refunds, Exchanges & Voids",shift:"My Shift Transactions",cashDashboard:"Dashboard",mgrDashboard:"Dashboard",mgrRequest:"Create Purchase Request",mgrRequestView:"Purchase Requests",mgrPurchaseHistory:"Receiving History",mgrPO:"Stock Receiving",
+    const titles={purchaseOrders:"Purchase Orders",supplierAccounts:"Supplier Balances",pos:"Checkout",refunds:"Refunds, Exchanges & Voids",shift:"Shift",cashDashboard:"Dashboard",mgrDashboard:"Dashboard",mgrRequest:"Create Purchase Request",mgrRequestView:"Purchase Requests",mgrPurchaseHistory:"Receiving History",mgrPO:"Stock Receiving",
       cashDrawers:"Cash Drawer Shifts",mgrInventory:"Inventory",mgrCategories:"Categories / Brands",mgrRegistration:"Product Registration",mgrCashiers:"Cashier Accounts",mgrPromotions:"Promotions",mgrSupplier:"Suppliers",archive:"Archive",
       admDashboard:"Dashboard",admPurchasedOrders:"Purchase Requests",admForwarded:"Purchase Requests",admDisapproved:"Purchase Requests",
       admReceivingApprovals:"Receiving History",admInventoryApprovals:"Inventory Adjustment Approvals",admSuppliers:"Suppliers",admReports:"Reports",admManagers:"Account Management",admNotifications:"Notifications",auditLog:"Audit Log",

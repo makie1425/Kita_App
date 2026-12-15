@@ -90,6 +90,17 @@ class CashierDashboardTest extends TestCase
         $this->getJson('/api/cashier-dashboard?period=hourly')->assertStatus(422);
     }
 
+    public function test_transaction_list_carries_the_refund_reason(): void
+    {
+        $this->sale('R-1', $this->cashier->id, 66, 'Refunded', 66);
+        $this->sale('R-2', $this->cashier->id, 20, 'Paid');
+        DB::table('transaction_approvals')->insert(['transaction_uuid' => 'R-1', 'manager_id' => $this->fixtureManager->id, 'requested_by' => $this->cashier->id, 'action' => 'refund', 'reason' => 'Expired', 'created_at' => now(), 'updated_at' => now(), 'workspace_id' => $this->fixtureWorkspace]);
+
+        $rows = collect($this->getJson('/api/kita-data')->assertOk()->json('TRANSACTIONS'))->keyBy('uuid');
+        $this->assertSame('Expired', $rows['R-1']['refundReason']);
+        $this->assertNull($rows['R-2']['refundReason']);
+    }
+
     public function test_admin_cannot_open_the_cashier_dashboard(): void
     {
         $this->actingAs(User::factory()->create(['role' => 'admin']));
