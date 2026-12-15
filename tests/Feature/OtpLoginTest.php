@@ -13,7 +13,7 @@ class OtpLoginTest extends TestCase
     public function test_mail_failure_returns_a_clear_error_without_leaving_a_pending_login(): void
     {
         $user = User::factory()->create(['role' => 'manager', 'password' => 'secret123']);
-        \Illuminate\Support\Facades\Mail::shouldReceive('raw')->once()
+        \Illuminate\Support\Facades\Mail::shouldReceive('send')->once()
             ->andThrow(new \Symfony\Component\Mailer\Exception\TransportException('SMTP unavailable'));
 
         $this->postJson('/login', ['email' => $user->email, 'password' => 'secret123'])

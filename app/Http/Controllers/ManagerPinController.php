@@ -44,7 +44,7 @@ class ManagerPinController extends Controller
         $code = (string) random_int(100000, 999999);
         Cache::put($this->resetKey($user), ['hash' => Hash::make($code), 'attempts' => 0], now()->addMinutes(5));
         try {
-            Mail::raw('Your KITA approval PIN reset code is '.$code.'. It expires in 5 minutes. If you did not request it, ignore this email.', fn ($m) => $m->to($user->email)->subject('Your KITA PIN reset code'));
+            \App\Support\BrandedMail::send($user->email, 'Your KITA PIN reset code', ['title' => 'Reset your', 'accent' => 'approval PIN', 'label' => 'Manager approval PIN', 'heading' => 'Your PIN reset code', 'intro' => 'Enter this code in KITA to set a new manager approval PIN.', 'code' => $code, 'expires' => '5 minutes', 'note' => 'Did not request this? Ignore this email. Your current PIN stays unchanged.']);
         } catch (\Throwable $e) {
             Cache::forget($this->resetKey($user));
             \Illuminate\Support\Facades\Log::error('Manager PIN reset code delivery failed.');
@@ -80,7 +80,7 @@ class ManagerPinController extends Controller
         DB::table('users')->where('id', $user->id)->update(['approval_pin' => Hash::make($data['pin'])]);
         DB::table('audit_logs')->insert(['ts' => now(), 'user' => $user->name, 'action' => 'Reset manager approval PIN by email code', 'record' => 'Account manager:'.$user->id, 'workspace_id' => $user->workspace_id]);
         try {
-            Mail::raw('Your KITA manager approval PIN was changed. If you did not do this, contact your administrator immediately.', fn ($m) => $m->to($user->email)->subject('KITA approval PIN changed'));
+            \App\Support\BrandedMail::send($user->email, 'KITA approval PIN changed', ['title' => 'Security', 'accent' => 'notice', 'label' => 'Manager approval PIN', 'heading' => 'Your approval PIN was changed', 'intro' => 'The manager approval PIN on your KITA account was just changed.', 'note' => 'If you did not do this, contact your administrator immediately.']);
         } catch (\Throwable $e) {
         }
 

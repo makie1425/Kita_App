@@ -63,9 +63,7 @@ class OtpLoginController extends Controller
         ]);
 
         try {
-            Mail::raw('Your KITA login OTP is '.$otp.'. It expires in 5 minutes.', function ($message) use ($user): void {
-                $message->to($user->email)->subject('Your KITA login OTP');
-            });
+            \App\Support\BrandedMail::send($user->email, 'Your KITA login OTP', ['title' => 'Verify your', 'accent' => 'sign-in', 'label' => 'Login verification', 'heading' => 'Your one-time code', 'intro' => 'Use this code to finish signing in to KITA.', 'code' => $otp, 'expires' => '5 minutes', 'note' => 'Did not try to sign in? Change your password and tell your administrator.']);
         } catch (TransportExceptionInterface $exception) {
             $record->delete();
             session()->forget(['pending_login_user_id', 'pending_login_email']);

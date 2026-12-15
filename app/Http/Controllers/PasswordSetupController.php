@@ -50,7 +50,7 @@ class PasswordSetupController extends Controller
                     $u = User::where('email', $u->email)->lockForUpdate()->firstOrFail();
                     $code = (string) random_int(100000, 999999);
                     DB::table('password_reset_challenges')->updateOrInsert(['email' => $u->email], ['code_hash' => Hash::make($code), 'expires_at' => now()->addMinutes(5), 'attempts' => 0, 'credential_version' => $u->credential_version]);
-                    Mail::raw('Your KITA password reset code is '.$code.'. It expires in 5 minutes. If you did not request this, ignore this email.', fn ($m) => $m->to($u->email)->subject('KITA password reset code'));
+                    \App\Support\BrandedMail::send($u->email, 'KITA password reset code', ['title' => 'Reset your', 'accent' => 'password', 'label' => 'Password reset', 'heading' => 'Your verification code', 'intro' => 'Enter this code on the recovery page to choose a new password.', 'code' => $code, 'expires' => '5 minutes', 'note' => 'Did not request this? Ignore this email. Your password stays unchanged.']);
                 });
             }
         }
@@ -115,7 +115,7 @@ class PasswordSetupController extends Controller
             DB::table('audit_logs')->insert(['ts' => now(), 'user' => $u->name, 'action' => $setup ? 'Completed password setup' : 'Reset password', 'record' => 'Account '.$u->role.':'.$u->id, 'workspace_id' => $u->workspace_id]);
             DB::afterCommit(function () use ($u) {
                 try {
-                    Mail::raw('Your KITA password was changed. If you did not make this change, contact your authorized administrator immediately.', fn ($m) => $m->to($u->email)->subject('KITA password changed'));
+                    \App\Support\BrandedMail::send($u->email, 'KITA password changed', ['title' => 'Security', 'accent' => 'notice', 'label' => 'Password changed', 'heading' => 'Your password was changed', 'intro' => 'The password on your KITA account was just changed.', 'note' => 'If you did not make this change, contact your authorized administrator immediately.']);
                 } catch (\Throwable $e) {
                     Log::warning('Password change notification could not be delivered.');
                 }
