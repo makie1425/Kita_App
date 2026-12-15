@@ -18,7 +18,7 @@ class ReportController extends Controller
     {
         InventoryRules::authorize($request, ['manager', 'admin']);
         $filters = $request->validate([
-            'type' => ['required', Rule::in(['general', 'inventory', 'sales', 'receipts', 'batches', 'movements', 'expiry', 'receiving', ...\App\Services\PurchasingReports::TYPES, ...\App\Services\PerformanceReports::TYPES])],
+            'type' => ['required', Rule::in(['general', 'inventory', 'sales', 'receipts', 'batches', 'movements', 'expiry', 'receiving', ...\App\Services\PurchasingReports::TYPES, ...\App\Services\PerformanceReports::TYPES, ...\App\Services\ActivityReports::TYPES])],
             'format' => ['nullable', Rule::in(['json', 'print', 'csv', 'pdf', 'xlsx'])],
             'from' => ['nullable', 'date_format:Y-m-d'],
             'to' => ['nullable', 'date_format:Y-m-d', ...($request->filled('from') ? ['after_or_equal:from'] : [])],
@@ -31,6 +31,7 @@ class ReportController extends Controller
             'batch' => ['nullable', 'string', 'max:100'],
             'manager' => ['nullable', 'string', 'max:120'],
             'status' => ['nullable', 'string', 'max:60'],
+            'paymentMode' => ['nullable', Rule::in(['Cash', 'QR Ph'])],
             'audit' => ['nullable', Rule::in(['missing', 'damaged', 'flagged', 'none'])],
             'expiryStatus' => ['nullable', Rule::in(['Nearly expired', 'Near Expiry', 'Expired', 'Critical', 'Warning', 'Good', 'Unknown'])],
         ]);
@@ -62,6 +63,9 @@ class ReportController extends Controller
                 'generated'=>now()->timezone('Asia/Manila')->format('Y-m-d H:i:s').' Asia/Manila',
                 'preparedBy'=>$request->user()->name,
             ]);
+        }
+        if (in_array($type, \App\Services\ActivityReports::TYPES)) {
+            return $this->respond($request, $type, \App\Services\ActivityReports::data($request));
         }
         if (in_array($type, \App\Services\PerformanceReports::TYPES)) {
             return $this->respond($request, $type, \App\Services\PerformanceReports::data($request));

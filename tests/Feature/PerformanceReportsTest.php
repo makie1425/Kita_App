@@ -66,4 +66,30 @@ class PerformanceReportsTest extends TestCase
         $this->get('/reports/data?type=manager_performance&format=csv')->assertOk();
         $this->get('/reports/data?type=cashier_performance&format=xlsx')->assertOk();
     }
+
+    public function test_payment_void_exchange_write_off_and_disposal_reports(): void
+    {
+        DB::table('transactions')->where('uuid', 'A')->update(['paymentMode' => 'Cash', 'tendered' => 120, 'paid' => 100, 'changeAmount' => 20]);
+        DB::table('transactions')->where('uuid', 'B')->update(['paymentMode' => 'QR Ph', 'paid' => 50, 'referenceNo' => 'QR-1']);
+        DB::table('transactions')->where('uuid', 'V')->update(['paymentMode' => 'Cash', 'tendered' => 70, 'paid' => 70]);
+        $this->insertFixture('transaction_approvals', ['transaction_uuid' => 'A', 'manager_id' => $this->manager->id, 'requested_by' => $this->cashier->id, 'action' => 'exchange', 'reason' => 'Wrong size', 'created_at' => '2026-12-03 09:00:00']);
+        $this->insertFixture('products', ['id' => 1, 'name' => 'Biscuit', 'category' => 'Snacks', 'stock' => 5]);
+        $this->insertFixture('inventory_batches', ['id' => 1, 'productId' => 1, 'quantityReceived' => 10, 'quantityRemaining' => 5, 'unitCost' => 4, 'receivedDate' => '2026-11-01', 'batchNumber' => 'B-1', 'source' => 'receiving', 'created_at' => '2026-11-01 08:00:00']);
+        foreach ([['Write-off', 3, 'Damaged', '2026-12-02 10:00:00'], ['Disposal', 2, 'Expired', '2026-12-02 11:00:00'], ['Write-off', 1, 'Old', '2026-10-01 10:00:00']] as $i => [$type, $qty, $reason, $at]) {
+            $this->insertFixture('inventory_events', ['requestKey' => 'k'.$i, 'batchId' => 1, 'productId' => 1, 'type' => $type, 'quantity' => $qty, 'reason' => $reason, 'actor' => 'Mia Manager', 'created_at' => $at]);
+        }
+        $payments = $this->getJson('/reports/data?type=payments&from=2026-12-01&to=2026-12-31')->assertOk();
+        $this->assertCount(3, $payments->json('rows'));
+        $this->assertSame('Cash (₱)', array_keys($payments->json('summary'))[1]);
+        $this->assertSame(['QR Ph'], array_unique(array_column($this->getJson('/reports/data?type=payments&paymentMode=QR%20Ph')->assertOk()->json('rows'), 'mode')));
+        $this->getJson('/reports/data?type=payments&paymentMode=Cheque')->assertUnprocessable();
+        $void = $this->getJson('/reports/data?type=voided_sales')->assertOk();
+        $this->assertSame([['Mia Manager', 70]], array_map(fn ($r) => [$r['approver'], $r['total']], $void->json('rows')));
+        $this->assertSame('Wrong size', $this->getJson('/reports/data?type=exchanged_sales')->assertOk()->json('rows.0.reason'));
+        $writeOff = $this->getJson('/reports/data?type=write_offs&from=2026-12-01')->assertOk();
+        $this->assertSame([3], array_column($writeOff->json('rows'), 'quantity'));
+        $this->assertEquals(12, $writeOff->json('rows.0.value'));
+        $this->assertSame([2], array_column($this->getJson('/reports/data?type=disposals')->assertOk()->json('rows'), 'quantity'));
+        foreach (['payments', 'write_offs', 'disposals', 'voided_sales', 'exchanged_sales'] as $type) $this->get('/reports/data?type='.$type.'&format=csv')->assertOk();
+    }
 }
