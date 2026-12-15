@@ -68,10 +68,15 @@ class SaleCheckout
                 if (count($inStock) !== count($unitCodes)) throw ValidationException::withMessages([$itemsKey => 'A scanned unit barcode is not in stock (already sold or unknown).']);
                 $unitSales[] = [$product->id, $unitCodes];
             }
-            if ($product->price === null || ! is_numeric($product->price)) {
+            // FIFO: the oldest sellable batch sets the price, and one line cannot straddle two different prices.
+            $salePrice = $availability['price'] ?? $product->price;
+            if ($salePrice === null || ! is_numeric($salePrice)) {
                 throw ValidationException::withMessages([$itemsKey => 'A cart product has an invalid selling price.']);
             }
-            $unitPrice = self::cents($product->price);
+            if (($availability['priceRunQty'] ?? null) !== null && (int) $item['qty'] > $availability['priceRunQty']) {
+                throw ValidationException::withMessages([$itemsKey => 'Only '.$availability['priceRunQty'].' units of '.($product->name ?? 'this product').' are left at the current price of ₱'.number_format((float) $salePrice, 2).'. Sell those first, then add the rest at the next batch price.']);
+            }
+            $unitPrice = self::cents($salePrice);
             if ($unitPrice <= 0) {
                 throw ValidationException::withMessages([$itemsKey => ($product->name ?? 'A cart product').' has no selling price yet and cannot be sold.']);
             }

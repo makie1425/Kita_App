@@ -65,6 +65,7 @@ class KitaDataController extends Controller
                 'SALES_LOG' => $cashierOnly ? [] : $measure('sales', fn () => $this->numericRows($pdo, ['table'=>'sales_log','columns'=>['date','hour','productId','qty','amount'],'order'=>'date, hour, id'], ['hour', 'productId', 'qty', 'amount'])),
                 'TRANSACTIONS' => $measure('transactions', fn () => $this->transactions($pdo)),
                 'PERMISSIONS' => collect(['promotions', 'manager_accounts', 'cashier_accounts', 'item_requests', 'purchase_orders', 'receiving', 'inventory_adjustments', 'checkout', 'refunds', 'analytics', 'approvals'])->mapWithKeys(fn ($module) => [$module => \App\Services\Permission::allows(request()->user()->role, $module, request()->user()->workspace_id ? (int) request()->user()->workspace_id : null)])->all(),
+                'PRODUCT_BATCHES' => $cashierOnly ? [] : $measure('batches', fn () => $this->productBatches()),
                 'UNIT_BARCODES' => \Illuminate\Support\Facades\Schema::hasTable('product_unit_barcodes') ? $measure('unit_barcodes', fn () => WorkspaceRead::table('product_unit_barcodes')->orderBy('id')->get(['productId', 'receiptId', 'barcode', 'status'])->map(fn ($r) => (array) $r)->all()) : [],
                 'BATCH_RECALL' => $cashierOnly ? ['batch'=>'','lot'=>'','product'=>'','affected'=>[]] : $measure('recalls', fn () => $this->batchRecall($pdo)),
             ];
@@ -132,6 +133,17 @@ class KitaDataController extends Controller
             ['table'=>'products','columns'=>['description','manufacturer','brandId','subcategoryId','size','sizeUnit','id','name','category','vatClass','price','cost','unitPrice','registrationQuantity','stock','minStock','unit','status','batch','lot','expiry','barcode','supplierId','parentId','variantLabel','purchaseUnit','stockUnit','conversionFactor','barcodeStatus','archivedAt','archivedBy'],'order'=>'created_at DESC, id DESC'],
             ['id', 'price', 'cost', 'unitPrice', 'registrationQuantity', 'stock', 'minStock', 'supplierId', 'parentId', 'conversionFactor']
         ), true);
+    }
+
+    /** Batches that still hold stock, oldest-sold-first, with the selling price each one is sold at. */
+    private function productBatches(): array
+    {
+        if (! \Illuminate\Support\Facades\Schema::hasColumn('inventory_batches', 'sellingPrice')) return [];
+        return WorkspaceRead::table('inventory_batches as b')->join('products as p', 'p.id', '=', 'b.productId')
+            ->where('b.quantityRemaining', '>', 0)
+            ->orderBy('b.productId')->orderByRaw('CASE WHEN b.expiryDate IS NULL THEN 1 ELSE 0 END')->orderBy('b.expiryDate')->orderBy('b.receivedDate')->orderBy('b.id')
+            ->get(['b.id', 'b.productId', 'b.receivedDate', 'b.expiryDate', 'b.batchNumber', 'b.receiptId', 'b.quantityRemaining', 'b.unitCost', 'b.sellingPrice', 'b.recalled', 'p.price as productPrice'])
+            ->map(fn ($row) => (array) $row)->all();
     }
 
     private function suppliers(PDO $pdo): array

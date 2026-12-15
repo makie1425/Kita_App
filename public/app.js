@@ -735,6 +735,9 @@ this.setState({...view?.tabs,role,authStep:"in",screen:view?.screen||d,authentic
     }).catch(()=>{if(actor!==this.state.authenticatedUser||generation!==(this.cartGeneration||0))return;this.toast("Could not refresh the product catalog.","error");this.setState({barcodeInput:"",manualLookupOpen:true});}).finally(()=>{if(this.barcodeCatalogLookup!==lookup)return;this.barcodeCatalogLookup=null;if(actor===this.state.authenticatedUser&&generation===(this.cartGeneration||0))this.setState({barcodeCatalogLookup:false});});
   };
   sellableStock=p=>Number(p?.sellableStock??0);
+  // Stock sells first-in-first-out and each batch has its own price, so one cart line holds only as many units as the oldest price still has.
+  saleLimit=p=>Math.min(this.sellableStock(p),p?.priceRunQty==null?Infinity:Number(p.priceRunQty));
+  priceLimitMessage=p=>`Only ${this.saleLimit(p)} units of ${p.name} are left at ${peso(p.price)}. Complete this sale first, then sell the rest at the next batch price.`;
   checkoutSetState=patch=>new Promise(resolve=>this.setState(patch,resolve));
   resetCheckoutChecks=()=>{
     for(const controller of this.stockControllers||[])controller.abort();
@@ -840,7 +843,7 @@ this.setState({...view?.tabs,role,authStep:"in",screen:view?.screen||d,authentic
     if(p.status==="Quarantine"){ this.toast(`"${p.name}" is quarantined — blocked from sale.`,"error"); return; }
     if(p.status!=="Active"||this.sellableStock(p)<=0){ this.toast(`"${p.name}" has no sellable stock. ${(p.exclusionReasons||[]).join('; ')}`,"error"); return; }
     const existing=this.state.cart.find(l=>l.productId===p.id);
-    if(existing && existing.qty>=this.sellableStock(p)){ this.toast(`Only ${this.sellableStock(p)} units of ${p.name} are available.`,"error"); return; }
+    if(existing && existing.qty>=this.saleLimit(p)){ this.toast(this.saleLimit(p)<this.sellableStock(p)?this.priceLimitMessage(p):`Only ${this.sellableStock(p)} units of ${p.name} are available.`,"error"); return; }
     if(existing){ await this.checkoutSetState(s=>({cart:s.cart.map(l=>l.productId===p.id?{...l,qty:l.qty+1,manualQty:(l.manualQty||0)+(manual?1:0),manual:!!(l.manualQty||manual),lastEntryMethod:manual?"Manual lookup":"Barcode",pulse:true}:l)})); this.toast(`Added 1 more "${p.name}".`);
       setTimeout(()=>this.setState(s=>({cart:s.cart.map(l=>l.productId===p.id?{...l,pulse:false}:l)})),900); return; }
     const promo=this.activePromo(p.id);
@@ -963,8 +966,8 @@ this.setState({...view?.tabs,role,authStep:"in",screen:view?.screen||d,authentic
     const catalog=fresh||[];
     for(const line of this.state.cart){
       const product=catalog.find(p=>String(p.id)===String(line.productId));
-      if(!product || product.status!=="Active" || line.qty>this.sellableStock(product)){
-        this.toast(product?`Only ${this.sellableStock(product)} sellable units of ${line.name} are available. Please update the cart.`:"A cart product is unavailable.","error");
+      if(!product || product.status!=="Active" || line.qty>this.saleLimit(product)){
+        this.toast(product?(this.saleLimit(product)<this.sellableStock(product)?this.priceLimitMessage(product):`Only ${this.sellableStock(product)} sellable units of ${line.name} are available. Please update the cart.`):"A cart product is unavailable.","error");
         return;
       }
     }
@@ -1327,6 +1330,7 @@ this.setState({...view?.tabs,role,authStep:"in",screen:view?.screen||d,authentic
   closeCashierModal=this.closeAcctModal;
 
   setPriceEditTarget=(productId,field)=>()=>{ const p=this.state.productsLocal.find(pp=>pp.id===productId); this.setState({priceEditOpen:true,priceEditTarget:{productId,field},priceEditValue:String(p[field]),priceEditReason:""}); };
+  setBatchPriceEditTarget=batchId=>()=>{ const b=(this.state.data?.PRODUCT_BATCHES||[]).find(x=>Number(x.id)===Number(batchId)); if(!b)return; this.setState({priceEditOpen:true,priceEditTarget:{productId:Number(b.productId),batchId:b.id,field:'batch'},priceEditValue:String(b.sellingPrice??b.productPrice??''),priceEditReason:""}); };
   closePriceEdit=()=>this.setState({priceEditOpen:false,priceEditTarget:null});
   setPriceEditValue=e=>this.setState({priceEditValue:e.target.value});
   setPriceEditReason=e=>this.setState({priceEditReason:e.target.value});
@@ -1335,6 +1339,12 @@ this.setState({...view?.tabs,role,authStep:"in",screen:view?.screen||d,authentic
     markFields([['priceValue',this.validAmount(priceEditValue)&&(t.field!=='price'||Number(priceEditValue)>0)?'':'Enter a valid price.'],['priceReason',priceEditReason.trim()?'':'Reason is required.']]);
     if(!priceEditReason.trim()||!this.validAmount(priceEditValue)||(t.field==='price'&&Number(priceEditValue)<=0)){this.toast("Enter a positive unit price and a reason.","error");return;}
     const p=this.state.productsLocal.find(p=>p.id===t.productId);
+    if(t.field==='batch'){
+      const b=(this.state.data?.PRODUCT_BATCHES||[]).find(x=>Number(x.id)===Number(t.batchId));
+      if(!await this.requestConfirmation('Change the selling price of this batch of '+this.productLabel(p)+' from '+peso(Number(b?.sellingPrice??b?.productPrice??0))+' to '+peso(Number(priceEditValue))+'? Only this batch is affected.',{title:'Change Batch Price',confirmLabel:'Save'}))return;
+      this.authPost('/api/inventory/batches/'+t.batchId+'/selling-price',{price:Number(priceEditValue),reason:priceEditReason},"PATCH").then(()=>{this.setState({priceEditOpen:false});this.toast('Batch selling price saved.');return this.reloadCatalog();}).catch(error=>this.toast(error.message,'error'));
+      return;
+    }
     if(!await this.requestConfirmation('Change the '+(t.field==='price'?'Selling Price':'Unit Cost')+' of '+this.productLabel(p)+' from '+peso(p[t.field])+' to '+peso(Number(priceEditValue))+'?',{title:'Change Price',confirmLabel:'Save'}))return;
     this.authPost(`/api/products/${p.id}`,{...p,[t.field]:Number(priceEditValue),reason:priceEditReason},"PATCH")
       .then(()=>{this.setState({priceEditOpen:false});this.toast("Price saved.");return this.reloadCatalog();}).catch(error=>this.toast(error.message,"error"));
@@ -1663,7 +1673,7 @@ this.setState({...view?.tabs,role,authStep:"in",screen:view?.screen||d,authentic
     const cartRows=cart.map(l=>tr([
       td(React.createElement("div",null,[
         React.createElement("div",{key:"n",style:{fontWeight:700}},l.name),
-        l.qty>this.sellableStock((this.state.productsLocal||data.PRODUCTS).find(p=>p.id===l.productId))?React.createElement("div",{key:"stock-warning",role:"alert",style:{color:COLORS.red}},"Requested quantity exceeds current sellable stock. Update or remove this item."):null,
+        (()=>{const lp=(this.state.productsLocal||data.PRODUCTS).find(p=>p.id===l.productId);return l.qty>this.saleLimit(lp)?React.createElement("div",{key:"stock-warning",role:"alert",style:{color:COLORS.red}},lp&&this.saleLimit(lp)<this.sellableStock(lp)?this.priceLimitMessage(lp):"Requested quantity exceeds current sellable stock. Update or remove this item."):null;})(),
         l.manualQty?React.createElement("span",{key:"m",style:{fontSize:10,fontWeight:700,color:COLORS.blue,background:COLORS.blueBg,padding:"2px 6px",borderRadius:6,marginRight:6}},l.manualQty===l.qty?"Manual lookup":"Manual lookup "+l.manualQty+" / "+l.qty):null,
         l.overridden?React.createElement("span",{key:"o",title:`Approved by ${l.overrideApprover} — ${l.overrideReason}`,style:{fontSize:10,fontWeight:700,color:COLORS.amber,background:COLORS.amberBg,padding:"2px 6px",borderRadius:6,marginRight:6}},"Overridden"):null,
         (l.promo && !employeeDiscount && !seniorApplied)?React.createElement("span",{key:"p",style:{fontSize:10,fontWeight:700,color:COLORS.purple,background:COLORS.purpleBg,padding:"2px 6px",borderRadius:6}},"Promo: "+l.promo.name):null,
@@ -3207,11 +3217,20 @@ this.setState({...view?.tabs,role,authStep:"in",screen:view?.screen||d,authentic
         this.state.barcodePopup?this.buildBarcodePopup():null,
       ]);
     } else if(invTab==="categories"){
+      // Selling prices are per batch. Stock sells first-in-first-out, so the oldest batch is listed (and sold) first.
       const list=(this.state.productsLocal||data.PRODUCTS).filter(p=>p.status!=="Inactive"&&!p.archivedAt&&this.sellableStock(p)>0);
-      body=this.recordTable("inventory-products-list",["Product ID","Product Name","Category","Stock Unit","Stock Qty","Selling Price","Actions"],list.map(p=>tr([
-        td(p.id),td(this.productLabel(p)),td(p.category||"—"),td(p.stockUnit||p.unit||"Not set"),
-        td(this.sellableStock(p)),td(Number(p.price)>0?peso(p.price):'Price not set'),td(btn('Edit Selling Price',this.setPriceEditTarget(p.id,'price')))
-      ],p.id)));
+      const batchesOf=id=>(data.PRODUCT_BATCHES||[]).filter(b=>Number(b.productId)===Number(id));
+      const rows=[];
+      list.forEach(p=>{
+        const batches=batchesOf(p.id);
+        if(!batches.length){rows.push(tr([td(p.id),td(this.productLabel(p)),td('—'),td(p.category||"—"),td(p.stockUnit||p.unit||"Not set"),td(this.sellableStock(p)),td(Number(p.productPrice??p.price)>0?peso(p.productPrice??p.price):'Price not set'),td(btn('Edit Selling Price',this.setPriceEditTarget(p.id,'price')))],'p'+p.id));return;}
+        batches.forEach((b,i)=>{
+          const price=b.sellingPrice!=null?Number(b.sellingPrice):Number(b.productPrice);
+          rows.push(tr([td(p.id),td(this.productLabel(p)),td('Batch '+(i+1)+(b.receivedDate?' · received '+String(b.receivedDate).slice(0,10):'')+(i===0?' · sold first':'')),td(p.category||"—"),td(p.stockUnit||p.unit||"Not set"),
+            td(Number(b.quantityRemaining)),td(price>0?peso(price)+(b.sellingPrice==null?' (product price)':''):'Price not set'),td(btn('Edit Selling Price',this.setBatchPriceEditTarget(b.id)))],'b'+b.id));
+        });
+      });
+      body=this.recordTable("inventory-products-list",["Product ID","Product Name","Batch","Category","Stock Unit","Stock Qty","Selling Price","Actions"],rows);
     } else {
       body=this.buildStockBalance();
     }
@@ -3250,7 +3269,7 @@ this.setState({...view?.tabs,role,authStep:"in",screen:view?.screen||d,authentic
   }
   buildPriceEditModal(){
     const {priceEditTarget,priceEditValue,priceEditReason,productsLocal}=this.state; const p=productsLocal.find(pp=>pp.id===priceEditTarget.productId);
-    const fieldLabel={cost:"Unit Cost",unitPrice:"Unit Cost",price:"Selling Price"}[priceEditTarget.field];
+    const fieldLabel={cost:"Unit Cost",unitPrice:"Unit Cost",price:"Selling Price",batch:"Batch Selling Price"}[priceEditTarget.field];
     return React.createElement("div",{style:{position:"fixed",inset:0,background:"rgba(15,31,74,0.38)",display:"flex",alignItems:"center",justifyContent:"center",zIndex:50}},
       React.createElement("div",{style:{width:360,maxWidth:'calc(100vw - 32px)',maxHeight:'calc(100dvh - 32px)',overflowY:'auto',background:"#fff",borderRadius:14,padding:20}},[
         React.createElement("div",{key:"t",style:{fontWeight:800,marginBottom:4}},"Edit "+fieldLabel),

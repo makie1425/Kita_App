@@ -42,10 +42,16 @@ class InventoryAvailability
             ->selectRaw('MIN(CASE WHEN b.quantityRemaining > 0 AND b.recalled = 0 AND b.expiryDate > ? THEN b.expiryDate ELSE NULL END) as promotionExpiry', [$today])
             ->selectRaw('SUM((b.quantityRemaining + COALESCE(r.reserved, 0)) * b.unitCost) as inventoryValue')
             ->get()->keyBy('productId');
+        $fronts = BatchPricing::fronts($products);
         $categories = \App\Services\WorkspaceRead::table('categories')->whereIn('name', array_unique(array_column($products, 'category')))->where('status', 'Active')->whereNull('archivedAt')->pluck('name')->all();
 
-        return array_map(function ($product) use ($balances, $today, $categories) {
+        return array_map(function ($product) use ($balances, $today, $categories, $fronts) {
             $balance = $balances->get($product['id']);
+            // The price on sale is the oldest sellable batch's price (FIFO); priceRunQty is how many units hold it.
+            $front = $fronts[$product['id']] ?? null;
+            $product['productPrice'] = $product['price'] ?? null;
+            if ($front) $product['price'] = $front['price'];
+            $product['priceRunQty'] = $front ? $front['run'] : null;
             $sellable = $balance ? (int) $balance->sellable : ((! empty($product['expiry']) && $product['expiry'] <= $today) ? 0 : (int) $product['stock']);
             $product['reservedStock'] = $balance ? (int) $balance->reserved : 0;
             $product['stockOnHand'] = ($balance ? (int) $balance->onHand : (int) $product['stock']) + $product['reservedStock'];

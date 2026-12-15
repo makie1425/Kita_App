@@ -286,6 +286,32 @@ class ProductFifoTest extends TestCase
         return $id;
     }
 
+    public function test_each_batch_has_its_own_selling_price_sold_in_fifo_order(): void
+    {
+        $this->receive(2, 15);
+        $this->receive(3, 16);
+        $first = DB::table('inventory_batches')->where('productId', $this->product)->orderBy('id')->first();
+        $second = DB::table('inventory_batches')->where('productId', $this->product)->orderByDesc('id')->first();
+        $this->patchJson('/api/inventory/batches/'.$first->id.'/selling-price', ['price' => 20])->assertUnprocessable()->assertJsonValidationErrors('reason');
+        $this->patchJson('/api/inventory/batches/'.$first->id.'/selling-price', ['price' => 20, 'reason' => 'First batch'])->assertOk();
+        $this->patchJson('/api/inventory/batches/'.$second->id.'/selling-price', ['price' => 21, 'reason' => 'Costlier batch'])->assertOk();
+        $this->assertDatabaseHas('audit_logs', ['action' => 'Changed batch selling price']);
+
+        $catalog = fn () => collect($this->getJson('/api/kita-data')->assertOk()->json('PRODUCTS'))->firstWhere('id', $this->product);
+        $this->assertEquals(20, $catalog()['price']);
+        $this->assertSame(2, $catalog()['priceRunQty']);
+        $batches = collect($this->getJson('/api/kita-data')->json('PRODUCT_BATCHES'))->where('productId', $this->product)->values();
+        $this->assertEquals([20, 21], $batches->pluck('sellingPrice')->map(fn ($p) => (float) $p)->all());
+
+        $sell = fn (string $uuid, int $qty) => $this->postJson('/api/transactions', ['uuid' => $uuid, 'items' => [['productId' => $this->product, 'qty' => $qty]], 'paymentMode' => 'Cash', 'tendered' => 500]);
+        $sell('SPAN', 3)->assertUnprocessable();
+        $sell('FIRST', 2)->assertCreated();
+        $this->assertEquals(40, DB::table('transactions')->where('uuid', 'FIRST')->value('total'));
+        $this->assertEquals(21, $catalog()['price']);
+        $sell('SECOND', 1)->assertCreated();
+        $this->assertEquals(21, DB::table('transactions')->where('uuid', 'SECOND')->value('total'));
+    }
+
     public function test_chairperson_full_workflow_two_costs_and_fifo_sale(): void
     {
         $this->assertDatabaseHas('products', ['id' => $this->product, 'stock' => 0, 'brandId' => $this->input['brandId'], 'size' => 1]);

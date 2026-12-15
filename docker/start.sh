@@ -52,6 +52,7 @@ else
     artisan migrate --force --path=database/migrations/2026_12_13_000001_create_role_permissions.php
     artisan migrate --force --path=database/migrations/2026_12_17_000001_create_supplier_categories.php
     artisan migrate --force --path=database/migrations/2026_12_18_000001_create_product_unit_barcodes.php
+    artisan migrate --force --path=database/migrations/2026_12_19_000001_add_batch_selling_price.php
 fi
 if [[ "${SEED_DEMO_USERS:-false}" == 'true' ]]; then
     artisan accounts:seed-demo
