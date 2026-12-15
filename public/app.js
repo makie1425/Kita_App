@@ -689,7 +689,7 @@ this.setState({...view?.tabs,role,authStep:"in",screen:view?.screen||d,authentic
   loadScreen(key){
     if(key==='cashDrawers'){this.loadCashShift();this.loadCashShiftHistory();} if(["mgrRequest","mgrRequestView","mgrPurchaseHistory","mgrPO","mgrSupplier","admSuppliers","admPurchasedOrders","admForwarded","admDisapproved","admReceivingApprovals"].includes(key)&&!this.state.purchaseData&&!this.state.purchaseLoading)this.reloadPurchasing().catch(()=>{}); if(key==="supplierAccounts")this.loadSupplierAccounts(); if(key==="purchaseOrders"&&!this.state.purchaseData&&!this.state.purchaseLoading)this.reloadPurchasing().catch(()=>{}); if(key==="saDashboard")this.reloadSaDashboard(); if(key==="saBackup")this.loadSaRecords("backup"); if(key==="saAudit")this.loadSaRecords("audit");if(key==="saRoles")this.loadSaRoles(); if(["mgrCashiers","admManagers","saAdmins"].includes(key)&&!this.state.accountsLocal)this.reloadAccounts().catch(error=>this.toast(error.message,"error")); if(key==="shift") this.reloadCatalog().catch(()=>this.toast("Could not refresh shift transactions.","error"));
   }
-  goScreen=key=>async()=>{ if(key===this.state.screen){this.setState({supMgrScreen:"list",supMgrDetailId:null,supplierDetailId:null,inventoryHistoryOpen:false,supplierBalanceDetail:null,sidebarOpen:false});return;}if(!await this.confirmNavigation())return;this.setState({screen:key,supMgrScreen:key==='mgrSupplier'?'list':this.state.supMgrScreen,supMgrDetailId:key==='mgrSupplier'?null:this.state.supMgrDetailId,supplierDetailId:key==='admSuppliers'?null:this.state.supplierDetailId,inventoryHistoryOpen:key==='mgrInventory'?false:this.state.inventoryHistoryOpen,sidebarOpen:false}); this.loadScreen(key); };
+  goScreen=key=>async()=>{ if(key===this.state.screen){this.setState({supMgrScreen:"list",supMgrDetailId:null,supplierDetailId:null,inventoryHistoryOpen:false,supplierBalanceDetail:null,sidebarOpen:false});return;}if(!await this.confirmNavigation())return;this.setState({screen:key,supMgrScreen:['mgrSupplier','admSuppliers'].includes(key)?'list':this.state.supMgrScreen,supMgrDetailId:['mgrSupplier','admSuppliers'].includes(key)?null:this.state.supMgrDetailId,supplierDetailId:key==='admSuppliers'?null:this.state.supplierDetailId,inventoryHistoryOpen:key==='mgrInventory'?false:this.state.inventoryHistoryOpen,sidebarOpen:false}); this.loadScreen(key); };
 
   simScannerDisconnect=()=>{ this.setState({scannerConnected:false}); this.toast("Scanner disconnected — use manual entry.","warn"); };
   simPaymentTimeout=()=>{ if(this.state.paymentState==="processing"||this.state.paymentState==="pending"){ this.setState({paymentState:"timeout"}); this.toast("Payment timed out.","error"); } else this.toast("Start an e-wallet payment first.","warn"); };
@@ -3544,6 +3544,8 @@ this.setState({...view?.tabs,role,authStep:"in",screen:view?.screen||d,authentic
       supMgrModalOpen?this.buildMgrSupplierModal():null,
     ]);
   }
+  // Admins use the manager's Suppliers screen.
+  buildAdmSuppliers(){ return this.buildMgrSupplier(); }
   buildMgrPromotions(){
     const {data,promoSelectedItems,promoStartDate,promoEndDate,promoType,promoOccasionName,promoCategory,promoDiscountPct,promotionsLocal,promoPickerOpen}=this.state;
     if(!data||!promotionsLocal) return null;
@@ -3670,22 +3672,6 @@ this.setState({...view?.tabs,role,authStep:"in",screen:view?.screen||d,authentic
         return tr([td(h('span',{title:a.id},short)),td(name),td(a.qtyChange),td(by),td(badge(a.status)),td(this.viewButton('adjustment-'+a.id,name,[['Reference',a.id],['Reason',a.reason],['Quantity Change',a.qtyChange],['Submitted By',by],['Comment',a.comment],['Status',statusLabel(a.status)]],a.status===pending?[['Reject',this.rejectAdjustment(a.id),'danger'],['Approve',this.approveAdjustment(a.id),'primary']]:[]))],a.id);
       })),
     ]);
-  }
-  buildAdmSuppliers(){ const {data,supplierDetailId}=this.state; if(!data) return null;
-    if(supplierDetailId){ const s=data.SUPPLIERS.find(x=>x.id===supplierDetailId);
-      const infoRows=[["Contact",s.contact],["Phone",s.phone],["Email",s.email],["Address",s.address]].map(function(pair,i){ const l=pair[0],v=pair[1];
-        return React.createElement("div",{key:i,style:{display:"flex",justifyContent:"space-between",padding:"6px 0",borderBottom:"1px solid #eef1f6"}},[React.createElement("span",{key:"l",style:{color:COLORS.textSoft}},l),React.createElement("span",{key:"v",style:{fontWeight:600}},v)]); });
-      infoRows.push(React.createElement("div",{key:"status",style:{display:"flex",justifyContent:"space-between",padding:"6px 0"}},[React.createElement("span",{key:"l",style:{color:COLORS.textSoft}},"Status"),badge(s.status)]));
-      const tab=this.state.supplierDetailTab||'performance';
-      return React.createElement("div",null,[
-        sectionTitle(s.name),
-        card(infoRows,{marginBottom:14}),
-        React.createElement('div',{className:'archive-tabs'},[['performance','Supplier Performance'],['balance','Supplier Balance']].map(([key,label])=>btn(label,()=>{this.setState({supplierDetailTab:key,supplierBalanceDetail:null});if(key==='balance')this.loadSupplierAccounts();},tab===key?'primary':'ghost'))),
-        tab==='balance'?this.buildSupplierAccounts(s.id):React.createElement('div',null,[this.buildSupplierPerformance(s.id,'orders'),this.buildSupplierPerformance(s.id)]),
-      ]);
-    }
-    return React.createElement("div",null,[moduleTitle("Suppliers"),
-      this.recordTable("supplier-records",["Supplier","Status","Actions"],data.SUPPLIERS.filter(s=>s.status==="Active"&&!s.archivedAt).map(s=>tr([td(s.name,{fontWeight:600}),td(badge(s.status)),td(this.viewButton('supplier-record-'+s.id,s.name,[['Contact Person',s.contact],['Contact Number',s.phone],['Email',s.email],['Address',s.address],['Status',s.status]],[['Archive',()=>this.archiveAction("archive","suppliers",[String(s.id)]),'danger'],['Open Supplier Profile',this.openSupplierDetail(s.id),'primary']]))],s.id)))]);
   }
   scheduleReport=()=>{
     clearTimeout(this.reportFilterTimer);this.reportRequestId=(this.reportRequestId||0)+1;this.reportController?.abort();

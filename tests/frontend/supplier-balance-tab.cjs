@@ -8,14 +8,15 @@ const suppliers=[1,2].map(id=>({id,name:'Supplier '+id,status:'Active',category:
 Object.assign(app.state,{role:'manager',data:{SUPPLIERS:suppliers,PRODUCTS:[]},suppliersLocal:suppliers,purchaseOrdersLocal:[],supplierAccountsData:{balances:[{id:1,supplierId:1,supplier:'Supplier 1',reportPo:'PO-1',name:'Paper',missingQty:1,damagedQty:0,balance:50,status:'Open'},{id:2,supplierId:2,supplier:'Supplier 2',reportPo:'PO-2',name:'Ink',missingQty:2,damagedQty:0,balance:80,status:'Open'}],receipts:[],settlements:[]}});
 let loads=0;app.loadSupplierAccounts=()=>{loads++};
 app.openSupMgrDetail(1)();
-const tab=nodes(app.buildMgrSupplier()).find(n=>n.type==='button'&&text(n)==='Supplier Balance');
+const tab=nodes(app.buildMgrSupplier()).find(n=>n.type==='button'&&text(n)==='Balance');
 assert(tab);tab.props.onClick();assert.equal(loads,1);
 let panel=app.buildMgrSupplier();
 assert(JSON.stringify(panel).includes('PO-1'));
 assert(!JSON.stringify(panel).includes('PO-2'));
 assert(!nodes(app.buildSupplierAccounts(1)).some(n=>n.type==='select'&&n.props?.value===''));
-app.state.role='admin';app.openSupplierDetail(1)();
-nodes(app.buildAdmSuppliers()).find(n=>n.type==='button'&&text(n)==='Supplier Balance').props.onClick();
+app.state.role='admin';app.openSupMgrDetail(1)();
+nodes(app.buildAdmSuppliers()).find(n=>n.type==='button'&&text(n)==='Balance').props.onClick();
 assert.equal(loads,2);
 panel=app.buildAdmSuppliers();assert(JSON.stringify(panel).includes('PO-1')&&!JSON.stringify(panel).includes('PO-2'));
+assert(JSON.stringify(app.buildAdmSuppliers())===JSON.stringify(app.buildMgrSupplier()),'Admin suppliers use the manager layout');
 console.log('Supplier Balance opens within manager and admin supplier details and filters by supplier.');
