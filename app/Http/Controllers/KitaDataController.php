@@ -149,7 +149,8 @@ class KitaDataController extends Controller
             $index[(int) $supplier['id']] = $key;
         }
 
-        foreach ($this->rows($pdo, ['table'=>'supplier_categories','columns'=>['supplierId','category'],'order'=>'supplierId, category']) as $link) {
+        // A deploy that has not run the supplier_categories migration yet must not break the whole catalog.
+        foreach (\Illuminate\Support\Facades\Schema::hasTable('supplier_categories') ? $this->rows($pdo, ['table'=>'supplier_categories','columns'=>['supplierId','category'],'order'=>'supplierId, category']) : [] as $link) {
             if (array_key_exists((int) $link['supplierId'], $index)) $suppliers[$index[(int) $link['supplierId']]]['categories'][] = $link['category'];
         }
 

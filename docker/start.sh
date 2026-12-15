@@ -50,6 +50,7 @@ else
     artisan migrate --force --path=database/migrations/2026_12_04_000001_hash_plaintext_passwords.php
     artisan migrate --force --path=database/migrations/2026_12_05_000001_add_promotion_end_fields.php
     artisan migrate --force --path=database/migrations/2026_12_13_000001_create_role_permissions.php
+    artisan migrate --force --path=database/migrations/2026_12_17_000001_create_supplier_categories.php
 fi
 if [[ "${SEED_DEMO_USERS:-false}" == 'true' ]]; then
     artisan accounts:seed-demo
