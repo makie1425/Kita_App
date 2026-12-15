@@ -30,14 +30,23 @@ class BetterStackMonitoringTest extends TestCase
         $this->assertSame('Operational', $data['status']);
         $this->assertSame(99.5, $data['uptime_percentage']);
         $this->assertSame(120, $data['downtime_seconds']);
-        $this->assertSame('Better Stack: today since 12:00 AM', $data['window']);
+        $this->assertSame('Better Stack: today since 8:00 AM Manila (00:00 UTC)', $data['window']);
         $this->assertGreaterThanOrEqual(0, $data['uptime_seconds']);
-        Http::assertSent(fn($r)=>str_contains($r->url(), '/sla') && str_contains($r->url(), 'from='.now()->toDateString()) && str_contains($r->url(), 'to='.now()->toDateString()));
+        Http::assertSent(fn($r)=>str_contains($r->url(), '/sla') && str_contains($r->url(), 'from='.now()->utc()->toDateString()) && str_contains($r->url(), 'to='.now()->utc()->toDateString()));
         $this->assertStringNotContainsString('must-not-leak', json_encode($data));
         $this->assertStringNotContainsString('test-token', json_encode($data));
         $this->assertSame($data, $service->snapshot());
         Http::assertSentCount(2);
         Http::assertSent(fn($r)=>$r->hasHeader('Authorization','Bearer test-token'));
+    }
+
+    public function test_requests_the_utc_day_so_early_morning_in_manila_is_not_rejected(): void
+    {
+        // 3:00 AM on Dec 16 in Manila is still Dec 15 in UTC; Better Stack rejects a start date after today (UTC).
+        $this->travelTo(\Carbon\CarbonImmutable::parse('2026-12-16 03:00:00', 'Asia/Manila'));
+        $this->fake('up', 10);
+        app(BetterStackMonitoring::class)->snapshot();
+        Http::assertSent(fn($r)=>str_contains($r->url(), '/sla') && str_contains($r->url(), 'from=2026-12-15') && str_contains($r->url(), 'to=2026-12-15'));
     }
 
     public function test_stale_checks_are_not_reported_as_up(): void
