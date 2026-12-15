@@ -2090,6 +2090,10 @@ this.setState({...view?.tabs,role,authStep:"in",screen:view?.screen||d,authentic
     const lowStock=this.managerLowStock().filter(p=>this.sellableStock(p)>0);
     const heading=(title,extra)=>h('div',{className:'dashboard-panel-heading'},[h('div',null,[h('h2',{className:'panel-title'},title),null]),extra]);
     const stockRow=(p,alertText)=>h('div',{key:p.id,className:'dashboard-record'},[h('div',{className:'dashboard-record-main'},[h('strong',null,this.productLabel(p)),h('p',null,['Available: ',h('b',{className:'dashboard-stock-alert'},String(this.sellableStock(p))),' / Minimum: '+(p.minStock||0)+' '+(p.stockUnit||p.unit||'')])]),badge(alertText)]);
+    const today=data.BUSINESS_DATE,productName=id=>data.PRODUCTS.find(p=>String(p.id)===String(id))?.name||'Product #'+id;
+    const promos=(data.PROMOTIONS||[]).filter(x=>!x.endedAt&&x.startDate<=today&&x.endDate>=today).sort((a,b)=>String(a.endDate).localeCompare(String(b.endDate))||String(a.name).localeCompare(String(b.name)));
+    const promoScope=x=>{const ids=x.productIds||[];return x.type==='Category-Wide'&&x.category?'All '+x.category+' products':ids.length?ids.slice(0,3).map(productName).join(', ')+(ids.length>3?' +'+(ids.length-3)+' more':''):x.type;};
+    const promoRow=x=>h('div',{key:x.id,className:'dashboard-record'},[h('div',{className:'dashboard-record-main'},[h('strong',null,x.name),h('p',null,promoScope(x)),h('small',null,x.type+' / Ends '+dashboardRangeLabel(x.endDate))]),h('span',{className:'status-badge',style:{background:COLORS.blueBg,color:'#1d4ed8',fontSize:11,fontWeight:700,padding:'3px 10px',borderRadius:20,display:'inline-block',whiteSpace:'nowrap'}},Number(x.discountPct)+'% off')]);
     const sales=d?{series:d.sales.series.map((p,i)=>({key:String(i),label:p.label,value:p.value})),total:d.sales.revenue,units:d.sales.units,rows:d.sales.count?[{}]:[],range:d.range}:null;
     const period=d?.period||this.state.cashierPeriod||'daily',names={daily:'Daily',weekly:'Weekly',monthly:'Monthly',yearly:'Yearly'},keys={period:'cashierPeriod',date:'cashierDate',after:()=>this.loadCashierDashboard()};
     return h('div',{className:'operations-dashboard'},[
@@ -2105,9 +2109,12 @@ this.setState({...view?.tabs,role,authStep:"in",screen:view?.screen||d,authentic
       ]):null,
       d?h('div',{key:'charts',className:'dashboard-chart-grid'},[
         salesHistoryChart(sales,period,data.BUSINESS_DATE),
-        card([heading('Recent Voids',badge(d.voids.count+(d.voids.count===1?' void':' voids'))),
-          h('div',{className:'dashboard-records',tabIndex:0,'aria-label':'Recent voided transactions'},d.voids.recent.length?d.voids.recent.map((v,i)=>h('div',{key:i,className:'dashboard-record'},[h('div',{className:'dashboard-record-main'},[h('strong',null,v.transactionNumber),h('p',null,v.time+' / '+peso(v.total)),h('small',null,v.reason)]),badge('Voided')])):h('p',{role:'status',className:'record-empty'},'No voids in this period.'))])
+        card([heading('Active Promotions',h('span',{className:'status-badge',style:{background:COLORS.blueBg,color:'#1d4ed8',fontSize:11,fontWeight:700,padding:'3px 10px',borderRadius:20,display:'inline-block',whiteSpace:'nowrap'}},promos.length+(promos.length===1?' promo':' promos'))),h('div',{className:'dashboard-records',tabIndex:0,'aria-label':'Active promotions'},promos.length?promos.map(promoRow):h('p',{role:'status',className:'record-empty'},'No active promotions today.'))]),
       ]):null,
+      h('div',{key:'promos',className:'dashboard-operations-grid cashier-promos'},[
+        d?card([heading('Recent Voids',badge(d.voids.count+(d.voids.count===1?' void':' voids'))),
+          h('div',{className:'dashboard-records',tabIndex:0,'aria-label':'Recent voided transactions'},d.voids.recent.length?d.voids.recent.map((v,i)=>h('div',{key:i,className:'dashboard-record'},[h('div',{className:'dashboard-record-main'},[h('strong',null,v.transactionNumber),h('p',null,v.time+' / '+peso(v.total)),h('small',null,v.reason)]),badge('Voided')])):h('p',{role:'status',className:'record-empty'},'No voids in this period.'))]):null,
+      ]),
       h('div',{key:'operations',className:'dashboard-operations-grid'},[
         card([heading('Low Stock Products',badge(lowStock.length+' items')),h('div',{className:'dashboard-records',tabIndex:0,'aria-label':'Low stock products'},lowStock.length?lowStock.map(p=>stockRow(p,'Low stock')):h('p',{role:'status',className:'record-empty'},'No low-stock products.'))]),
         card([heading('Out of Stock Products',badge(outOfStock.length+' items')),h('div',{className:'dashboard-records',tabIndex:0,'aria-label':'Out of stock products'},outOfStock.length?outOfStock.map(p=>stockRow(p,'Out of stock')):h('p',{role:'status',className:'record-empty'},'No out-of-stock products.'))]),

@@ -2557,3 +2557,5 @@ button.cash-tab.is-active { background: #1747e8 !important; color: #fff !importa
 .operations-dashboard .dashboard-metrics.cashier-dashboard-metrics { grid-template-columns:repeat(4,minmax(0,1fr)); }
 @media(max-width:1100px) { .operations-dashboard .dashboard-metrics.cashier-dashboard-metrics { grid-template-columns:repeat(2,minmax(0,1fr)); } }
 @media(max-width:640px) { .operations-dashboard .dashboard-metrics.cashier-dashboard-metrics { grid-template-columns:1fr; } }
+
+.operations-dashboard .dashboard-operations-grid.cashier-promos { grid-template-columns:minmax(0,1fr); }
