@@ -2040,6 +2040,30 @@ this.setState({...view?.tabs,role,authStep:"in",screen:view?.screen||d,authentic
           ]),
     ]);
   }
+
+  // ---- Manager screens ----
+  isLowStock=p=>p.needsReorder??(p.status==='Active'&&!p.archivedAt&&this.sellableStock(p)<=Number(p.minStock||0));
+  managerLowStock=()=> (this.state.data?.PRODUCTS||[]).filter(p=>this.isLowStock(p))
+    .sort((a,b)=>this.sellableStock(a)-this.sellableStock(b)||a.name.localeCompare(b.name));
+  purchaseLowStock=productId=>()=>{
+    const product=this.managerLowStock().find(p=>String(p.id)===String(productId));
+    if(!product){this.toast('This product is no longer available in the low-stock list.','warn');return;}
+    const supplier=(this.state.data.SUPPLIERS||[]).find(s=>String(s.id)===String(product.supplierId)&&s.status==='Active'&&!s.archivedAt);
+    const cart=this.state.newReqCart||[];
+    const selected=this.state.newReqSupplier||cart[0]?.supplierId||'';
+    if(cart.length&&supplier&&selected&&String(selected)!==String(supplier.id)){
+      this.toast('Your draft contains items for another supplier. Submit or clear that request first.','warn');
+      this.goScreen('mgrRequest')();return;
+    }
+    const supplierId=cart.length?selected:(supplier?.id||'');
+    const exists=cart.some(line=>String(line.productId)===String(product.id));
+    const qty=Math.min(1000000,Math.max(1,Math.ceil(Number(product.minStock)-Number(product.stock)+1)));
+    this.setState({newReqSupplier:String(supplierId),newReqCart:exists?cart:[...cart,{
+      productId:product.id,name:product.name,category:product.category,unit:product.stockUnit||product.unit,qty,supplierId
+    }],purchaseProductOpen:false,itemPickerOpen:false});
+    this.goScreen('mgrRequest')();
+    this.toast(exists?'This product is already in your purchase request.':supplierId?'Product added. Review the quantity before submitting.':'Product added. Select a supplier before submitting.');
+  };
   buildDashboardSalesFilter(sales,keys){
     const pk=keys?.period||'dashboardPeriod',dk=keys?.date||'dashboardDate',after=keys?.after,set=patch=>this.setState(patch,after);
     const h=React.createElement;
