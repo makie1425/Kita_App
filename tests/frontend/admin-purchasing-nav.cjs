@@ -1,0 +1,14 @@
+const fs=require('fs'),vm=require('vm'),assert=require('assert/strict');
+const ctx=vm.createContext({React:{createElement:(type,props,...children)=>({type,props,children}),Fragment:'fragment'},DCLogic:class{setState(p){Object.assign(this.state,typeof p==='function'?p(this.state):p)}},window:{},sessionStorage:{getItem(){return null},setItem(){},removeItem(){}}});
+vm.runInContext(fs.readFileSync('public/app.js','utf8')+';globalThis.App=Component;',ctx);
+const app=new ctx.App();
+const nodes=n=>!n||typeof n!=='object'?[]:Array.isArray(n)?n.flatMap(nodes):[n,...nodes(n.children)];
+const text=n=>n==null?'':typeof n!=='object'?String(n):Array.isArray(n)?n.map(text).join(' '):text(n.children);
+app.purchasingState=()=>null;app.recordTable=(k,headers)=>({type:'table',children:headers});
+Object.assign(app.state,{role:'admin',screen:'admStockReceipts',data:{PRODUCTS:[],PERMISSIONS:{}},purchaseData:{requests:[],orders:[],stockReceipts:[]},tableViews:{}});
+const vals=app.renderVals();
+const groups=vals.navGroups||[];
+const purchasing=groups.find(g=>g.label==='PURCHASING');
+assert.deepEqual(Array.from(purchasing.items.map(i=>i.label)),['Purchase Requests','Purchase Orders','Stock Receipts','Receiving History']);
+assert(text(vals.activeScreen||vals).includes('Stock Receipts'));
+console.log('Admin Purchasing menu lists Purchase Orders and Stock Receipts.');
