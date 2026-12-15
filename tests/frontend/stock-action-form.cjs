@@ -1,0 +1,13 @@
+const fs=require('fs'),vm=require('vm'),assert=require('assert/strict');
+const ctx=vm.createContext({React:{createElement:(type,props,...children)=>({type,props,children})},DCLogic:class{setState(p){Object.assign(this.state,typeof p==='function'?p(this.state):p)}},window:{}});
+vm.runInContext(fs.readFileSync('public/app.js','utf8')+';globalThis.App=Component;',ctx);
+const app=new ctx.App();
+const nodes=n=>!n||typeof n!=='object'?[]:Array.isArray(n)?n.flatMap(nodes):[n,...nodes(n.children)];
+Object.assign(app.state,{data:{CATEGORIES:[]},workflowForm:{},inventoryWorkflows:{batches:[],events:[],counts:[]}});
+const tree=nodes(app.buildInventoryWorkflows('writeoffs'));
+const cls=c=>tree.filter(n=>n.props&&String(n.props.className||'').split(' ').includes(c));
+assert.equal(cls('form-section').length,1,'Stock action form is a registration-style card');
+assert.equal(cls('purchase-filters').length,0,'It is no longer a filter row');
+assert.deepEqual(['wf-type','wf-batchId','wf-quantity','wf-destination','wf-reason'].filter(k=>!tree.some(n=>n.props&&n.props['data-field']===k)),[]);
+assert(cls('form-actions').length===1);
+console.log('Stock action form uses the registration layout.');
