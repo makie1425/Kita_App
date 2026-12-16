@@ -187,6 +187,15 @@ function auditActionLabel(action){
   const verb={POST:'Saved',PUT:'Updated',PATCH:'Updated',DELETE:'Deleted'}[match[1]];
   return verb+': '+match[2].split('/').filter(part=>!/^(\{.*\}|\d+)$/.test(part)).join(' ').replace(/[-_]/g,' ');
 }
+// Severity says how much a row needs attention; Result says whether the action went through. System errors are High,
+// blocked attempts are Medium, and successful account or permission changes are High because they change who can do what.
+function auditSeverity(action,status){
+  const text=String(action||'');
+  if(status>=500)return 'High';
+  if(status>=400)return 'Medium';
+  if(/^(POST|PUT|PATCH|DELETE) api\/(accounts|role-permissions)/.test(text))return 'High';
+  return /api\/backups(?!\/settings)/.test(text)?'Medium':'Low';
+}
 function badge(status){ const c=statusStyle(status); return React.createElement("span",{className:"status-badge",style:{background:c.bg,color:c.fg,fontSize:11,fontWeight:700,padding:"3px 10px",borderRadius:20,display:"inline-block",whiteSpace:"nowrap"}},statusLabel(status)); }
 function card(children, style){ return React.createElement("div",{className:"kita-card",style:Object.assign({background:COLORS.surface,border:"1px solid "+COLORS.border,borderRadius:12,padding:18},style||{})},children); }
 function sectionTitle(t, sub){ return React.createElement("div",{className:"section-heading",style:{marginBottom:16}},[React.createElement("h1",{key:"t",style:{fontSize:24,fontWeight:800,margin:0,letterSpacing:-0.7}},t), sub?React.createElement("div",{key:"s",style:{fontSize:13,color:COLORS.textSoft,marginTop:2}},sub):null]); }
@@ -4391,13 +4400,14 @@ A password reset code will be emailed to ${account.email}.`))return;
   buildSaAudit(){const h=React.createElement,d=this.state.saAuditData,f=this.state.auditFilters||{};
     const apply=next=>{this.setState({auditFilters:next});this.loadSaRecords('audit',next);};
     const when=value=>new Date(value.replace(' ','T')+'Z').toLocaleString('en-US',{timeZone:'Asia/Manila',month:'short',day:'numeric',year:'numeric',hour:'numeric',minute:'2-digit'});
-    const notes={403:'Not allowed for this account',419:'The session had expired',422:'Not saved: the system did not accept this change',429:'Too many attempts'};
-    const result=status=>status<400?h('span',{className:'audit-result is-success'},'Success'):status<500?h('span',{className:'audit-result is-blocked'},'Blocked'):h('span',{className:'audit-result is-failed'},'Failed');
-    const what=event=>h('div',null,[h('div',{key:'a'},auditActionLabel(event.action)),event.status<400?null:h('small',{key:'n',className:'audit-note'},(notes[event.status]||'The request did not complete')+' ('+event.status+')')]);
+    const notes={403:'This account is not allowed to do that. Nothing was changed.',404:'The record was not found. Nothing was changed.',409:'It conflicts with a newer change. Refresh and try again.',419:'The session had expired. Sign in again.',422:'Some details were not valid, so nothing was saved.',429:'Too many attempts. Wait a moment and try again.'};
+    const result=status=>status<400?h('span',{className:'audit-result is-success'},'Success'):h('span',{className:'audit-result is-failed'},'Failed');
+    const what=event=>h('div',null,[h('div',{key:'a'},auditActionLabel(event.action)),event.status<400?null:h('small',{key:'n',className:'audit-note'},notes[event.status]||(event.status>=500?'A system error stopped this. Check whether the change was saved.':'The request was not completed.'))]);
+    const severity=event=>{const level=auditSeverity(event.action,event.status);return h('span',{className:'audit-result '+({High:'is-failed',Medium:'is-blocked',Low:'is-low'})[level]},level);};
     return h('section',{className:'backup-page'},[
       h('div',{key:'filters',className:'sa-panel'},[
         h('p',{key:'p',className:'audit-intro'},'Your administrative actions. Latest 100 matching events, shown in Asia/Manila time.'),
-        h('div',{key:'r',className:'inventory-view-tabs','aria-label':'Result'},[['','All'],['success','Success'],['failure','Blocked or failed']].map(([value,label])=>h('button',{key:label,type:'button',className:'kita-button kita-button--'+((f.result||'')===value?'primary':'ghost'),'data-action-tone':(f.result||'')===value?'blue':'outline','aria-pressed':(f.result||'')===value,onClick:()=>apply({...f,result:value})},label))),
+        h('div',{key:'r',className:'inventory-view-tabs','aria-label':'Result'},[['','All'],['success','Success'],['failure','Failed']].map(([value,label])=>h('button',{key:label,type:'button',className:'kita-button kita-button--'+((f.result||'')===value?'primary':'ghost'),'data-action-tone':(f.result||'')===value?'blue':'outline','aria-pressed':(f.result||'')===value,onClick:()=>apply({...f,result:value})},label))),
         h('div',{key:'d',className:'backup-settings'},[
           ...['from','to'].map(key=>h('label',{key},[key==='from'?'From':'To',h('input',{type:'date',value:f[key]||'',onChange:e=>this.setState({auditFilters:{...f,[key]:e.target.value}})})])),
           h('button',{key:'apply',type:'button',className:'kita-button kita-button--primary',style:{background:COLORS.brand,color:'#fff',border:'none'},onClick:()=>this.loadSaRecords('audit')},'Apply dates'),
@@ -4406,7 +4416,7 @@ A password reset code will be emailed to ${account.email}.`))return;
       ]),
       h('div',{key:'list',className:'sa-panel'},[
         this.state.saRecordsError?h('p',{key:'e',role:'alert'},this.state.saRecordsError):null,
-        d?this.recordTable('sa-audit',['Date and Time','Actor','Action','Result'],d.events.map(e=>tr([td(when(e.occurred_at)),td(d.actor),td(what(e)),td(result(e.status))],e.id))):h('p',{key:'none'},'Open or refresh to load audit logs.'),
+        d?this.recordTable('sa-audit',['Date and Time','Actor','Action','Result','Severity'],d.events.map(e=>tr([td(when(e.occurred_at)),td(d.actor),td(what(e)),td(result(e.status)),td(severity(e))],e.id))):h('p',{key:'none'},'Open or refresh to load audit logs.'),
       ]),
     ]);
   }
