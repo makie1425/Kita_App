@@ -337,6 +337,11 @@ class ProductFifoTest extends TestCase
             $this->assertSame(14, $rows->pluck('productId')->unique()->count());
             $this->assertSame(108, (int) $rows->sum('quantityRemaining'));
         }
+
+        (require database_path('migrations/2026_12_22_000001_standard_numbers_for_grouped_batches.php'))->up();
+        $numbers = DB::table('inventory_batches')->where('source', 'batch_group')->distinct()->pluck('batchNumber');
+        $this->assertCount(3, $numbers);
+        foreach ($numbers as $number) $this->assertMatchesRegularExpression('/^BATCH-\d{2}-\d{2}-\d{2}-\d{5}$/', $number);
     }
 
     public function test_chairperson_full_workflow_two_costs_and_fifo_sale(): void
