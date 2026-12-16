@@ -3309,20 +3309,21 @@ this.setState({...view?.tabs,role,authStep:"in",screen:view?.screen||d,authentic
         this.state.barcodePopup?this.buildBarcodePopup():null,
       ]);
     } else if(invTab==="categories"){
-      // Selling prices are declared when the item's barcodes are registered and are per batch; this list is read-only. Oldest batch first.
+      // Selling prices are declared when the item's barcodes are registered and are per batch. Manager and admin can change one batch at a time. Oldest batch first.
+      const canPrice=['manager','admin'].includes(this.state.role);
       const list=(this.state.productsLocal||data.PRODUCTS).filter(p=>p.status!=="Inactive"&&!p.archivedAt&&this.sellableStock(p)>0);
       const batchesOf=id=>(data.PRODUCT_BATCHES||[]).filter(b=>Number(b.productId)===Number(id));
       const rows=[];
       list.forEach(p=>{
         const batches=batchesOf(p.id);
-        if(!batches.length){rows.push(tr([td(p.id),td(this.productLabel(p)),td('—'),td(p.category||"—"),td(p.stockUnit||p.unit||"Not set"),td(this.sellableStock(p)),td(Number(p.productPrice??p.price)>0?peso(p.productPrice??p.price):'Price not set')],'p'+p.id));return;}
+        if(!batches.length){rows.push(tr([td(p.id),td(this.productLabel(p)),td('—'),td(p.category||"—"),td(p.stockUnit||p.unit||"Not set"),td(this.sellableStock(p)),td(Number(p.productPrice??p.price)>0?peso(p.productPrice??p.price):'Price not set'),...(canPrice?[td('—')]:[])],'p'+p.id));return;}
         batches.forEach((b,i)=>{
           const price=b.sellingPrice!=null?Number(b.sellingPrice):Number(b.productPrice);
           rows.push(tr([td(p.id),td(this.productLabel(p)),td('Batch '+(i+1)+(b.receivedDate?' · received '+String(b.receivedDate).slice(0,10):'')),td(p.category||"—"),td(p.stockUnit||p.unit||"Not set"),
-            td(Number(b.quantityRemaining)),td(price>0?peso(price):'Price not set')],'b'+b.id));
+            td(Number(b.quantityRemaining)),td(price>0?peso(price):'Price not set'),...(canPrice?[td(btn('Edit Price',()=>this.setState({batchPrice:{id:b.id,product:this.productLabel(p),batch:'Batch '+(i+1),received:b.receivedDate,qty:Number(b.quantityRemaining),cost:b.unitCost,current:price,value:'',reason:'',error:''}}),'primary'))]:[])],'b'+b.id));
         });
       });
-      body=this.recordTable("inventory-products-list",["Product ID","Product Name","Batch","Category","Stock Unit","Stock Qty","Selling Price"],rows);
+      body=this.recordTable("inventory-products-list",["Product ID","Product Name","Batch","Category","Stock Unit","Stock Qty","Selling Price",...(canPrice?["Actions"]:[])],rows);
     } else {
       body=this.buildStockBalance();
     }
@@ -3333,9 +3334,40 @@ this.setState({...view?.tabs,role,authStep:"in",screen:view?.screen||d,authentic
       ]),
       this.buildInventoryTabBar(tabs,invTab),
       body, 
-      this.buildMinimumStockDialog(),this.state.priceEditOpen?this.buildPriceEditModal():null,
+      this.buildMinimumStockDialog(),this.buildBatchPriceDialog(),this.state.priceEditOpen?this.buildPriceEditModal():null,
       this.state.addDamageOpen?this.buildAddDamageModal():null,
       this.state.categoryModalOpen?this.buildCategoryModal():null,
+    ]);
+  }
+  saveBatchPrice=async()=>{
+    const d=this.state.batchPrice;if(!d||this.batchPriceBusy)return;
+    const price=Number(d.value),fail=error=>this.setState({batchPrice:{...this.state.batchPrice,error,saving:false}});
+    if(!this.validAmount(d.value)||!(price>0))return fail('Enter a price above zero.');
+    if(!String(d.reason).trim())return fail('Enter the reason for the change.');
+    const below=Number(d.cost)>0&&price<Number(d.cost);
+    if(below&&!d.confirmedBelowCost)return this.setState({batchPrice:{...d,confirmedBelowCost:true,error:'This price is below the unit cost of '+peso(d.cost)+'. Press Save again to keep it.'}});
+    this.batchPriceBusy=true;this.setState({batchPrice:{...d,error:'',saving:true}});
+    try{
+      const result=await this.authPost('/api/inventory-batches/'+d.id+'/price',{sellingPrice:price,reason:String(d.reason).trim()},'PATCH');
+      this.setState({batchPrice:null});this.toast(result.message);await this.reloadCatalog();
+    }catch(e){fail(e.message);}finally{this.batchPriceBusy=false;}
+  };
+  buildBatchPriceDialog(){
+    const h=React.createElement,d=this.state.batchPrice;if(!d)return null;
+    const close=()=>this.setState({batchPrice:null});
+    // Editing a field clears the below-cost confirmation, so a changed price is checked again.
+    const set=key=>e=>this.setState({batchPrice:{...this.state.batchPrice,[key]:e.target.value,error:'',confirmedBelowCost:false}});
+    return h('dialog',{key:'batch-price',className:'purchase-details-dialog batch-price-dialog','aria-labelledby':'batch-price-title',ref:node=>{if(node&&!node.open)node.showModal();},onCancel:e=>{e.preventDefault();close();}},[
+      h('header',{className:'po-dialog-header'},[h('h2',{id:'batch-price-title'},'Edit Selling Price'),h('button',{type:'button',className:'kita-button',onClick:close},'Close')]),
+      h('div',{className:'po-dialog-body'},[
+        h('p',null,h('strong',null,d.product+' · '+d.batch)),
+        this.purchaseSummary([['Received',d.received?this.purchaseDate(String(d.received).slice(0,10)):''],['Quantity left',String(d.qty)],['Unit cost',Number(d.cost)>0?peso(d.cost):''],['Current price',d.current>0?peso(d.current):'Price not set']]),
+        h('label',{className:'field-group'},['New price *',h('input',{type:'number',min:'0.01',step:'0.01','aria-label':'New price',value:d.value,onChange:set('value')})]),
+        h('label',{className:'field-group'},['Reason *',h('input',{type:'text',maxLength:500,'aria-label':'Reason for the price change',value:d.reason,onChange:set('reason')})]),
+        h('p',{className:'inventory-help'},'Only this batch changes. Checkout sells the oldest batch first, so a newer batch uses its price once the older ones run out.'),
+        d.error?h('p',{role:'alert',className:'batch-price-error'},d.error):null,
+      ]),
+      h('footer',{className:'dialog-actions'},[h('button',{type:'button',className:'kita-button',onClick:close},'Cancel'),h('button',{type:'button',className:'kita-button kita-button--primary',disabled:!!d.saving,style:{background:COLORS.brand,color:'#fff',border:'none'},onClick:this.saveBatchPrice},d.saving?'Saving...':'Save')]),
     ]);
   }
   countedProductLabel(line){const product=(this.state.data?.PRODUCTS||[]).find(p=>Number(p.id)===Number(line.productId));return product?this.productLabel(product):line.name;}

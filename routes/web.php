@@ -65,6 +65,7 @@ Route::middleware('role:manager,admin')->group(function () {
     Route::post('/api/inventory/adjustments', [OperationsController::class, 'storeAdjustment'])->name('adjustments.store')->middleware('permission:inventory_adjustments');
     Route::post('/api/purchase-requests', [OperationsController::class, 'storeRequest'])->name('purchase-requests.store')->middleware('permission:item_requests');
     Route::post('/api/purchase-orders/{id}/items', [OperationsController::class, 'addPurchaseOrderItems'])->middleware('permission:purchase_orders');
+    Route::patch('/api/inventory-batches/{id}/price', \App\Http\Controllers\BatchPriceController::class)->whereNumber('id');
     Route::post('/api/products', [ProductController::class, 'store'])->name('products.store');
     Route::patch('/api/products/{id}', [ProductController::class, 'update']);
     Route::patch('/api/products/{id}/inventory-settings', [ProductController::class, 'inventorySettings']);

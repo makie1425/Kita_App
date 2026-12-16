@@ -2575,3 +2575,8 @@ button.cash-tab.is-active { background: #1747e8 !important; color: #fff !importa
 .overdue-action{margin-left:8px}
 .overdue-follow-up textarea{width:100%;min-height:70px;box-sizing:border-box}
 .follow-up-history{margin:12px 0 0;padding-left:18px;font-size:13px}
+
+.batch-price-dialog { width: min(480px, calc(100vw - 32px)); }
+.batch-price-dialog .field-group { display: flex; flex-direction: column; gap: 6px; margin-top: 14px; }
+.batch-price-dialog input { width: 100%; box-sizing: border-box; min-height: 42px; }
+.batch-price-error { color: #b91c1c; font-weight: 600; }
