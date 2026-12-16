@@ -314,20 +314,29 @@ class ProductFifoTest extends TestCase
         $this->assertEquals(21, DB::table('transactions')->where('uuid', 'SECOND')->value('total'));
     }
 
-    public function test_demo_split_makes_three_batches_without_changing_total_stock(): void
+    public function test_stock_is_grouped_into_three_batches_of_fourteen_products_and_108_units(): void
     {
-        $this->receive(20, 15);
-        $migration = require database_path('migrations/2026_12_20_000001_split_stock_into_three_demo_batches.php');
+        $this->receive(100, 15);
+        $template = (array) DB::table('inventory_batches')->where('productId', $this->product)->first();
+        unset($template['id']);
+        for ($i = 1; $i < 14; $i++) {
+            DB::table('inventory_batches')->insert(array_replace($template, ['productId' => 1000 + $i]));
+        }
+        // A leftover from the earlier split is merged back first.
+        DB::table('inventory_batches')->insert(array_replace($template, ['quantityReceived' => 6, 'quantityRemaining' => 6, 'source' => 'demo_split', 'batchNumber' => 'DEMO-1-2']));
+        $total = (int) DB::table('inventory_batches')->sum('quantityRemaining');
+
+        $migration = require database_path('migrations/2026_12_21_000001_group_stock_into_three_batches.php');
         $migration->up();
         $migration->up();
-        $batches = DB::table('inventory_batches')->where('productId', $this->product)->orderBy('id')->get();
-        $this->assertSame([8, 6, 6], $batches->pluck('quantityRemaining')->map(fn ($q) => (int) $q)->all());
-        $this->assertEquals([80, 81, 82], $batches->pluck('sellingPrice')->map(fn ($p) => (float) $p)->all());
-        $this->assertEquals([15, 16, 17], $batches->pluck('unitCost')->map(fn ($c) => (float) $c)->all());
-        $catalog = collect($this->getJson('/api/kita-data')->assertOk()->json('PRODUCTS'))->firstWhere('id', $this->product);
-        $this->assertSame(20, $catalog['sellableStock']);
-        $this->assertFalse($catalog['stockMismatch']);
-        $this->assertSame(8, $catalog['priceRunQty']);
+
+        $this->assertSame($total, (int) DB::table('inventory_batches')->sum('quantityRemaining'));
+        $this->assertSame(0, DB::table('inventory_batches')->where('source', 'demo_split')->count());
+        foreach (['BATCH-001', 'BATCH-002', 'BATCH-003'] as $name) {
+            $rows = DB::table('inventory_batches')->where('batchNumber', $name)->get();
+            $this->assertSame(14, $rows->pluck('productId')->unique()->count());
+            $this->assertSame(108, (int) $rows->sum('quantityRemaining'));
+        }
     }
 
     public function test_chairperson_full_workflow_two_costs_and_fifo_sale(): void
