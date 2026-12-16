@@ -3314,16 +3314,24 @@ this.setState({...view?.tabs,role,authStep:"in",screen:view?.screen||d,authentic
       const list=(this.state.productsLocal||data.PRODUCTS).filter(p=>p.status!=="Inactive"&&!p.archivedAt&&this.sellableStock(p)>0);
       const batchesOf=id=>(data.PRODUCT_BATCHES||[]).filter(b=>Number(b.productId)===Number(id));
       const rows=[];
+      // Batch numbers are each product's own sequence (oldest first), so "Batch 2" lists the second batch of every product that has one.
+      const batchCount=Math.max(0,...list.map(p=>batchesOf(p.id).length));
+      const batchFilter=Number(this.state.productListBatch||0)<=batchCount?Number(this.state.productListBatch||0):0;
       list.forEach(p=>{
         const batches=batchesOf(p.id);
+        if(batchFilter&&!batches[batchFilter-1])return;
         if(!batches.length){rows.push(tr([td(p.id),td(this.productLabel(p)),td('—'),td(p.category||"—"),td(p.stockUnit||p.unit||"Not set"),td(this.sellableStock(p)),td(Number(p.productPrice??p.price)>0?peso(p.productPrice??p.price):'Price not set'),...(canPrice?[td('—')]:[])],'p'+p.id));return;}
         batches.forEach((b,i)=>{
+          if(batchFilter&&i!==batchFilter-1)return;
           const price=b.sellingPrice!=null?Number(b.sellingPrice):Number(b.productPrice);
           rows.push(tr([td(p.id),td(this.productLabel(p)),td('Batch '+(i+1)+(b.receivedDate?' · received '+String(b.receivedDate).slice(0,10):'')),td(p.category||"—"),td(p.stockUnit||p.unit||"Not set"),
             td(Number(b.quantityRemaining)),td(price>0?peso(price):'Price not set'),...(canPrice?[td(btn('Edit Price',()=>this.setState({batchPrice:{id:b.id,product:this.productLabel(p),batch:'Batch '+(i+1),received:b.receivedDate,qty:Number(b.quantityRemaining),cost:b.unitCost,current:price,value:'',reason:'',error:''}}),'primary'))]:[])],'b'+b.id));
         });
       });
-      body=this.recordTable("inventory-products-list",["Product ID","Product Name","Batch","Category","Stock Unit","Stock Qty","Selling Price",...(canPrice?["Actions"]:[])],rows);
+      body=React.createElement('div',null,[
+        React.createElement('div',{key:'filter',className:'purchase-filters'},React.createElement('label',null,['Batch',React.createElement('select',{'aria-label':'Filter by batch',value:String(batchFilter||''),onChange:e=>{this.setState({productListBatch:e.target.value});this.setTableView('inventory-products-list',{page:1});}},[React.createElement('option',{key:'all',value:''},'All batches'),...Array.from({length:batchCount},(_,i)=>React.createElement('option',{key:i+1,value:String(i+1)},'Batch '+(i+1)))])])),
+        React.createElement('div',{key:'table'},this.recordTable("inventory-products-list",["Product ID","Product Name","Batch","Category","Stock Unit","Stock Qty","Selling Price",...(canPrice?["Actions"]:[])],rows)),
+      ]);
     } else {
       body=this.buildStockBalance();
     }
