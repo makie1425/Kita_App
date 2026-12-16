@@ -314,6 +314,22 @@ class ProductFifoTest extends TestCase
         $this->assertEquals(21, DB::table('transactions')->where('uuid', 'SECOND')->value('total'));
     }
 
+    public function test_demo_split_makes_three_batches_without_changing_total_stock(): void
+    {
+        $this->receive(20, 15);
+        $migration = require database_path('migrations/2026_12_20_000001_split_stock_into_three_demo_batches.php');
+        $migration->up();
+        $migration->up();
+        $batches = DB::table('inventory_batches')->where('productId', $this->product)->orderBy('id')->get();
+        $this->assertSame([8, 6, 6], $batches->pluck('quantityRemaining')->map(fn ($q) => (int) $q)->all());
+        $this->assertEquals([80, 81, 82], $batches->pluck('sellingPrice')->map(fn ($p) => (float) $p)->all());
+        $this->assertEquals([15, 16, 17], $batches->pluck('unitCost')->map(fn ($c) => (float) $c)->all());
+        $catalog = collect($this->getJson('/api/kita-data')->assertOk()->json('PRODUCTS'))->firstWhere('id', $this->product);
+        $this->assertSame(20, $catalog['sellableStock']);
+        $this->assertFalse($catalog['stockMismatch']);
+        $this->assertSame(8, $catalog['priceRunQty']);
+    }
+
     public function test_chairperson_full_workflow_two_costs_and_fifo_sale(): void
     {
         $this->assertDatabaseHas('products', ['id' => $this->product, 'stock' => 0, 'brandId' => $this->input['brandId'], 'size' => 1]);
