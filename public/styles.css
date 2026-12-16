@@ -2559,3 +2559,16 @@ button.cash-tab.is-active { background: #1747e8 !important; color: #fff !importa
 @media(max-width:640px) { .operations-dashboard .dashboard-metrics.cashier-dashboard-metrics { grid-template-columns:1fr; } }
 
 .operations-dashboard .dashboard-operations-grid.cashier-promos { grid-template-columns:minmax(0,1fr); }
+
+/* Stock Issues / Returns: the form is as wide as the tabs and the table below it, with its footer inside the card. */
+.registration-page.stock-action { max-width: none; margin-inline: 0; }
+.registration-page.stock-action .form-section > legend { justify-content: space-between; }
+.registration-page.stock-action .form-grid { grid-template-columns: minmax(0,1fr) minmax(0,2fr) minmax(0,1fr); padding-bottom: 8px; }
+.registration-page.stock-action .form-grid > .field-group:nth-child(4) { grid-column: span 2; }
+.registration-page.stock-action .form-grid > .field-group:nth-child(4):last-child { grid-column: 1 / -1; }
+.registration-page.stock-action .field-group > input[readonly] { background: #f3f6fb; color: var(--text-soft); }
+.registration-page.stock-action .form-actions { padding: 12px 24px 24px; }
+@media (max-width: 900px) {
+  .registration-page.stock-action .form-grid { grid-template-columns: minmax(0,1fr); }
+  .registration-page.stock-action .form-grid > .field-group:nth-child(4), .registration-page.stock-action .form-grid > .field-group:nth-child(4):last-child { grid-column: auto; }
+}
