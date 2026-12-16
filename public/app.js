@@ -107,7 +107,7 @@ function statusStyle(status) {
   if (/\b(partial|partially)\b/.test(s)&&!/refund/.test(s)) return {bg:COLORS.blueBg,fg:"#1d4ed8"};
   if (/\b(released|release|refunded|refund|reversed)\b/.test(s)) return {bg:COLORS.blueBg,fg:"#1d4ed8"};
   if (/low stock|\b(pending|unpaid|draft|scheduled|partial|partially|processing|awaiting|waiting|reserved|reservation|outstanding)\b|proceed to purchase|subject to reorder|not paid/.test(s)) return {bg:COLORS.amberBg,fg:COLORS.amber};
-  if (/\b(active|approved|paid|delivered|resolved|closed|full|completed|confirmed|checkout)\b|fully received|inventory updated/.test(s)) return {bg:COLORS.greenBg,fg:"#15803d"};
+  if (/\b(active|approved|paid|delivered|resolved|closed|full|completed|confirmed|checkout)\b|fully received|inventory updated|\bin stock\b/.test(s)) return {bg:COLORS.greenBg,fg:"#15803d"};
   if (/\b(unused|informational|system|auto|forwarded)\b/.test(s)) return {bg:COLORS.blueBg,fg:"#1d4ed8"};
   return {bg:"#eef0f4",fg:COLORS.textSoft};
 }
