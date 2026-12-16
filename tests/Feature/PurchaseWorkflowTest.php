@@ -357,7 +357,7 @@ class PurchaseWorkflowTest extends TestCase
         $id = $this->requestOrder();
         $this->approve($id);
         $url = '/api/purchase-orders/'.$id.'/follow-up';
-        $this->actingAs($this->manager)->postJson($url, ['via' => 'Phone', 'note' => 'Called'])->assertUnprocessable();
+        $this->actingAs($this->manager)->postJson($url, ['via' => 'Phone', 'note' => '  '])->assertUnprocessable();
         DB::table('purchase_orders')->where('id', $id)->update(['expectedDeliveryDate' => now()->subDays(2)->toDateString()]);
         $next = now()->addDays(3)->toDateString();
         $this->postJson($url, ['via' => 'Phone', 'note' => 'Moved to later', 'expectedDeliveryDate' => $next, 'requestCancel' => true])->assertOk();

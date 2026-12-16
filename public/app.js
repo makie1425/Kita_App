@@ -2831,19 +2831,19 @@ this.setState({...view?.tabs,role,authStep:"in",screen:view?.screen||d,authentic
     if(this.followUpSaving)return;this.followUpSaving=true;
     try{
       const result=await this.authPost('/api/purchase-orders/'+encodeURIComponent(order.id)+'/follow-up',{via:f.via,note:f.note.trim(),expectedDeliveryDate:f.date||null,requestCancel:!!f.cancel});
-      this.setState({followUp:null,overdueOrder:null,deliveryPlan:null});await this.reloadPurchasing();this.toast(result.message);
+      this.setState({followUp:null,viewPanel:null,deliveryPlan:null});await this.reloadPurchasing();this.toast(result.message);
     }catch(e){this.toast(e.message,'error');}finally{this.followUpSaving=false;}
   };
-  // What to do about a late delivery: log the follow-up, move the date, or ask the admin to cancel.
+  // What to do about an awaited delivery: log the follow-up, move the date, or ask the admin to cancel.
   buildOverdueSection(order){
-    const open=!['Cancelled','Declined','Draft','Closed','Pending Approval'].includes(order.status),history=order.followUps||[];
-    const late=open&&this.deliveryOverdue(order)&&['manager','admin'].includes(this.state.role);
+    const history=order.followUps||[];
+    const late=this.canFollowUp(order),overdue=late&&this.deliveryOverdue(order);
     if(!late&&!history.length)return null;
     const h=React.createElement,f=this.state.followUp?.id===order.id?this.state.followUp:{};
     const set=(key,check)=>e=>{const value=check?e.target.checked:e.target.value;this.setState(s=>({followUp:{...(s.followUp?.id===order.id?s.followUp:{}),id:order.id,[key]:value}}));};
     return h('section',{className:'delivery-schedule overdue-follow-up'},[
-      h('h3',null,late?'Overdue Delivery':'Delivery Follow-ups'),
-      late?h('p',null,'Expected '+String(order.expectedDeliveryDate).slice(0,10)+' and not yet delivered. Record your follow-up with the supplier.'):null,
+      h('h3',null,overdue?'Overdue Delivery':late?'Follow-up':'Delivery Follow-ups'),
+      late?h('p',null,overdue?'Expected '+String(order.expectedDeliveryDate).slice(0,10)+' and not yet delivered. Record your follow-up with the supplier.':'Record your follow-up with the supplier.'):null,
       late?h('div',{className:'purchase-filters'},[
         h('label',{className:'field-group'},['Followed up by *',h('select',{'data-field':'followUpVia',value:f.via||'',onChange:set('via')},[h('option',{value:''},'Select'),...['Phone','Email','In person','Online portal','Printed copy'].map(v=>h('option',{key:v,value:v},v))])]),
         h('label',{className:'field-group'},['New expected date',h('input',{type:'date',min:this.state.data?.BUSINESS_DATE,value:f.date||'',onChange:set('date')})]),
@@ -2854,11 +2854,28 @@ this.setState({...view?.tabs,role,authStep:"in",screen:view?.screen||d,authentic
       history.length?h('ul',{className:'follow-up-history'},history.map((u,i)=>h('li',{key:i},String(u.at).slice(0,10)+' · '+u.actor+' · '+u.via+': '+u.note+(u.newDate?' (new date '+u.newDate+')':'')+(u.requestCancel?' — cancellation requested':'')))):null,
     ]);
   }
-  buildOverduePopup(order){
-    const h=React.createElement,close=()=>this.setState({overdueOrder:null,followUp:null});
-    return h('dialog',{className:'inventory-batch-dialog','aria-label':'Overdue delivery '+order.id,ref:node=>{if(node&&!node.open)node.showModal();},onCancel:e=>{e.preventDefault();close();}},[
-      h('div',{className:'inventory-batch-dialog-header'},[h('div',null,[h('h2',null,order.id),h('p',null,order.supplierName||this.purchaseSupplier(order.supplierId))]),h('button',{type:'button',className:'kita-button',onClick:close},'Close')]),
-      h('div',{className:'inventory-batch-dialog-body'},this.buildOverdueSection(order)),
+  canFollowUp(order){
+    return ['manager','admin'].includes(this.state.role)&&!['Cancelled','Declined','Draft','Closed','Completed','Fully Received','Pending Approval'].includes(order.status);
+  }
+  buildOrderViewPopup(order){
+    const h=React.createElement,panel=this.state.viewPanel,close=()=>this.setState({viewOrder:null,viewPanel:null,followUp:null});
+    const supplier=(this.state.suppliersLocal||this.state.data?.SUPPLIERS||[]).find(s=>Number(s.id)===Number(order.supplierId))||{};
+    const name=order.supplierName||this.purchaseSupplier(order.supplierId);
+    const toggle=key=>()=>this.setState({viewPanel:panel===key?null:key});
+    const facts=list=>h('dl',{className:'receiving-transaction-details'},list.map(([label,value])=>h('div',{key:label},[h('dt',null,label),h('dd',null,value)])));
+    return h('dialog',{className:'inventory-batch-dialog','aria-label':'Purchase order '+order.id,ref:node=>{if(node&&!node.open)node.showModal();},onCancel:e=>{e.preventDefault();close();}},[
+      h('div',{className:'inventory-batch-dialog-header'},[h('div',null,[h('h2',null,order.id),h('p',null,name)]),h('button',{type:'button',className:'kita-button',onClick:close},'Close')]),
+      h('div',{className:'inventory-batch-dialog-body'},[
+        facts([['Order Date',String(order.created||'').slice(0,10)],['Expected Delivery',String(order.expectedDeliveryDate||'').slice(0,10)||'Not scheduled'],['Status',this.deliveryOverdue(order)?'Overdue':order.receipts?.length?'Partially Received':'Awaiting Delivery']]),
+        table(['Product Name','Ordered','Outstanding','Unit'],(order.lines||[]).map((l,i)=>tr([td(l.name),td(l.orderedQty),td(this.receivingOutstanding(l)),td(l.unit||'')],i))),
+        h('div',{className:'dialog-actions'},[this.canFollowUp(order)?btn('Follow-up',toggle('followup'),panel==='followup'?'primary':undefined):null,btn('Contact Supplier',toggle('contact'),panel==='contact'?'primary':undefined)]),
+        panel==='followup'?this.buildOverdueSection(order):null,
+        panel==='contact'?h('section',{className:'delivery-schedule supplier-contact'},[
+          h('h3',null,'Contact Supplier'),
+          facts([['Supplier',name],['Contact Person',supplier.contact||'Not recorded'],['Phone',supplier.phone?h('a',{href:'tel:'+supplier.phone},supplier.phone):'Not recorded'],['Email',supplier.email?h('a',{href:'mailto:'+supplier.email+'?subject='+encodeURIComponent('Delivery of '+order.id)},supplier.email):'Not recorded']]),
+          h('a',{className:'kita-button',href:'/purchase-orders/'+encodeURIComponent(order.id)+'/order',target:'_blank',rel:'noopener'},'Print Supplier PO'),
+        ]):null,
+      ]),
     ]);
   }
   buildPurchaseReceiving(){
@@ -2888,10 +2905,10 @@ this.setState({...view?.tabs,role,authStep:"in",screen:view?.screen||d,authentic
             const lines=o.lines.filter(l=>this.carryoverAvailable(l)>0);
             return tr([td(o.id),td(o.supplierName||this.purchaseSupplier(o.supplierId)),td(String(o.created||'').slice(0,10)),td(String(o.expectedDeliveryDate||'').slice(0,10)||'Not scheduled'),td(lines.map(l=>l.name).join(', ')),td(this.receivingQuantityLabel(lines,l=>this.carryoverAvailable(l))),
               td(badge(this.deliveryOverdue(o)?'Overdue':o.receipts?.length?'Partially Received':'Awaiting Delivery')),
-              td([h('button',{type:'button',className:'kita-button kita-button--primary','data-action-tone':'blue',onClick:()=>this.openPurchaseReceiving(o)},'Receive Delivery'),this.deliveryOverdue(o)?h('button',{type:'button',className:'kita-button overdue-action',onClick:()=>this.setState({overdueOrder:o.id,followUp:null})},'Overdue'):null])],o.id);
+              td([h('button',{type:'button',className:'kita-button kita-button--primary','data-action-tone':'blue',onClick:()=>this.openPurchaseReceiving(o)},'Receive Delivery'),h('button',{type:'button',className:'kita-button overdue-action',onClick:()=>this.setState({viewOrder:o.id,viewPanel:null,followUp:null})},'View')])],o.id);
           }),{externalSearch:true,emptyMessage:'No purchase orders match these filters.'})
         ])
-      ]),order?this.buildInspectionPopup(order,close):null,this.state.overdueOrder&&orders.some(o=>o.id===this.state.overdueOrder)?this.buildOverduePopup(orders.find(o=>o.id===this.state.overdueOrder)):null
+      ]),order?this.buildInspectionPopup(order,close):null,this.state.viewOrder&&orders.some(o=>o.id===this.state.viewOrder)?this.buildOrderViewPopup(orders.find(o=>o.id===this.state.viewOrder)):null
     ]);
   }
 

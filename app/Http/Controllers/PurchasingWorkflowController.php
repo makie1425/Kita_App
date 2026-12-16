@@ -11,7 +11,7 @@ use Illuminate\Support\Facades\DB;
 
 class PurchasingWorkflowController extends Controller
 {
-    /** Records what was done about a late delivery; can set a new expected date or ask an admin to cancel. */
+    /** Records what was done about an awaited delivery; can set a new expected date or ask an admin to cancel. */
     public function followUp(Request $request, string $id)
     {
         $data = $request->validate([
@@ -27,8 +27,7 @@ class PurchasingWorkflowController extends Controller
             $order = WorkspaceRead::table('purchase_orders')->where('id', $id)->lockForUpdate()->first();
             abort_unless($order, 404);
             abort_if(in_array($order->status, ['Cancelled', 'Declined', 'Draft', 'Closed']), 422, 'This order is not awaiting a delivery.');
-            abort_unless($order->expectedDeliveryDate && substr($order->expectedDeliveryDate, 0, 10) < now()->toDateString(), 422, 'Only overdue orders need a delivery follow-up.');
-            $entry = ['via' => $data['via'], 'note' => trim($data['note']), 'previousDate' => substr($order->expectedDeliveryDate, 0, 10),
+            $entry = ['via' => $data['via'], 'note' => trim($data['note']), 'previousDate' => substr((string) $order->expectedDeliveryDate, 0, 10) ?: null,
                 'newDate' => $data['expectedDeliveryDate'] ?? null, 'requestCancel' => (bool) ($data['requestCancel'] ?? false)];
             if ($entry['newDate']) WorkspaceRead::table('purchase_orders')->where('id', $id)->update(['expectedDeliveryDate' => $entry['newDate']]);
             InventoryRules::audit($request->user()->name, 'Delivery follow-up', $id, null, json_encode($entry));

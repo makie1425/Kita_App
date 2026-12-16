@@ -8,5 +8,12 @@ const order={id:'PO-1',status:'Approved / Waiting for Delivery',expectedDelivery
 const late=text(app.buildOverdueSection(order));
 for(const word of ['Overdue Delivery','Followed up by','New expected date','Ask the admin to cancel','Save Follow-up'])assert(late.includes(word),word);
 app.state.role='admin';assert(!text(app.buildOverdueSection(order)).includes('Ask the admin'));
-assert.equal(app.buildOverdueSection({...order,expectedDeliveryDate:'2026-12-20'}),null);
+assert(text(app.buildOverdueSection({...order,expectedDeliveryDate:'2026-12-20'})).includes('Follow-up'));
+assert.equal(app.buildOverdueSection({...order,status:'Cancelled'}),null);
+app.purchaseSupplier=()=>'ABC';app.state.data.SUPPLIERS=[{id:1,contact:'Ana',phone:'0917',email:'a@b.c'}];
+const view={...order,supplierId:1,lines:[]};
+const closed=text(app.buildOrderViewPopup(view));
+assert(closed.includes('Follow-up')&&closed.includes('Contact Supplier')&&!closed.includes('Ana'));
+app.state.viewPanel='contact';const contact=text(app.buildOrderViewPopup(view));
+for(const word of ['Ana','0917','a@b.c','Print Supplier PO'])assert(contact.includes(word),word);
 console.log('Overdue orders offer follow-up, new date and cancellation request.');
