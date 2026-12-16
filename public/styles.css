@@ -2572,3 +2572,6 @@ button.cash-tab.is-active { background: #1747e8 !important; color: #fff !importa
   .registration-page.stock-action .form-grid { grid-template-columns: minmax(0,1fr); }
   .registration-page.stock-action .form-grid > .field-group:nth-child(4), .registration-page.stock-action .form-grid > .field-group:nth-child(4):last-child { grid-column: auto; }
 }
+.overdue-action{margin-left:8px}
+.overdue-follow-up textarea{width:100%;min-height:70px;box-sizing:border-box}
+.follow-up-history{margin:12px 0 0;padding-left:18px;font-size:13px}

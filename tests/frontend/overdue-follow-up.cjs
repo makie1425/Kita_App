@@ -1,0 +1,12 @@
+const fs=require('fs'),vm=require('vm'),assert=require('assert/strict');
+const ctx=vm.createContext({React:{createElement:(type,props,...children)=>({type,props,children})},DCLogic:class{setState(p){Object.assign(this.state,typeof p==='function'?p(this.state):p)}},window:{}});
+vm.runInContext(fs.readFileSync('public/app.js','utf8')+';globalThis.App=Component;',ctx);
+const app=new ctx.App();
+const text=n=>n==null||n===false?'':typeof n==='string'?n:Array.isArray(n)?n.map(text).join(' '):text(n.children);
+Object.assign(app.state,{role:'manager',data:{BUSINESS_DATE:'2026-12-16'}});
+const order={id:'PO-1',status:'Approved / Waiting for Delivery',expectedDeliveryDate:'2026-12-10',followUps:[]};
+const late=text(app.buildOverdueSection(order));
+for(const word of ['Overdue Delivery','Followed up by','New expected date','Ask the admin to cancel','Save Follow-up'])assert(late.includes(word),word);
+app.state.role='admin';assert(!text(app.buildOverdueSection(order)).includes('Ask the admin'));
+assert.equal(app.buildOverdueSection({...order,expectedDeliveryDate:'2026-12-20'}),null);
+console.log('Overdue orders offer follow-up, new date and cancellation request.');

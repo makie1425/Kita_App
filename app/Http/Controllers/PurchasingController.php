@@ -48,7 +48,10 @@ class PurchasingController extends Controller
         $receiptsByOrder = $receipts->groupBy('poId');
         $carryovers = \App\Services\WorkspaceRead::table('receiving_carryovers')->get();
         $incoming = $carryovers->groupBy('targetLine')->map(fn ($rows) => (int) $rows->sum(fn ($row) => $row->quantity - $row->receivedQty - $row->releasedQty));
+        $followUps = \App\Services\WorkspaceRead::table('audit_logs')->where('action', 'Delivery follow-up')->orderByDesc('ts')->orderByDesc('id')->get(['record', 'user', 'ts', 'afterValue'])
+            ->groupBy('record')->map(fn ($rows) => $rows->map(fn ($row) => (array) json_decode($row->afterValue, true) + ['actor' => $row->user, 'at' => $row->ts])->values());
         foreach ($orders as $order) {
+            $order->followUps = $followUps->get($order->id, collect());
             $order->budgetRequests = $budgetRequests->get($order->id, collect());
             $order->additionalApprovedValue = (float) $order->budgetRequests->where('status', 'Approved')->sum('amount');
             $order->receivingBalance = max(0, round((float) $order->orderedValue, 2) - (float)$order->deliveredValue);

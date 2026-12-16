@@ -145,6 +145,7 @@ Route::post('/api/purchase-orders/{id}/carryovers', [PurchasingController::class
 Route::post('/api/receiving-carryovers/{id}/release', [PurchasingController::class, 'releaseCarryover'])->middleware(['auth','role:manager','permission:receiving']);
 
 Route::middleware('role:manager,admin')->group(function () {
+    Route::post('/api/purchase-orders/{id}/follow-up', [\App\Http\Controllers\PurchasingWorkflowController::class, 'followUp'])->middleware('permission:purchase_orders');
     Route::patch('/api/purchase-orders/{id}/plan', [\App\Http\Controllers\PurchasingWorkflowController::class, 'plan'])->middleware('permission:purchase_orders');
     Route::get('/api/supplier-accounts', [\App\Http\Controllers\PurchasingWorkflowController::class, 'accounts']);
 });

@@ -2825,6 +2825,42 @@ this.setState({...view?.tabs,role,authStep:"in",screen:view?.screen||d,authentic
     const expected=String(order.expectedDeliveryDate||'').slice(0,10),today=this.state.data?.BUSINESS_DATE;
     return !!expected&&!!today&&expected<today;
   }
+  saveFollowUp=async order=>{
+    const f=this.state.followUp?.id===order.id?this.state.followUp:{};
+    if(!this.checkFields([['followUpVia',f.via?'':'Select how you followed up.'],['followUpNote',String(f.note||'').trim()?'':'Enter what happened.']]))return;
+    if(this.followUpSaving)return;this.followUpSaving=true;
+    try{
+      const result=await this.authPost('/api/purchase-orders/'+encodeURIComponent(order.id)+'/follow-up',{via:f.via,note:f.note.trim(),expectedDeliveryDate:f.date||null,requestCancel:!!f.cancel});
+      this.setState({followUp:null,overdueOrder:null,deliveryPlan:null});await this.reloadPurchasing();this.toast(result.message);
+    }catch(e){this.toast(e.message,'error');}finally{this.followUpSaving=false;}
+  };
+  // What to do about a late delivery: log the follow-up, move the date, or ask the admin to cancel.
+  buildOverdueSection(order){
+    const open=!['Cancelled','Declined','Draft','Closed','Pending Approval'].includes(order.status),history=order.followUps||[];
+    const late=open&&this.deliveryOverdue(order)&&['manager','admin'].includes(this.state.role);
+    if(!late&&!history.length)return null;
+    const h=React.createElement,f=this.state.followUp?.id===order.id?this.state.followUp:{};
+    const set=(key,check)=>e=>{const value=check?e.target.checked:e.target.value;this.setState(s=>({followUp:{...(s.followUp?.id===order.id?s.followUp:{}),id:order.id,[key]:value}}));};
+    return h('section',{className:'delivery-schedule overdue-follow-up'},[
+      h('h3',null,late?'Overdue Delivery':'Delivery Follow-ups'),
+      late?h('p',null,'Expected '+String(order.expectedDeliveryDate).slice(0,10)+' and not yet delivered. Record your follow-up with the supplier.'):null,
+      late?h('div',{className:'purchase-filters'},[
+        h('label',{className:'field-group'},['Followed up by *',h('select',{'data-field':'followUpVia',value:f.via||'',onChange:set('via')},[h('option',{value:''},'Select'),...['Phone','Email','In person','Online portal','Printed copy'].map(v=>h('option',{key:v,value:v},v))])]),
+        h('label',{className:'field-group'},['New expected date',h('input',{type:'date',min:this.state.data?.BUSINESS_DATE,value:f.date||'',onChange:set('date')})]),
+      ]):null,
+      late?h('label',{className:'field-group'},['What happened *',h('textarea',{'data-field':'followUpNote',maxLength:1000,placeholder:'e.g. Called the supplier, delivery moved to Friday',value:f.note||'',onChange:set('note')})]):null,
+      late&&this.state.role==='manager'?h('label',null,[h('input',{type:'checkbox',checked:!!f.cancel,onChange:set('cancel',true)}),' Ask the admin to cancel this order']):null,
+      late?btn('Save Follow-up',()=>this.saveFollowUp(order),'primary'):null,
+      history.length?h('ul',{className:'follow-up-history'},history.map((u,i)=>h('li',{key:i},String(u.at).slice(0,10)+' · '+u.actor+' · '+u.via+': '+u.note+(u.newDate?' (new date '+u.newDate+')':'')+(u.requestCancel?' — cancellation requested':'')))):null,
+    ]);
+  }
+  buildOverduePopup(order){
+    const h=React.createElement,close=()=>this.setState({overdueOrder:null,followUp:null});
+    return h('dialog',{className:'inventory-batch-dialog','aria-label':'Overdue delivery '+order.id,ref:node=>{if(node&&!node.open)node.showModal();},onCancel:e=>{e.preventDefault();close();}},[
+      h('div',{className:'inventory-batch-dialog-header'},[h('div',null,[h('h2',null,order.id),h('p',null,order.supplierName||this.purchaseSupplier(order.supplierId))]),h('button',{type:'button',className:'kita-button',onClick:close},'Close')]),
+      h('div',{className:'inventory-batch-dialog-body'},this.buildOverdueSection(order)),
+    ]);
+  }
   buildPurchaseReceiving(){
     const h=React.createElement,state=this.purchasingState();if(state)return state;
     const orders=this.state.purchaseData.orders,tab=['active','history'].includes(this.state.receivingTab)?this.state.receivingTab:'active';
@@ -2852,10 +2888,10 @@ this.setState({...view?.tabs,role,authStep:"in",screen:view?.screen||d,authentic
             const lines=o.lines.filter(l=>this.carryoverAvailable(l)>0);
             return tr([td(o.id),td(o.supplierName||this.purchaseSupplier(o.supplierId)),td(String(o.created||'').slice(0,10)),td(String(o.expectedDeliveryDate||'').slice(0,10)||'Not scheduled'),td(lines.map(l=>l.name).join(', ')),td(this.receivingQuantityLabel(lines,l=>this.carryoverAvailable(l))),
               td(badge(this.deliveryOverdue(o)?'Overdue':o.receipts?.length?'Partially Received':'Awaiting Delivery')),
-              td(h('button',{type:'button',className:'kita-button kita-button--primary','data-action-tone':'blue',onClick:()=>this.openPurchaseReceiving(o)},'Receive Delivery'))],o.id);
+              td([h('button',{type:'button',className:'kita-button kita-button--primary','data-action-tone':'blue',onClick:()=>this.openPurchaseReceiving(o)},'Receive Delivery'),this.deliveryOverdue(o)?h('button',{type:'button',className:'kita-button overdue-action',onClick:()=>this.setState({overdueOrder:o.id,followUp:null})},'Overdue'):null])],o.id);
           }),{externalSearch:true,emptyMessage:'No purchase orders match these filters.'})
         ])
-      ]),order?this.buildInspectionPopup(order,close):null
+      ]),order?this.buildInspectionPopup(order,close):null,this.state.overdueOrder&&orders.some(o=>o.id===this.state.overdueOrder)?this.buildOverduePopup(orders.find(o=>o.id===this.state.overdueOrder)):null
     ]);
   }
 
@@ -2963,6 +2999,7 @@ this.setState({...view?.tabs,role,authStep:"in",screen:view?.screen||d,authentic
         table(['Product Name','Category','Ordered Qty','Received Qty','Unit','Unit Cost (₱)','Subtotal'],o.lines.map(l=>tr([td(l.name),td(l.category||'-'),td(l.orderedQty??l.confirmedQty??l.qty),td(l.deliveredQty||0),td(l.unit||this.purchaseUnit(l)),td(peso(l.unitCost||0)),td(peso(Number(l.orderedQty??l.confirmedQty??l.qty)*Number(l.unitCost||0)))],l.id))),
         h('p',{style:{textAlign:'right',fontWeight:800}},'Total: '+peso(o.lines.reduce((sum,l)=>sum+Number(l.orderedQty??l.confirmedQty??l.qty)*Number(l.unitCost||0),0))),
         order?this.buildDeliverySchedule(order):null,
+        order?this.buildOverdueSection(order):null,
         request?.notes?h('p',null,[h('strong',null,'Purchase Notes: '),request.notes]):null,request?.disapprovalReason||request?.adminNote?h('p',null,[h('strong',null,request.disapprovalReason?'Rejection Reason: ':'Admin Note: '),request.disapprovalReason||request.adminNote]):null]),
       h('footer',{className:'dialog-actions'},[...(request?this.purchaseReviewActions(request).map(action=>h(action.type,{...action.props,onClick:()=>{close();action.props.onClick();}},...action.children)):[]),order?this.purchaseReportLink(order.id):null,order?h('a',{className:'kita-button',href:'/purchase-orders/'+encodeURIComponent(order.id)+'/order',target:'_blank',rel:'noopener'},'Print Supplier PO'):null,order&&this.state.role==='admin'&&!['Cancelled','Closed'].includes(order.status)&&!(order.receipts||[]).length&&!(this.state.purchaseData?.receipts||[]).some(r=>r.poId===order.id)&&order.lines.some(l=>this.receivingOutstanding(l)>0)?btn('Cancel Remaining',()=>{close();this.cancelPurchaseRemainder(order.id);}):null])]);
   }

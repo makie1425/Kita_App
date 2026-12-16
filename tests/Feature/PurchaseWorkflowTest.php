@@ -352,6 +352,22 @@ class PurchaseWorkflowTest extends TestCase
         $this->assertDatabaseCount('receiving_records',0);
     }
 
+    public function test_overdue_order_can_be_followed_up_rescheduled_and_sent_for_cancellation(): void
+    {
+        $id = $this->requestOrder();
+        $this->approve($id);
+        $url = '/api/purchase-orders/'.$id.'/follow-up';
+        $this->actingAs($this->manager)->postJson($url, ['via' => 'Phone', 'note' => 'Called'])->assertUnprocessable();
+        DB::table('purchase_orders')->where('id', $id)->update(['expectedDeliveryDate' => now()->subDays(2)->toDateString()]);
+        $next = now()->addDays(3)->toDateString();
+        $this->postJson($url, ['via' => 'Phone', 'note' => 'Moved to later', 'expectedDeliveryDate' => $next, 'requestCancel' => true])->assertOk();
+        $this->assertStringStartsWith($next, (string) DB::table('purchase_orders')->where('id', $id)->value('expectedDeliveryDate'));
+        $this->assertDatabaseHas('notifications', ['type' => 'Cancel overdue order']);
+        $order = collect($this->getJson('/api/purchasing')->assertOk()->json('orders'))->firstWhere('id', $id);
+        $this->assertSame('Moved to later', $order['followUps'][0]['note']);
+        $this->assertSame('Receiving Manager', $order['followUps'][0]['actor']);
+    }
+
     private function requestOrder(int $qty = 10): string
     {
         return $this->actingAs($this->manager)->postJson('/api/purchase-requests', ['category' => 'Supplies', 'notes' => 'For replenishment',

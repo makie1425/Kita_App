@@ -11,6 +11,36 @@ use Illuminate\Support\Facades\DB;
 
 class PurchasingWorkflowController extends Controller
 {
+    /** Records what was done about a late delivery; can set a new expected date or ask an admin to cancel. */
+    public function followUp(Request $request, string $id)
+    {
+        $data = $request->validate([
+            'via' => ['required', 'in:Email,Printed copy,Phone,Online portal,In person'],
+            'note' => ['required', 'string', 'max:1000'],
+            'expectedDeliveryDate' => ['nullable', 'date_format:Y-m-d', 'after_or_equal:today'],
+            'requestCancel' => ['sometimes', 'boolean'],
+        ]);
+        abort_unless(trim($data['note']) !== '', 422, 'Enter what happened in the follow-up.');
+
+        return DB::transaction(function () use ($request, $id, $data) {
+            InventoryRules::lockActor($request);
+            $order = WorkspaceRead::table('purchase_orders')->where('id', $id)->lockForUpdate()->first();
+            abort_unless($order, 404);
+            abort_if(in_array($order->status, ['Cancelled', 'Declined', 'Draft', 'Closed']), 422, 'This order is not awaiting a delivery.');
+            abort_unless($order->expectedDeliveryDate && substr($order->expectedDeliveryDate, 0, 10) < now()->toDateString(), 422, 'Only overdue orders need a delivery follow-up.');
+            $entry = ['via' => $data['via'], 'note' => trim($data['note']), 'previousDate' => substr($order->expectedDeliveryDate, 0, 10),
+                'newDate' => $data['expectedDeliveryDate'] ?? null, 'requestCancel' => (bool) ($data['requestCancel'] ?? false)];
+            if ($entry['newDate']) WorkspaceRead::table('purchase_orders')->where('id', $id)->update(['expectedDeliveryDate' => $entry['newDate']]);
+            InventoryRules::audit($request->user()->name, 'Delivery follow-up', $id, null, json_encode($entry));
+            if ($entry['requestCancel']) {
+                \App\Services\WorkflowNotifications::send(\App\Services\WorkflowNotifications::reviewers(), $request->user(), 'Cancel overdue order',
+                    $request->user()->name.' asks to cancel overdue order '.$id.': '.$entry['note'], 'purchase', $id);
+            }
+
+            return response()->json(['message' => $entry['requestCancel'] ? 'Follow-up saved and the admin was asked to cancel this order.' : 'Follow-up saved.']);
+        });
+    }
+
     public function plan(Request $request, string $id)
     {
         SupplierAccounts::requireReady();
