@@ -4403,7 +4403,7 @@ A password reset code will be emailed to ${account.email}.`))return;
     const notes={403:'This account is not allowed to do that. Nothing was changed.',404:'The record was not found. Nothing was changed.',409:'It conflicts with a newer change. Refresh and try again.',419:'The session had expired. Sign in again.',422:'Some details were not valid, so nothing was saved.',429:'Too many attempts. Wait a moment and try again.'};
     const result=status=>status<400?h('span',{className:'audit-result is-success'},'Success'):h('span',{className:'audit-result is-failed'},'Failed');
     const what=event=>h('div',null,[h('div',{key:'a'},auditActionLabel(event.action)),event.status<400?null:h('small',{key:'n',className:'audit-note'},notes[event.status]||(event.status>=500?'A system error stopped this. Check whether the change was saved.':'The request was not completed.'))]);
-    const severity=event=>{const level=auditSeverity(event.action,event.status);return h('span',{className:'audit-result '+({High:'is-failed',Medium:'is-blocked',Low:'is-low'})[level]},level);};
+    const severity=event=>{const level=auditSeverity(event.action,event.status);return h('span',{className:'audit-result '+({High:'is-failed',Medium:'is-blocked',Low:'is-success'})[level]},level);};
     return h('section',{className:'backup-page'},[
       h('div',{key:'filters',className:'sa-panel'},[
         h('p',{key:'p',className:'audit-intro'},'Your administrative actions. Latest 100 matching events, shown in Asia/Manila time.'),
