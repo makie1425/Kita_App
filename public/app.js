@@ -2238,6 +2238,8 @@ this.setState({...view?.tabs,role,authStep:"in",screen:view?.screen||d,authentic
     const supplier=r.supplierId??r.lines?.[0]?.supplierId,date=String(r.request?.dateRequested||r.dateRequested||r.created||'').slice(0,10);
     return (!this.state.purchaseSupplierFilter||String(supplier)===this.state.purchaseSupplierFilter)&&(ignoreStatus||!this.state.purchaseStatusFilter||purchaseStatusGroup(r.status)===purchaseStatusGroup(this.state.purchaseStatusFilter))&&(!this.state.purchaseFrom||date>=this.state.purchaseFrom)&&(!this.state.purchaseTo||date<=this.state.purchaseTo);
   });
+  // Approved and Rejected tabs: the request decided last comes first. Records without a review time keep the usual order below.
+  latestReviewedFirst=records=>{const approved=r=>String(r.approved_at||r.reviewed_at||'').replace('T',' ');return this.recentPurchasesFirst(records).sort((a,b)=>approved(b).localeCompare(approved(a)));};
   recentPurchasesFirst=records=>{const date=r=>String(r.request?.dateRequested||r.sourceRequest?.dateRequested||r.dateRequested||r.created||'').slice(0,10),number=r=>Number(String(r.id||'').match(/\d+$/)?.[0]||0);return records.slice().sort((a,b)=>date(b).localeCompare(date(a))||number(b)-number(a));};
   submitPurchase=async()=>{
     if(this.purchaseBusy)return;
@@ -3005,9 +3007,9 @@ this.setState({...view?.tabs,role,authStep:"in",screen:view?.screen||d,authentic
   buildPurchaseStatusList(declined=false){
     const h=React.createElement,state=this.purchasingState();if(state)return state;
     const records=this.filterPurchases(this.state.purchaseData.requests,true).filter(r=>declined?['Declined','Disapproved'].includes(r.status):!!r.poId);
-    return h('div',null,[moduleTitle(declined?'Rejected Purchase Requests':'Approved Purchase Requests'),this.buildAdminRequestTabs(),this.purchaseFilters(false,true),this.recordTable('purchase-status',['PO No.','Supplier','PO Date','Received Batches','Status',declined?'Rejection Reason':'Reviewed By','Actions'],this.recentPurchasesFirst(records).map(r=>{
+    return h('div',null,[moduleTitle(declined?'Rejected Purchase Requests':'Approved Purchase Requests'),this.buildAdminRequestTabs(),this.purchaseFilters(false,true),this.recordTable('purchase-status',['PO No.','Supplier','PO Date',declined?'Date Rejected':'Date Approved','Received Batches','Status',declined?'Rejection Reason':'Reviewed By','Actions'],this.latestReviewedFirst(records).map(r=>{
       const batches=String(this.purchaseBatchSummary(r.poId||r.id)).split(', ');
-      return tr([td(r.poId||r.id),td(r.supplierName||this.purchaseSupplier(r.lines[0]?.supplierId)),td(this.purchaseDate(r.requested_at||r.dateRequested)),td(batches.length>1?batches[0]+' +'+(batches.length-1)+' more':batches[0]),td(badge(r.status)),td(declined?r.disapprovalReason||r.adminNote||'Not recorded':r.approvedBy||'Not recorded'),td(this.purchaseRequestActions(r))],r.id);
+      return tr([td(r.poId||r.id),td(r.supplierName||this.purchaseSupplier(r.lines[0]?.supplierId)),td(this.purchaseDate(r.requested_at||r.dateRequested)),td(this.purchaseDate(r.approved_at||r.reviewed_at)),td(batches.length>1?batches[0]+' +'+(batches.length-1)+' more':batches[0]),td(badge(r.status)),td(declined?r.disapprovalReason||r.adminNote||'Not recorded':r.approvedBy||'Not recorded'),td(this.purchaseRequestActions(r))],r.id);
     })),this.purchaseRequestDetails()]);
   }
 
