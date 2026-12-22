@@ -3300,12 +3300,23 @@ this.setState({...view?.tabs,role,authStep:"in",screen:view?.screen||d,authentic
     } else if(['writeoffs','recall','reconciliation','expiry'].includes(invTab)){
       body=this.buildInventoryWorkflows(invTab);
     } else if(invTab==="unregistered"){
-      const pending=data.PRODUCTS.filter(p=>p.barcodeStatus==='Pending receiving');
+      // One row per delivery (item + receiving) whose units still need their own barcodes, so every PO that arrives is listed, even for items that already have barcodes.
+      const receipts=data.RECEIVING_RECORDS||[],products=data.PRODUCTS||[],byId=id=>products.find(p=>Number(p.id)===Number(id));
+      const groups=new Map();
+      (data.PRODUCT_BATCHES||[]).filter(b=>b.barcodePending&&b.receiptId).forEach(b=>{const key=b.productId+'|'+b.receiptId;if(!groups.has(key))groups.set(key,{productId:b.productId,receiptId:b.receiptId});});
+      const rows=[...groups.values()].filter(g=>byId(g.productId)).map(g=>({product:byId(g.productId),receipt:receipts.find(r=>String(r.id)===String(g.receiptId))||{id:g.receiptId}}));
+      products.filter(p=>p.barcodeStatus==='Pending receiving'&&!rows.some(r=>Number(r.product.id)===Number(p.id))).forEach(p=>{
+        const receipt=receipts.find(r=>(r.lines||[]).some(l=>Number(l.productId)===Number(p.id)&&Number(l.deliveredQty)>0));rows.push({product:p,receipt:receipt||null});
+      });
+      const poList=[...new Set(rows.map(r=>r.receipt?.poId).filter(Boolean).map(String))].sort();
+      const po=poList.includes(this.state.unregisteredPo)?this.state.unregisteredPo:'';
+      const shown=rows.filter(r=>!po||String(r.receipt?.poId||'')===po);
       body=React.createElement('div',null,[
-        React.createElement('p',{className:'inventory-help'},'Received items stay unavailable at checkout until their barcode is registered. Every unit has its own unique barcode: 20 units received means 20 barcodes to register.'),
-        this.recordTable('unregistered-products',['Product ID','Item Name','Received Stock','Receiving No.','Units Registered','Actions'],pending.map(p=>{
-          const receipt=(data.RECEIVING_RECORDS||[]).find(r=>(r.lines||[]).some(l=>Number(l.productId)===Number(p.id)&&Number(l.deliveredQty)>0));
-          return tr([td(p.id),td(this.productLabel(p)),td(Number(p.stockOnHand??p.stock??0)+' '+(p.stockUnit||p.unit||'')),td(receipt?.id||'Awaiting receipt'),td(receipt?(()=>{const u=this.unitProgress(p.id,receipt.id);return u.registered+' / '+u.expected;})():'—'),td(receipt?btn('Register Barcode',()=>this.openBarcodePopup(p.id,receipt.id),'primary'):'Receive item first')],p.id);
+        React.createElement('p',{key:'help',className:'inventory-help'},'Received items stay unavailable at checkout until their barcodes are registered. Every unit has its own unique barcode: 20 units received means 20 barcodes to register. Each delivery is listed separately, even when the item already has barcodes from an earlier PO.'),
+        React.createElement('div',{key:'filter',className:'purchase-filters'},React.createElement('label',null,['PO number',React.createElement('select',{'aria-label':'PO number','data-field':'unregistered-po',value:po,onChange:e=>{this.setState({unregisteredPo:e.target.value});this.setTableView('unregistered-products',{page:1});}},[React.createElement('option',{key:'all',value:''},'All POs'),...poList.map(v=>React.createElement('option',{key:v,value:v},v))])])),
+        this.recordTable('unregistered-products',['Product ID','Item Name','PO Number','Received Stock','Receiving No.','Units Registered','Actions'],shown.map(({product:p,receipt})=>{
+          const u=receipt?this.unitProgress(p.id,receipt.id):null;
+          return tr([td(p.id),td(this.productLabel(p)),td(receipt?.poId||'—'),td(u?u.expected+' '+(p.stockUnit||p.unit||''):Number(p.stockOnHand??p.stock??0)+' '+(p.stockUnit||p.unit||'')),td(receipt?.id||'Awaiting receipt'),td(u?u.registered+' / '+u.expected:'—'),td(receipt?btn('Register Barcode',()=>this.openBarcodePopup(p.id,receipt.id),'primary'):'Receive item first')],p.id+'|'+(receipt?.id||''));
         })),
         this.state.barcodePopup?this.buildBarcodePopup():null,
       ]);

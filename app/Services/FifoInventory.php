@@ -28,7 +28,10 @@ class FifoInventory
             if ($source === 'purchase_receiving' && $receipt !== null) abort_unless(WorkspaceRead::table('receiving_records')->where('id', $receipt)->exists(), 403);
             if ($supplier !== null) abort_unless(WorkspaceRead::table('suppliers')->where('id', $supplier)->exists(), 403);
         }
-        DB::table('inventory_batches')->insert(WorkspaceWrite::owned(['productId' => $id, 'quantityReceived' => $qty, 'quantityRemaining' => $qty,
+        // A delivery of an item that tracks unit barcodes is held back from sale until each of its units is registered.
+        $pending = $source === 'purchase_receiving' && $receipt !== null && ($product->barcodeStatus === 'Pending receiving'
+            || WorkspaceRead::table('product_unit_barcodes')->where('productId', $id)->exists());
+        DB::table('inventory_batches')->insert(WorkspaceWrite::owned(['productId' => $id, 'quantityReceived' => $qty, 'quantityRemaining' => $qty, 'barcodePending' => $pending,
             'unitCost' => $cost, 'receivedDate' => $date, 'receiptId' => $receipt, 'supplierId' => $supplier, 'source' => $source,
             'physicalLotId'=>$physicalLot, 'manufacturer'=>$product->manufacturer, 'batchNumber' => $batch, 'expiryDate' => $expiry, 'manufacturedDate' => $manufactured, 'lotNumber' => $lot, 'created_at' => now()]));
     }
@@ -38,7 +41,7 @@ class FifoInventory
         self::requireProduct($id);
         $query = WorkspaceRead::table('inventory_batches')->where('productId', $id)->where('quantityRemaining', '>', 0);
         if (in_array($type, ['checkout', 'payment_reservation', 'exchange_replacement'], true)) {
-            $query->where('recalled', false)->where(fn ($q) => $q->whereNull('expiryDate')->orWhere('expiryDate', '>', now()->toDateString()));
+            $query->where('recalled', false)->where('barcodePending', false)->where(fn ($q) => $q->whereNull('expiryDate')->orWhere('expiryDate', '>', now()->toDateString()));
         }
         $batches = $query->orderByRaw('CASE WHEN expiryDate IS NULL THEN 1 ELSE 0 END')->orderBy('expiryDate')->orderBy('receivedDate')->orderBy('id')->lockForUpdate()->get();
         if ($batches->sum('quantityRemaining') < $qty) {

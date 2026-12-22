@@ -36,10 +36,10 @@ class InventoryAvailability
         $today = now()->toDateString();
         $balances = \App\Services\WorkspaceRead::table('inventory_batches as b')->leftJoinSub(self::reservations(array_column($products, 'id')), 'r', 'r.batchId', '=', 'b.id')
             ->whereIn('b.productId', array_column($products, 'id'))->groupBy('b.productId')
-            ->select('b.productId')->selectRaw('SUM(b.quantityRemaining) as onHand, SUM(COALESCE(r.reserved, 0)) as reserved, SUM(CASE WHEN b.recalled = 0 AND (b.expiryDate IS NULL OR b.expiryDate > ?) THEN b.quantityRemaining ELSE 0 END) as sellable', [$today])
+            ->select('b.productId')->selectRaw('SUM(b.quantityRemaining) as onHand, SUM(COALESCE(r.reserved, 0)) as reserved, SUM(CASE WHEN b.recalled = 0 AND b.barcodePending = 0 AND (b.expiryDate IS NULL OR b.expiryDate > ?) THEN b.quantityRemaining ELSE 0 END) as sellable, SUM(CASE WHEN b.barcodePending = 1 THEN b.quantityRemaining ELSE 0 END) as pendingBarcode', [$today])
             ->selectRaw('SUM(CASE WHEN b.expiryDate <= ? THEN b.quantityRemaining + COALESCE(r.reserved, 0) ELSE 0 END) as expired, SUM(CASE WHEN b.recalled = 1 THEN b.quantityRemaining + COALESCE(r.reserved, 0) ELSE 0 END) as recalled', [$today])
             ->selectRaw('SUM(CASE WHEN b.recalled = 1 AND b.expiryDate <= ? THEN b.quantityRemaining + COALESCE(r.reserved, 0) ELSE 0 END) as expiredAndRecalled', [$today])
-            ->selectRaw('MIN(CASE WHEN b.quantityRemaining > 0 AND b.recalled = 0 AND b.expiryDate > ? THEN b.expiryDate ELSE NULL END) as promotionExpiry', [$today])
+            ->selectRaw('MIN(CASE WHEN b.quantityRemaining > 0 AND b.recalled = 0 AND b.barcodePending = 0 AND b.expiryDate > ? THEN b.expiryDate ELSE NULL END) as promotionExpiry', [$today])
             ->selectRaw('SUM((b.quantityRemaining + COALESCE(r.reserved, 0)) * b.unitCost) as inventoryValue')
             ->get()->keyBy('productId');
         $fronts = BatchPricing::fronts($products);
@@ -71,6 +71,9 @@ class InventoryAvailability
             }
             if ($product['expiredRecalledStock']) {
                 $reasons[] = 'Both expired and recalled: '.$product['expiredRecalledStock'].' (counted once in unavailable total)';
+            }
+            if ($balance && (int) $balance->pendingBarcode > 0) {
+                $reasons[] = 'Barcode registration required for '.(int) $balance->pendingBarcode.' received unit(s)';
             }
             if (self::requiresBarcodeRegistration($product)) {
                 $sellable = 0;
@@ -131,6 +134,9 @@ class InventoryAvailability
             }
             if ($batch->recalled) {
                 $reasons[] = 'Recalled';
+            }
+            if (! empty($batch->barcodePending)) {
+                $reasons[] = 'Barcode registration pending';
             }
             if (($batch->productStatus ?? 'Active') !== 'Active' || ! empty($batch->productArchivedAt) || (isset($batch->category) && ! in_array($batch->category, $categories, true))) {
                 $reasons[] = 'Product or category unavailable';

@@ -142,7 +142,7 @@ class KitaDataController extends Controller
         return WorkspaceRead::table('inventory_batches as b')->join('products as p', 'p.id', '=', 'b.productId')
             ->where('b.quantityRemaining', '>', 0)
             ->orderBy('b.productId')->orderByRaw('CASE WHEN b.expiryDate IS NULL THEN 1 ELSE 0 END')->orderBy('b.expiryDate')->orderBy('b.receivedDate')->orderBy('b.id')
-            ->get(['b.id', 'b.productId', 'b.receivedDate', 'b.expiryDate', 'b.batchNumber', 'b.receiptId', 'b.quantityRemaining', 'b.unitCost', 'b.sellingPrice', 'b.recalled', 'p.price as productPrice'])
+            ->get(['b.id', 'b.productId', 'b.receivedDate', 'b.expiryDate', 'b.batchNumber', 'b.receiptId', 'b.quantityRemaining', 'b.unitCost', 'b.sellingPrice', 'b.recalled', 'b.barcodePending', 'p.price as productPrice'])
             ->map(fn ($row) => (array) $row)->all();
     }
 

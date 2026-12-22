@@ -157,6 +157,7 @@ class ProductController extends Controller
             $barcode = trim($data['barcode']);
             $price = $data['price'] ?? $product->price;
             \App\Services\WorkspaceRead::table('products')->where('id', $id)->update(['barcode' => $barcode, 'barcodeStatus' => 'Scanned', 'price' => $price]);
+            \App\Services\WorkspaceRead::table('inventory_batches')->where('productId', $id)->where('receiptId', $data['receiptId'])->update(['barcodePending' => false]);
             InventoryRules::audit($request->user()->name, 'Assigned barcode after receiving', $id, json_encode(['price' => $product->price]), json_encode(['receiptId' => $data['receiptId'], 'barcode' => $barcode, 'price' => $price]));
             return \App\Services\WorkspaceRead::table('products')->where('id', $id)->first();
             }, 3);
@@ -182,7 +183,8 @@ class ProductController extends Controller
             InventoryRules::lockActor($request);
             $product = \App\Services\WorkspaceRead::table('products')->where('id', $id)->lockForUpdate()->first();
             abort_unless($product, 404);
-            if ($product->barcodeStatus !== 'Pending receiving') throw ValidationException::withMessages(['barcode' => 'All units of this item already have barcodes.']);
+            $waiting = \App\Services\WorkspaceRead::table('inventory_batches')->where('productId', $id)->where('receiptId', $data['receiptId'])->where('barcodePending', true)->exists();
+            if ($product->barcodeStatus !== 'Pending receiving' && ! $waiting) throw ValidationException::withMessages(['barcode' => 'All units of this delivery already have barcodes.']);
             $expected = (int) \App\Services\WorkspaceRead::table('receiving_record_lines as l')
                 ->join('receiving_records as r', 'r.id', '=', 'l.receivingId')
                 ->where('l.productId', $id)->where('r.id', $data['receiptId'])->sum('l.deliveredQty');
@@ -204,7 +206,11 @@ class ProductController extends Controller
                 \App\Services\WorkspaceRead::table('inventory_batches')->where('productId', $id)->where('receiptId', $data['receiptId'])->update(['sellingPrice' => $data['price']]);
                 if ((float) $product->price <= 0) $update['price'] = $data['price'];
             }
-            if ($count >= $expected) $update += ['barcode' => $barcode, 'barcodeStatus' => 'Scanned'];
+            if ($count >= $expected) {
+                $update += ['barcodeStatus' => 'Scanned'] + ($product->barcode ? [] : ['barcode' => $barcode]);
+                // This delivery is complete, so its units can now be sold.
+                \App\Services\WorkspaceRead::table('inventory_batches')->where('productId', $id)->where('receiptId', $data['receiptId'])->update(['barcodePending' => false]);
+            }
             if ($update) \App\Services\WorkspaceRead::table('products')->where('id', $id)->update($update);
             InventoryRules::audit($request->user()->name, 'Registered unit barcode', $id, null, json_encode(['receiptId' => $data['receiptId'], 'barcode' => $barcode, 'registered' => $count, 'received' => $expected]));
             return ['registered' => $count, 'expected' => $expected, 'complete' => $count >= $expected];

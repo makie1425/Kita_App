@@ -89,9 +89,9 @@ class ProductFifoTest extends TestCase
         $this->patchJson('/api/product-master/brands/'.$brand, $base + ['category' => 'Beverages', 'subcategoryId' => $this->input['subcategoryId']])->assertOk()->assertJsonPath('record.subcategoryId', $this->input['subcategoryId']);
         $this->postJson('/api/categories', ['name' => 'Other', 'classification' => 'Non-Perishable'])->assertCreated();
         $this->patchJson('/api/product-master/brands/'.$brand, $base + ['category' => 'Other', 'subcategoryId' => $this->input['subcategoryId']])->assertUnprocessable()->assertJsonValidationErrors('subcategoryId');
-        $this->patchJson('/api/categories/Beverages', ['name' => 'Drinks'])->assertOk();
-        $this->assertDatabaseHas('brands', ['id' => $brand, 'category' => 'Drinks', 'subcategoryId' => $this->input['subcategoryId']]);
-        $this->patchJson('/api/product-master/brands/'.$brand, $base + ['category' => 'Drinks', 'subcategoryId' => null])->assertOk()->assertJsonPath('record.subcategoryId', null);
+        $this->patchJson('/api/categories/Beverages', ['name' => 'Drinks'])->assertUnprocessable();
+        $this->assertDatabaseHas('brands', ['id' => $brand, 'category' => 'Beverages', 'subcategoryId' => $this->input['subcategoryId']]);
+        $this->patchJson('/api/product-master/brands/'.$brand, $base + ['category' => 'Beverages', 'subcategoryId' => null])->assertOk()->assertJsonPath('record.subcategoryId', null);
     }
 
     public function test_subcategory_creation_requires_an_existing_main_category(): void
@@ -185,6 +185,42 @@ class ProductFifoTest extends TestCase
         $this->assertDatabaseHas('product_unit_barcodes', ['barcode' => 'UNIT-A', 'status' => 'Sold', 'transaction_uuid' => 'UNIT-SALE-1']);
         $this->assertDatabaseHas('product_unit_barcodes', ['barcode' => 'UNIT-B', 'status' => 'In Stock']);
         $this->postJson('/api/transactions', ['uuid' => 'UNIT-SALE-2', 'items' => [['productId' => $id, 'qty' => 1, 'unitBarcodes' => ['UNIT-A']]], 'paymentMode' => 'Cash', 'tendered' => 80])->assertUnprocessable();
+    }
+
+    public function test_a_new_delivery_of_a_registered_item_needs_its_own_barcodes_and_is_held_back(): void
+    {
+        $input = array_diff_key($this->input, array_flip(['barcode']));
+        $input['name'] = 'Second delivery';
+        $id = $this->postJson('/api/products', $input)->assertCreated()->json('product.id');
+        $url = '/api/products/'.$id.'/unit-barcodes';
+        $po1 = $this->receive(2, 55, null, $id);
+        $r1 = DB::table('receiving_records')->where('poId', $po1)->value('id');
+        $this->postJson($url, ['barcode' => 'D1-A', 'receiptId' => $r1, 'price' => 75])->assertOk();
+        $this->postJson($url, ['barcode' => 'D1-B', 'receiptId' => $r1])->assertOk()->assertJsonPath('complete', true);
+        $this->assertDatabaseHas('products', ['id' => $id, 'barcodeStatus' => 'Scanned']);
+
+        // The next PO of the same, already registered item is held back until its own units are registered.
+        $po2 = $this->receive(3, 55, null, $id);
+        $r2 = DB::table('receiving_records')->where('poId', $po2)->value('id');
+        $this->assertSame(1, DB::table('inventory_batches')->where('productId', $id)->where('receiptId', $r2)->where('barcodePending', true)->count());
+        $this->assertSame(0, DB::table('inventory_batches')->where('productId', $id)->where('receiptId', $r1)->where('barcodePending', true)->count());
+        $item = collect($this->getJson('/api/kita-data')->assertOk()->json('PRODUCTS'))->firstWhere('id', $id);
+        $this->assertSame(2, $item['sellableStock']);
+        $this->assertSame(5, $item['stockOnHand']);
+        $pending = collect($this->getJson('/api/kita-data')->json('PRODUCT_BATCHES'))->where('barcodePending', 1)->pluck('receiptId')->all();
+        $this->assertSame([$r2], array_values($pending));
+        // The old units still sell, the held-back ones do not.
+        $this->postJson('/api/transactions', ['uuid' => 'HELD-1', 'items' => [['productId' => $id, 'qty' => 3]], 'paymentMode' => 'Cash', 'tendered' => 500])->assertUnprocessable();
+        $this->postJson('/api/transactions', ['uuid' => 'HELD-2', 'items' => [['productId' => $id, 'qty' => 2, 'unitBarcodes' => ['D1-A']]], 'paymentMode' => 'Cash', 'tendered' => 500])->assertCreated();
+
+        // The first delivery cannot take a barcode for the second one, and every unit still gets its own.
+        $this->postJson($url, ['barcode' => 'D2-A', 'receiptId' => $r2, 'price' => 80])->assertOk()->assertJsonPath('registered', 1);
+        $this->postJson($url, ['barcode' => 'D2-B', 'receiptId' => $r2])->assertOk();
+        $this->postJson($url, ['barcode' => 'D2-C', 'receiptId' => $r2])->assertOk()->assertJsonPath('complete', true);
+        $this->postJson($url, ['barcode' => 'D2-D', 'receiptId' => $r2])->assertUnprocessable();
+        $this->assertSame(0, DB::table('inventory_batches')->where('productId', $id)->where('barcodePending', true)->count());
+        $item = collect($this->getJson('/api/kita-data')->json('PRODUCTS'))->firstWhere('id', $id);
+        $this->assertSame(3, $item['sellableStock']);
     }
 
     public function test_product_registration_does_not_need_a_unit_cost(): void
@@ -477,10 +513,11 @@ class ProductFifoTest extends TestCase
     public function test_category_rename_preserves_product_hierarchy(): void
     {
         DB::table('suppliers')->where('id', $this->input['supplierId'])->update(['category' => 'Beverages']);
-        $this->patchJson('/api/categories/Beverages', ['name' => 'Drinks'])->assertOk();
-        $this->assertDatabaseHas('suppliers', ['id' => $this->input['supplierId'], 'category' => 'Drinks']);
-        $this->assertDatabaseHas('products', ['id' => $this->product, 'category' => 'Drinks']);
-        $this->assertDatabaseHas('subcategories', ['id' => $this->input['subcategoryId'], 'category' => 'Drinks']);
+        // A category that has products is locked, so its name and everything that points to it stay as they are.
+        $this->patchJson('/api/categories/Beverages', ['name' => 'Drinks'])->assertUnprocessable();
+        $this->assertDatabaseHas('suppliers', ['id' => $this->input['supplierId'], 'category' => 'Beverages']);
+        $this->assertDatabaseHas('products', ['id' => $this->product, 'category' => 'Beverages']);
+        $this->assertDatabaseHas('subcategories', ['id' => $this->input['subcategoryId'], 'category' => 'Beverages']);
         $this->postJson('/api/categories', ['name' => 'Supplies', 'classification' => 'Non-Perishable'])->assertCreated();
         $payload = array_replace($this->input, ['category' => 'Supplies']);
         unset($payload['subcategoryId']);

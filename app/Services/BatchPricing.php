@@ -17,7 +17,7 @@ class BatchPricing
         $prices = array_column($products, 'price', 'id');
         $today = now()->toDateString();
         $batches = WorkspaceRead::table('inventory_batches')->whereIn('productId', array_keys($prices))
-            ->where('quantityRemaining', '>', 0)->where('recalled', false)
+            ->where('quantityRemaining', '>', 0)->where('recalled', false)->where('barcodePending', false)
             ->where(fn ($q) => $q->whereNull('expiryDate')->orWhere('expiryDate', '>', $today))
             // Same order checkout consumes stock in.
             ->orderByRaw('CASE WHEN expiryDate IS NULL THEN 1 ELSE 0 END')->orderBy('expiryDate')->orderBy('receivedDate')->orderBy('id')
