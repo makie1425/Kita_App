@@ -2580,3 +2580,4 @@ button.cash-tab.is-active { background: #1747e8 !important; color: #fff !importa
 .batch-price-dialog .field-group { display: flex; flex-direction: column; gap: 6px; margin-top: 14px; }
 .batch-price-dialog input { width: 100%; box-sizing: border-box; min-height: 42px; }
 .batch-price-error { color: #b91c1c; font-weight: 600; }
+.confirmation-dialog--notice #confirmation-title { color: #b91c1c; }

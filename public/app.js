@@ -1292,11 +1292,13 @@ this.setState({...view?.tabs,role,authStep:"in",screen:view?.screen||d,authentic
     this.authPost("/api/inventory/adjustments",{productId:Number(f.productId),qtyChange:-q,reason:f.reason,comment:f.comment})
       .then(res=>{this.setState({newAdjForm:{productId:"",qtyChange:"",reason:"Shrinkage",comment:""}});this.toast(res.message);return this.reloadCatalog();}).catch(error=>this.toast(error.message,"error"));
   };
-  requestConfirmation=(message,{title='Confirm Action',reason=false,confirmLabel='Confirm',danger=false}={})=>{
+  requestConfirmation=(message,{title='Confirm Action',reason=false,confirmLabel='Confirm',danger=false,notice=false}={})=>{
     if(this.confirmationResolve)return Promise.resolve(false);
     this.confirmationFocus=typeof document!=='undefined'?document.activeElement:null;
-    return new Promise(resolve=>{this.confirmationResolve=resolve;this.setState({confirmation:{title,message,reason,confirmLabel,danger},confirmationReason:'',confirmationError:''});});
+    return new Promise(resolve=>{this.confirmationResolve=resolve;this.setState({confirmation:{title,message,reason,confirmLabel,danger,notice},confirmationReason:'',confirmationError:''});});
   };
+  // A message with one OK button, for things the user is not allowed to do.
+  showNotice=(message,title='Not Allowed')=>this.requestConfirmation(message,{title,notice:true});
   finishConfirmation=accepted=>{
     const dialog=this.state.confirmation;
     const reason=(this.state.confirmationReason||'').trim();
@@ -1336,6 +1338,7 @@ this.setState({...view?.tabs,role,authStep:"in",screen:view?.screen||d,authentic
   }
   buildConfirmation(){
     const h=React.createElement,d=this.state.confirmation;if(!d)return null;
+    if(d.notice)return h('dialog',{className:'purchase-details-dialog confirmation-dialog confirmation-dialog--notice','aria-labelledby':'confirmation-title','aria-describedby':'confirmation-message',ref:node=>{if(node&&!node.open)node.showModal();},onCancel:e=>{e.preventDefault();this.finishConfirmation(true);}},[h('h2',{id:'confirmation-title'},d.title),h('p',{id:'confirmation-message'},d.message),h('footer',{className:'dialog-actions'},[h('button',{type:'button',className:'kita-button kita-button--primary',autoFocus:true,onClick:()=>this.finishConfirmation(true)},'OK')])]);
     return h('dialog',{className:'purchase-details-dialog confirmation-dialog','aria-labelledby':'confirmation-title','aria-describedby':'confirmation-message',ref:node=>{if(node&&!node.open)node.showModal();},onCancel:e=>{e.preventDefault();this.finishConfirmation(false);}},[
       h('h2',{id:'confirmation-title'},d.title),h('p',{id:'confirmation-message'},d.message),
       d.reason?h('label',{className:'field-group'},['Reason *',h('textarea',{maxLength:2000,value:this.state.confirmationReason||'',onChange:e=>this.setState({confirmationReason:e.target.value,confirmationError:''})})]):null,
@@ -3484,7 +3487,7 @@ this.setState({...view?.tabs,role,authStep:"in",screen:view?.screen||d,authentic
         td(c.name),td(c.classification||"Not classified"),
         td(products.filter(p=>p.category===c.name).length),
         td(badge(c.status)),
-        td(this.viewButton('category-'+c.name,c.name,[['Classification',c.classification||'Not classified'],['Products',products.filter(p=>p.category===c.name).length],['Status',c.status]],[[c.status==="Active"?"Deactivate":"Activate",async()=>{if(c.status==="Active"&&!await this.requestConfirmation('Deactivate category '+c.name+'?'))return;this.authPost("/api/categories/"+encodeURIComponent(c.name),{status:c.status==="Active"?"Inactive":"Active"},"PATCH").then(()=>this.reloadCatalog()).catch(e=>this.toast(e.message,"error"));},c.status==="Active"?'danger':undefined],["Edit Category",this.editCategory(c),'primary']])),
+        td(this.viewButton('category-'+c.name,c.name,[['Classification',c.classification||'Not classified'],['Products',products.filter(p=>p.category===c.name).length],['Status',c.status]],[[c.status==="Active"?"Deactivate":"Activate",async()=>{if(c.status==="Active"&&products.some(p=>p.category===c.name)){this.showNotice('This category has '+products.filter(p=>p.category===c.name).length+' product(s) and cannot be deactivated. Move or archive its products first.','Cannot Deactivate Category');return;}if(c.status==="Active"&&!await this.requestConfirmation('Deactivate category '+c.name+'?'))return;this.authPost("/api/categories/"+encodeURIComponent(c.name),{status:c.status==="Active"?"Inactive":"Active"},"PATCH").then(()=>this.reloadCatalog()).catch(e=>this.toast(e.message,"error"));},c.status==="Active"?'danger':undefined],["Edit Category",products.some(p=>p.category===c.name)?()=>this.showNotice('This category has '+products.filter(p=>p.category===c.name).length+' product(s) and cannot be edited. Move or archive its products first.','Cannot Edit Category'):this.editCategory(c),'primary']])),
       ],c.name))):active[0]==='Stock Units'?this.recordTable('category-stock-units',['Stock Unit'],stockUnits.map(unit=>tr([td(unit)],unit))):active[0]==='Size Units'?this.recordTable('category-size-units',['Size Unit'],sizeUnits.map(unit=>tr([td(sizeLabels.get(unit)||unit)],unit))):this.buildMasterTable(active[0]==='Brands'?'brands':'subcategories');
     return React.createElement("div",null,[
       moduleTitle("Categories, Subcategories, Brands & Units"),
@@ -3539,7 +3542,10 @@ this.setState({...view?.tabs,role,authStep:"in",screen:view?.screen||d,authentic
   };
   buildMasterTable(kind){
     const h=React.createElement,data=this.state.data;
-    return this.recordTable(kind,['Main Category',...(kind==='brands'?['Subcategory']:[]),'Name','Status','Actions'],[...(data[kind.toUpperCase()]||[])].sort((a,b)=>(a.category?0:1)-(b.category?0:1)||String(a.category||'').localeCompare(String(b.category||''))||String(a.name).localeCompare(String(b.name))).map(r=>tr([td(r.category||'Not assigned'),...(kind==='brands'?[td((data.SUBCATEGORIES||[]).find(c=>String(c.id)===String(r.subcategoryId))?.name||'None')]:[]),td(r.name),td(badge(r.status)),td(this.viewButton(kind+'-'+r.id,r.name,[['Main Category',r.category||'Not assigned'],...(kind==='brands'?[['Subcategory',(data.SUBCATEGORIES||[]).find(c=>String(c.id)===String(r.subcategoryId))?.name||'None']]:[]),['Status',r.status]],[[r.status==='Active'?'Deactivate':'Activate',async()=>{if(r.status==='Active'&&!await this.requestConfirmation('Deactivate '+r.name+'?'))return;try{await this.authPost('/api/product-master/'+kind+'/'+r.id,{...r,status:r.status==='Active'?'Inactive':'Active'},'PATCH');await this.reloadCatalog();}catch(e){this.toast(e.message,'error');}},r.status==='Active'?'danger':undefined],[kind==='brands'?'Edit Brand':'Edit Subcategory',()=>this.setState({masterForm:{...r,kind}}),'primary']]))],r.id)));
+    const stockedCount=r=>(data.PRODUCTS||[]).filter(p=>String(p[kind==='brands'?'brandId':'subcategoryId'])===String(r.id)&&Number(p.stock)>0).length;
+    const stocked=r=>stockedCount(r)>0;
+    const lockMessage=(r,verb)=>'This '+(kind==='brands'?'brand':'subcategory')+' has '+stockedCount(r)+' product(s) with stock and cannot be '+verb+'. Sell or adjust the stock first.';
+    return this.recordTable(kind,['Main Category',...(kind==='brands'?['Subcategory']:[]),'Name','Status','Actions'],[...(data[kind.toUpperCase()]||[])].sort((a,b)=>(a.category?0:1)-(b.category?0:1)||String(a.category||'').localeCompare(String(b.category||''))||String(a.name).localeCompare(String(b.name))).map(r=>tr([td(r.category||'Not assigned'),...(kind==='brands'?[td((data.SUBCATEGORIES||[]).find(c=>String(c.id)===String(r.subcategoryId))?.name||'None')]:[]),td(r.name),td(badge(r.status)),td(this.viewButton(kind+'-'+r.id,r.name,[['Main Category',r.category||'Not assigned'],...(kind==='brands'?[['Subcategory',(data.SUBCATEGORIES||[]).find(c=>String(c.id)===String(r.subcategoryId))?.name||'None']]:[]),['Status',r.status]],[[r.status==='Active'?'Deactivate':'Activate',async()=>{if(r.status==='Active'&&stocked(r)){this.showNotice(lockMessage(r,'deactivated'),'Cannot Deactivate '+(kind==='brands'?'Brand':'Subcategory'));return;}if(r.status==='Active'&&!await this.requestConfirmation('Deactivate '+r.name+'?'))return;try{await this.authPost('/api/product-master/'+kind+'/'+r.id,{...r,status:r.status==='Active'?'Inactive':'Active'},'PATCH');await this.reloadCatalog();}catch(e){this.toast(e.message,'error');}},r.status==='Active'?'danger':undefined],[kind==='brands'?'Edit Brand':'Edit Subcategory',stocked(r)?()=>this.showNotice(lockMessage(r,'edited'),'Cannot Edit '+(kind==='brands'?'Brand':'Subcategory')):()=>this.setState({masterForm:{...r,kind}}),'primary']]))],r.id)));
   }
   closeMasterModal=()=>{if(!this.masterBusy)this.setState({masterForm:null});};
   buildMasterModal(){

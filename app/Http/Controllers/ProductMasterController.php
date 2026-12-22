@@ -86,6 +86,18 @@ class ProductMasterController extends Controller
             if ($id) {
                 $existing = WorkspaceRead::table($kind)->where('id', $id)->lockForUpdate()->first();
                 abort_unless($existing, 404);
+                // A brand or subcategory whose products still hold stock is locked: no rename, no move, no deactivation. Reactivating is fine.
+                $column = $kind === 'brands' ? 'brandId' : 'subcategoryId';
+                $stocked = WorkspaceRead::table('products')->where($column, $id)->where(fn ($q) => $q->where('stock', '>', 0)
+                    ->orWhereIn('id', WorkspaceRead::table('inventory_batches')->where('quantityRemaining', '>', 0)->select('productId')))->count();
+                if ($stocked > 0) {
+                    $same = fn ($a, $b) => (string) ($a ?? '') === (string) ($b ?? '');
+                    $changes = ! $same($data['name'], $existing->name) || ! $same($data['category'] ?? null, $existing->category)
+                        || ($kind === 'brands' && ! $same($data['subcategoryId'] ?? null, $existing->subcategoryId));
+                    $deactivating = $data['status'] === 'Inactive' && $existing->status !== 'Inactive';
+                    $label = $kind === 'brands' ? 'brand' : 'subcategory';
+                    abort_if($changes || $deactivating, 422, 'This '.$label.' has '.$stocked.' product'.($stocked === 1 ? '' : 's').' with stock and cannot be '.($deactivating && ! $changes ? 'deactivated' : 'edited').'. Sell or adjust the stock first.');
+                }
                 if ($kind === 'subcategories' && $data['category'] !== $existing->category) {
                     abort_if(WorkspaceRead::table('products')->where('subcategoryId', $id)->exists() || WorkspaceRead::table('brands')->where('subcategoryId', $id)->exists(), 422, 'A used subcategory cannot move to another category.');
                 }

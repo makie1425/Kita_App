@@ -54,6 +54,14 @@ class CategoryController extends Controller
         $category = DB::transaction(function () use ($validated, $name, $request): object {
             $category = \App\Services\WorkspaceRead::table('categories')->where('name', $name)->lockForUpdate()->first();
             abort_unless($category, 404, 'Category not found.');
+            // A category that already holds products is locked: no rename, no classification change and no deactivation.
+            $productCount = \App\Services\WorkspaceRead::table('products')->where('category', $name)->count();
+            if ($productCount > 0) {
+                $deactivating = ($validated['status'] ?? $category->status) === 'Inactive' && $category->status !== 'Inactive';
+                $changesDetails = $validated['name'] !== $category->name || (isset($validated['classification']) && $validated['classification'] !== $category->classification);
+                abort_if($deactivating, 422, 'This category has '.$productCount.' product'.($productCount === 1 ? '' : 's').' and cannot be deactivated. Move or archive its products first.');
+                abort_if($changesDetails, 422, 'This category has '.$productCount.' product'.($productCount === 1 ? '' : 's').' and cannot be edited. Move or archive its products first.');
+            }
             if (\App\Services\WorkspaceRead::table('categories')->where('name', '!=', $name)
                 ->whereRaw('LOWER(TRIM(name)) = ?', [mb_strtolower($validated['name'])])->exists()) {
                 throw ValidationException::withMessages(['name' => 'This category already exists.']);
