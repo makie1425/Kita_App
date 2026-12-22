@@ -1634,7 +1634,7 @@ this.setState({...view?.tabs,role,authStep:"in",screen:view?.screen||d,authentic
   };
   setRepDateMode=e=>this.setState({repDateMode:e.target.value});
   setRepField=field=>e=>this.setState({[field]:e.target.value});
-  openItemPicker=()=>this.setState({productPickerOpen:false,productPickerIndex:0,purchaseItemDraft:{},purchaseItemError:"",itemPickerOpen:true,purchaseSupplyCategory:"",itemPickerSearch:"",itemPickerFilterCategory:"",itemPickerSubcategoryId:"",itemPickerFilterSupplier:this.state.newReqCart.length?this.state.newReqSupplier||"":"",itemPickerChecked:{},itemPickerLowStockOnly:false});
+  openItemPicker=()=>this.setState({productPickerOpen:false,productPickerIndex:0,purchaseItemDraft:{},purchaseItemError:"",itemPickerOpen:true,purchaseSupplyCategory:"",itemPickerSearch:"",itemPickerFilterCategory:"",itemPickerSubcategoryId:"",itemPickerFilterSupplier:this.state.newReqCart.length?this.state.newReqSupplier||"":"",itemPickerChecked:{},itemPickerRows:{},itemPickerLowStockOnly:false});
   closeItemPicker=()=>this.setState({itemPickerOpen:false});
   setItemPickerSearch=e=>this.setState({itemPickerSearch:e.target.value});
   setItemPickerFilterCategory=e=>this.setState({itemPickerFilterCategory:e.target.value,itemPickerSubcategoryId:""});
@@ -3085,73 +3085,71 @@ this.setState({...view?.tabs,role,authStep:"in",screen:view?.screen||d,authentic
   registerProductFromPurchase=e=>{e?.preventDefault();this.setState({registrationFromPurchase:true,itemPickerOpen:false,productPickerOpen:false,screen:'mgrRegistration',sidebarOpen:false});};
   continuePurchaseRegistration=()=>this.setState({screen:'mgrRequest',registrationFromPurchase:false,itemPickerOpen:true,productPickerOpen:false,sidebarOpen:false});
   buildItemPickerModal(){
-    const h=React.createElement,s=this.state,d=s.purchaseItemDraft||{};
+    const h=React.createElement,s=this.state,rows=s.itemPickerRows||{},checked=s.itemPickerChecked||{};
     const products=s.data.PRODUCTS.filter(p=>p.status==='Active'&&!p.archivedAt);
     const eligible=this.suppliersForProduct;
-    const product=products.find(p=>String(p.id)===String(d.productId));
-    const suppliers=product?eligible(product):(s.data.SUPPLIERS||[]).filter(v=>v.status==='Active'&&!v.archivedAt&&(!s.purchaseSupplyCategory||this.suppliersForCategory(s.purchaseSupplyCategory).some(match=>String(match.id)===String(v.id))));
-    const supplier=String(s.newReqCart.length?s.newReqSupplier:d.supplierId||'');
-    const costFor=(p,id)=>s.data.SUPPLIERS.find(v=>String(v.id)===String(id))?.products?.find(l=>String(l.productId)===String(p.id))?.costPrice??p.unitPrice??0;
-    const select=p=>{const choices=eligible(p),id=s.newReqCart.length?String(s.newReqSupplier):supplier&&choices.some(v=>String(v.id)===supplier)?supplier:choices.length===1?String(choices[0].id):'';
-      this.setState({purchaseItemDraft:{productId:p.id,supplierId:id,qty:Math.max(1,Number(p.minStock||0)-this.sellableStock(p)),unitCost:costFor(p,id)},productPickerOpen:false,productPickerIndex:0,purchaseItemError:''});};
-    const filtered=products.filter(p=>(!s.purchaseSupplyCategory||p.category===s.purchaseSupplyCategory)&&(!supplier||eligible(p).some(v=>String(v.id)===supplier)));
-    const changeSupplier=id=>{const keep=product&&(!id||eligible(product).some(v=>String(v.id)===id));this.setState({purchaseItemDraft:keep?{...d,supplierId:id,unitCost:costFor(product,id)}:{supplierId:id},productPickerOpen:false,productPickerIndex:0,purchaseItemError:product&&!keep?'Item cleared. Select a product supplied by this supplier.':''});};
-    const matching=filtered.filter(p=>searchMatches(this.productLabel(p)+' '+p.category+' '+(p.barcode||'')+' '+(p.sku||''),s.itemPickerSearch||'')).sort((a,b)=>this.purchaseProductRank(a)-this.purchaseProductRank(b)||this.productLabel(a).localeCompare(this.productLabel(b))||Number(a.id)-Number(b.id));
-    const active=Math.min(s.productPickerIndex||0,Math.max(0,matching.length-1));
-    const productKeys=e=>{
-      if(['ArrowDown','ArrowUp','Home','End'].includes(e.key)){
-        e.preventDefault();const index=e.key==='Home'?0:e.key==='End'?matching.length-1:!s.productPickerOpen?(e.key==='ArrowDown'?0:matching.length-1):(active+(e.key==='ArrowDown'?1:-1)+matching.length)%Math.max(1,matching.length);
-        this.setState({productPickerOpen:true,productPickerIndex:Math.max(0,index)});
-      }else if(e.key==='Enter'||(e.key===' '&&e.target?.type!=='search')){
-        e.preventDefault();if(s.productPickerOpen&&matching[active])select(matching[active]);else this.setState({productPickerOpen:true});
-      }else if(e.key==='Escape'&&s.productPickerOpen){e.preventDefault();e.stopPropagation();this.setState({productPickerOpen:false});}
-    };
-    const stockBadge=p=>this.purchaseProductStockLabel(p)?h('span',{className:'po-product-stock-badge'},[h('span',{'aria-hidden':true},'! '),this.purchaseProductStockLabel(p)]):null;
-    const line=product?{...d,productId:product.id,name:this.productLabel(product),qty:d.qty??1}:null;
-    const stock=line?this.purchaseUnit(line):'',unit=d.orderUnit||stock;
-    const set=(key,value)=>this.setState({purchaseItemDraft:{...d,[key]:value},purchaseItemError:''});
-    const field=(label,input)=>h('label',null,[h('span',null,label),input]);
+    const locked=!!s.newReqCart.length;
+    const supplier=String(locked?s.newReqSupplier:s.itemPickerFilterSupplier||'');
+    const suppliers=(s.data.SUPPLIERS||[]).filter(v=>v.status==='Active'&&!v.archivedAt&&(!s.purchaseSupplyCategory||this.suppliersForCategory(s.purchaseSupplyCategory).some(match=>String(match.id)===String(v.id))||String(v.id)===supplier));
+    const costFor=p=>this.supplierCostFor(supplier,p.id)??p.unitPrice??0;
+    const suggested=p=>Math.max(1,Number(p.minStock||0)-this.sellableStock(p));
+    const inCart=new Set(s.newReqCart.map(l=>String(l.productId)));
+    const matching=supplier?products.filter(p=>(!s.purchaseSupplyCategory||p.category===s.purchaseSupplyCategory)&&eligible(p).some(v=>String(v.id)===supplier)&&(!s.itemPickerLowStockOnly||this.purchaseProductRank(p)<2)&&searchMatches(this.productLabel(p)+' '+p.category+' '+(p.barcode||'')+' '+(p.sku||''),s.itemPickerSearch||'')).sort((a,b)=>this.purchaseProductRank(a)-this.purchaseProductRank(b)||this.productLabel(a).localeCompare(this.productLabel(b))||Number(a.id)-Number(b.id)):[];
+    const selectable=matching.filter(p=>!inCart.has(String(p.id)));
+    const getQty=p=>rows[p.id]?.qty??suggested(p),getCost=p=>rows[p.id]?.cost??costFor(p);
+    const picked=selectable.filter(p=>checked[p.id]);
+    const allChecked=selectable.length>0&&picked.length===selectable.length;
+    const setRow=(p,key,value)=>this.setState(st=>({itemPickerRows:{...(st.itemPickerRows||{}),[p.id]:{...(st.itemPickerRows||{})[p.id],[key]:value}},itemPickerChecked:{...st.itemPickerChecked,[p.id]:true},purchaseItemError:''}));
+    const toggle=p=>this.setState(st=>({itemPickerChecked:{...st.itemPickerChecked,[p.id]:!st.itemPickerChecked[p.id]},purchaseItemError:''}));
+    const toggleAll=()=>this.setState(st=>({itemPickerChecked:{...st.itemPickerChecked,...Object.fromEntries(selectable.map(p=>[p.id,!allChecked]))},purchaseItemError:''}));
+    const total=picked.reduce((sum,p)=>sum+(Number(getQty(p))||0)*(Number(getCost(p))||0),0);
+    const changeSupplier=id=>this.setState({itemPickerFilterSupplier:id,itemPickerChecked:{},itemPickerRows:{},purchaseItemError:''});
     const save=()=>{
-      const count=Number(d.qty??1),price=Number(d.unitCost??product?.unitPrice??0),per=Number(d.stockUnitsPerOrder);
-      markFields([['pi-product',product?'':'Select a product.'],['pi-supplier',supplier?'':'Select a supplier.'],['pi-qty',Number.isInteger(count)&&count>=1&&count<=1000000?'':'Enter a whole quantity above zero.'],['pi-cost',Number.isFinite(price)&&price>=0?'':'Enter a valid cost.'],['pi-pieces',Number.isInteger(per)&&per>=1?'':'Enter how many pieces are inside.']]);
-      if(!product||!eligible(product).some(v=>String(v.id)===supplier)){this.setState({purchaseItemError:s.newReqCart.length?'This item needs a separate PO or a saved link to the current supplier.':'Select an eligible supplier for this item. Register its supplier link if none is available.'});return;}
-      const qty=Number(d.qty??1),cost=Number(d.unitCost??product.unitPrice??0),factor=Number(d.stockUnitsPerOrder);
-      if(!Number.isInteger(qty)||qty<1||qty>1000000||!Number.isFinite(cost)||cost<0||(this.requestUsesPackage({...line,orderUnit:unit})&&(!Number.isInteger(factor)||factor<1||qty*factor>1000000))){this.setState({purchaseItemError:'Enter a positive whole quantity, valid cost, and stock units per package when required.'});return;}
-      if(s.newReqCart.some(v=>v.productId===product.id)){this.setState({purchaseItemError:'This item is already in the order. Update its quantity in the table.'});return;}
+      if(!supplier){this.setState({purchaseItemError:'Select a supplier first.'});return;}
+      if(!picked.length){this.setState({purchaseItemError:'Select at least one product.'});return;}
+      const lines=[];
+      for(const p of picked){
+        const qty=Number(getQty(p)),cost=Number(getCost(p));
+        if(!Number.isInteger(qty)||qty<1||qty>1000000||!Number.isFinite(cost)||cost<0){this.setState({purchaseItemError:'Check '+this.productLabel(p)+': enter a whole quantity above zero and a valid cost.'});return;}
+        const line={productId:p.id,name:this.productLabel(p)};
+        lines.push({...line,category:p.category,supplierId:supplier,qty,unitCost:cost,orderUnit:this.purchaseUnit(line)});
+      }
       this.purchaseSubmissionKey=null;
-      this.setState({newReqSupplier:supplier,newReqCart:[...s.newReqCart,{...line,category:product.category,supplierId:supplier,qty,unitCost:cost,orderUnit:unit}],itemPickerOpen:false});
+      this.setState(st=>({newReqSupplier:supplier,newReqCart:[...st.newReqCart,...lines],itemPickerOpen:false,itemPickerChecked:{},itemPickerRows:{}}));
     };
-    return h('dialog',{className:'po-item-dialog','aria-labelledby':'po-item-title',ref:n=>{if(n&&!n.open)n.showModal();},onCancel:e=>{e.preventDefault();this.closeItemPicker();}},[
-      h('header',null,[h('div',null,[h('h2',{id:'po-item-title'},'Add Product to Purchase Request'),h('small',null,'Select a registered product and review its supplier, quantity, and purchase cost.')]),h('button',{type:'button',className:'po-close','aria-label':'Close',onClick:this.closeItemPicker},'\u00d7')]),
+    const peso2=n=>Number(n).toLocaleString('en-PH',{minimumFractionDigits:2,maximumFractionDigits:2});
+    const field=(label,input)=>h('label',null,[h('span',null,label),input]);
+    const stockBadge=p=>this.purchaseProductStockLabel(p)?h('span',{className:'po-product-stock-badge'},[h('span',{'aria-hidden':true},'! '),this.purchaseProductStockLabel(p)]):null;
+    return h('dialog',{className:'po-item-dialog po-item-dialog--list','aria-labelledby':'po-item-title',ref:n=>{if(n&&!n.open)n.showModal();},onCancel:e=>{e.preventDefault();this.closeItemPicker();}},[
+      h('header',null,[h('div',null,[h('h2',{id:'po-item-title'},'Add Items to Purchase Request'),h('small',null,'Tick one or more products. Adjust the quantity and cost on each row.')]),h('button',{type:'button',className:'po-close','aria-label':'Close',onClick:this.closeItemPicker},'\u00d7')]),
       h('div',{className:'po-item-fields'},[
-        field('Supply Category',h('select',{'aria-label':'Supply Category',value:s.purchaseSupplyCategory||'',onChange:e=>this.setState({purchaseSupplyCategory:e.target.value,purchaseItemDraft:s.newReqCart.length?{supplierId:s.newReqSupplier}:{},productPickerOpen:false,purchaseItemError:''})},[h('option',{value:''},'All supply categories'),...(s.data.CATEGORIES||[]).filter(c=>c.status==='Active').map(c=>h('option',{value:c.name,key:c.name},c.name))])),
-        field('Search Products',h('input',{id:'po-product-search',type:'search',value:s.itemPickerSearch||'',placeholder:'Search by product, category, or barcode','aria-controls':'po-product-options',onBlur:e=>{if(e.relatedTarget?.id!=='po-product-combobox')this.setState({productPickerOpen:false});},onFocus:()=>this.setState({productPickerOpen:true}),onKeyDown:productKeys,onChange:e=>this.setState({itemPickerSearch:e.target.value,productPickerOpen:true,productPickerIndex:0})})),
-        h('div',{className:'po-product-field'},[
-          h('label',{id:'po-product-label',htmlFor:'po-product-combobox'},'Product *'),
-          h('div',{className:'po-product-picker'},[
-            h('button',{type:'button',id:'po-product-combobox',className:'po-product-trigger','data-field':'pi-product',role:'combobox','aria-labelledby':'po-product-label','aria-controls':'po-product-options','aria-expanded':!!s.productPickerOpen,'aria-haspopup':'listbox','aria-activedescendant':s.productPickerOpen&&matching[active]?'po-product-option-'+matching[active].id:undefined,onClick:()=>this.setState({productPickerOpen:!s.productPickerOpen}),onKeyDown:productKeys,onBlur:e=>{if(e.relatedTarget?.id!=='po-product-search')this.setState({productPickerOpen:false});}},[h('span',null,product?this.productLabel(product):'Select a product...'),product?stockBadge(product):null,h('span',{'aria-hidden':true},'v')]),
-            s.productPickerOpen?h('ul',{id:'po-product-options',className:'po-product-options',role:'listbox','aria-labelledby':'po-product-label'},matching.length?matching.map((p,i)=>h('li',{key:p.id,id:'po-product-option-'+p.id,role:'option','data-product-id':p.id,'aria-selected':String(d.productId)===String(p.id),className:(i===active?'is-active ':'')+(this.purchaseProductRank(p)<2?'needs-stock':''),ref:n=>{if(n&&i===active)n.scrollIntoView?.({block:'nearest'});},onMouseDown:e=>e.preventDefault(),onMouseEnter:()=>this.setState({productPickerIndex:i}),onClick:()=>select(p)},[h('div',{className:'po-product-option-heading'},[h('strong',null,this.productLabel(p)),stockBadge(p)]),h('small',null,(p.category||'Uncategorized')+' | Available: '+this.sellableStock(p)+' '+(p.stockUnit||p.unit||'units')+' | Minimum Stock: '+Number(p.minStock||0))])):h('li',{className:'po-product-empty'},'No products match the selected supplier and search.')):null
-          ]),
-          h('small',{className:'po-product-help'},'Low stock appears first.')
+        h('div',{className:'po-pick-filters'},[
+          field('Supplier *',h('select',{'aria-label':'Supplier','data-field':'pi-supplier',value:supplier,disabled:locked,onChange:e=>changeSupplier(e.target.value)},[h('option',{value:''},'Select a supplier...'),...suppliers.map(v=>h('option',{key:v.id,value:v.id},v.name))])),
+          field('Supply Category',h('select',{'aria-label':'Supply Category',value:s.purchaseSupplyCategory||'',onChange:e=>this.setState({purchaseSupplyCategory:e.target.value,itemPickerChecked:{}})},[h('option',{value:''},'All supply categories'),...(s.data.CATEGORIES||[]).filter(c=>c.status==='Active').map(c=>h('option',{value:c.name,key:c.name},c.name))])),
+          field('Search Products',h('input',{id:'po-product-search',type:'search',value:s.itemPickerSearch||'',placeholder:'Product, category, or barcode',onChange:e=>this.setState({itemPickerSearch:e.target.value})}))
         ]),
-        h('div',{className:'po-field-pair'},[
-          field('Category',h('input',{readOnly:true,value:product?.category||''})),
-          field('Subcategory',h('input',{readOnly:true,value:product?(s.data.SUBCATEGORIES||[]).find(v=>String(v.id)===String(product.subcategoryId))?.name||'Without Subcategory':''}))
+        h('div',{className:'po-pick-toolbar'},[
+          h('label',{className:'po-pick-check'},[h('input',{type:'checkbox','aria-label':'Select all',checked:allChecked,disabled:!selectable.length,onChange:toggleAll}),h('span',null,'Select all ('+selectable.length+')')]),
+          h('label',{className:'po-pick-check'},[h('input',{type:'checkbox',checked:!!s.itemPickerLowStockOnly,onChange:this.toggleItemPickerLowStockOnly}),h('span',null,'Low stock only')]),
+          h('span',{className:'po-pick-count'},picked.length+' selected')
         ]),
-        field('Supplier *',h('select',{'data-field':'pi-supplier',value:supplier,disabled:!!s.newReqCart.length,onChange:e=>changeSupplier(e.target.value)},[h('option',{value:''},'Select a supplier...'),...suppliers.map(v=>h('option',{key:v.id,value:v.id},v.name))])),
-        product&&!eligible(product).length?h('p',{role:'status'},'No active supplier is linked to this item. Go to Suppliers → View Supplier → Products → + Add Product.'):null,
-        product&&s.newReqCart.length&&!eligible(product).some(v=>String(v.id)===supplier)?h('p',{role:'status'},'This item is not linked to the current PO supplier. Create a separate PO.'):null,
-        product?h('small',null,'Cost uses the supplier price when recorded; otherwise the product cost.'):null,
-        h('div',{className:'po-field-triple'},[
-          field('Purchase Unit',h('div',null,[h('select',{value:unit,disabled:!product,onChange:e=>this.setState({purchaseItemDraft:{...d,orderUnit:e.target.value,stockUnitsPerOrder:'',piecesPerBox:''},purchaseItemError:''})},[...new Set([stock,product?.purchaseUnit,'Box','Case','Pack'].filter(Boolean))].map(v=>h('option',{value:v,key:v},v))),line&&this.requestUsesPackage({...line,orderUnit:unit})?h('div',null,[h('span',null,'Pieces inside each '+unit),h('input',{'aria-label':'Pieces inside each '+unit,'data-field':'pi-pieces',type:'number',min:1,max:1000000,step:1,required:true,value:d.stockUnitsPerOrder??'',onChange:e=>set('stockUnitsPerOrder',e.target.value)})]):null])),
-          field('Quantity *',h('div',{className:'po-quantity'},[h('button',{type:'button','aria-label':'Decrease quantity',onClick:()=>set('qty',Math.max(1,Number(d.qty||1)-1))},'-'),h('input',{'data-field':'pi-qty',type:'number',min:1,step:1,value:d.qty??1,onChange:e=>set('qty',e.target.value)}),h('button',{type:'button','aria-label':'Increase quantity',onClick:()=>set('qty',Math.min(1000000,Number(d.qty||1)+1))},'+')])),
-          field('Unit Cost (₱) *',h('input',{'data-field':'pi-cost',type:'number',min:0,step:'0.01',value:d.unitCost??product?.unitPrice??0,onChange:e=>set('unitCost',e.target.value)}))
+        !supplier?h('p',{role:'status',className:'po-pick-empty'},'Select a supplier to see the products it supplies.'):!matching.length?h('p',{role:'status',className:'po-pick-empty'},'No products match this supplier and filter.'):
+        h('div',{className:'po-pick-list',role:'table'},[
+          h('div',{className:'po-pick-row po-pick-head',role:'row'},['','Product','Stock','Min','Qty','Cost (₱)'].map((t,i)=>h('span',{key:i,role:'columnheader'},t))),
+          ...matching.map(p=>{const added=inCart.has(String(p.id));
+            return h('div',{key:p.id,role:'row','data-product-id':p.id,className:'po-pick-row'+(added?' is-added':'')},[
+              h('input',{type:'checkbox','aria-label':'Select '+this.productLabel(p),disabled:added,checked:!added&&!!checked[p.id],onChange:()=>toggle(p)}),
+              h('span',{className:'po-pick-name'},[h('strong',null,this.productLabel(p)),added?h('em',null,'Already added'):stockBadge(p)]),
+              h('span',null,this.sellableStock(p)),h('span',null,Number(p.minStock||0)),
+              added?h('span',null,'-'):h('input',{type:'number','aria-label':'Quantity for '+this.productLabel(p),min:1,step:1,value:getQty(p),onChange:e=>setRow(p,'qty',e.target.value)}),
+              added?h('span',null,'-'):h('input',{type:'number','aria-label':'Cost for '+this.productLabel(p),min:0,step:'0.01',value:getCost(p),onChange:e=>setRow(p,'cost',e.target.value)})
+            ]);})
         ]),
         h('div',{className:'po-registration-row'},[h('span',null,'Product not registered?'),h('a',{className:'po-registration-link',href:'#product-registration',onClick:this.registerProductFromPurchase},'Register Product First')]),
-        h('output',{className:'po-estimate','aria-live':'polite'},'Est. Subtotal: ₱'+(line&&(!this.requestUsesPackage({...line,orderUnit:unit})||Number(d.stockUnitsPerOrder)>0)?(Number(d.qty||1)*Number(d.unitCost??product.unitPrice??0)*(this.requestUsesPackage({...line,orderUnit:unit})?Number(d.stockUnitsPerOrder):1)).toLocaleString('en-PH',{minimumFractionDigits:2,maximumFractionDigits:2}):'0.00')),
+        h('output',{className:'po-estimate','aria-live':'polite'},'Est. Total: ₱'+peso2(total)),
         s.purchaseItemError?h('p',{role:'alert',className:'po-item-error'},s.purchaseItemError):null
       ]),
-      h('footer',null,[btn('Cancel',this.closeItemPicker),btn('Add Product',save,'primary')])
+      h('footer',null,[btn('Cancel',this.closeItemPicker),btn(picked.length>1?'Add '+picked.length+' Products':'Add Product',save,'primary')])
     ]);
   }
   buildMgrPO(){ return this.buildPurchaseReceiving(); }

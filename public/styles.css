@@ -2581,3 +2581,19 @@ button.cash-tab.is-active { background: #1747e8 !important; color: #fff !importa
 .batch-price-dialog input { width: 100%; box-sizing: border-box; min-height: 42px; }
 .batch-price-error { color: #b91c1c; font-weight: 600; }
 .confirmation-dialog--notice #confirmation-title { color: #b91c1c; }
+
+.po-item-dialog--list{width:820px}
+.po-pick-filters{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.po-pick-toolbar{display:flex;align-items:center;gap:20px;font-size:13px}
+.po-pick-toolbar .po-pick-check{display:flex;flex-direction:row;align-items:center;gap:6px}
+.po-pick-toolbar input,.po-pick-row>input[type=checkbox]{width:auto;padding:0}
+.po-pick-count{margin-left:auto;color:#71829f}
+.po-pick-list{border:1px solid #e2e8f2;border-radius:10px;max-height:340px;overflow:auto}
+.po-pick-row{display:grid;grid-template-columns:28px minmax(0,2fr) 52px 52px 84px 96px;gap:10px;align-items:center;padding:8px 12px;border-top:1px solid #edf1f7;font-size:13px}
+.po-pick-head{border-top:none;position:sticky;top:0;background:#fafbfd;color:#71829f;font-size:12px;font-weight:600}
+.po-pick-row input[type=number]{padding:6px 8px;border-radius:8px}
+.po-pick-name{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.po-pick-row.is-added{opacity:.55}
+.po-pick-row em{font-size:11px;color:#71829f}
+.po-pick-empty{margin:0;padding:18px;text-align:center;color:#71829f;border:1px dashed #cbd8ed;border-radius:10px}
+@media(max-width:600px){.po-pick-filters{grid-template-columns:1fr}.po-pick-row{grid-template-columns:24px minmax(0,1fr) 70px 80px}.po-pick-row>span:nth-child(3),.po-pick-row>span:nth-child(4){display:none}}
