@@ -55,6 +55,7 @@ else
     artisan migrate --force --path=database/migrations/2026_12_19_000001_add_batch_selling_price.php
     artisan migrate --force --path=database/migrations/2026_12_21_000001_group_stock_into_three_batches.php
     artisan migrate --force --path=database/migrations/2026_12_22_000001_standard_numbers_for_grouped_batches.php
+    artisan migrate --force --path=database/migrations/2026_12_23_000001_add_batch_barcode_pending.php
 fi
 if [[ "${SEED_DEMO_USERS:-false}" == 'true' ]]; then
     artisan accounts:seed-demo
