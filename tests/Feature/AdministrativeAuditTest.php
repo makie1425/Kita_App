@@ -16,7 +16,7 @@ class AdministrativeAuditTest extends TestCase {
   $this->getJson('/api/super-admin/audit?result=failure')->assertOk()->assertJsonCount(0,'events');
   $this->patchJson('/api/super-admin/errors/'.$id,['status'=>'invalid'])->assertUnprocessable();
   $this->getJson('/api/super-admin/audit?result=failure')->assertOk()->assertJsonCount(1,'events')->assertJsonPath('events.0.status',422);
-  $this->getJson('/api/super-admin/audit?to=2099-01-01')->assertOk()->assertJsonCount(2,'events');
+  $this->getJson('/api/super-admin/audit?to=2099-01-01')->assertUnprocessable();$this->getJson('/api/super-admin/audit?to='.now('Asia/Manila')->toDateString())->assertOk()->assertJsonCount(2,'events');
   $this->actingAs(User::factory()->create(['role'=>'superadmin']))->getJson('/api/super-admin/audit')->assertOk()->assertJsonCount(0,'events');
  }
 }

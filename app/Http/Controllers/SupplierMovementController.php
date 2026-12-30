@@ -19,7 +19,7 @@ class SupplierMovementController extends Controller
     public function __invoke(Request $request, int $id)
     {
         InventoryRules::authorize($request, ['manager', 'admin']);
-        $range = $request->validate(['from' => ['nullable', 'date_format:Y-m-d'], 'to' => ['nullable', 'date_format:Y-m-d', ...($request->filled('from') ? ['after_or_equal:from'] : [])]]);
+        $range = $request->validate(['from' => ['nullable', 'date_format:Y-m-d', 'before_or_equal:today'], 'to' => ['nullable', 'date_format:Y-m-d', 'before_or_equal:today', ...($request->filled('from') ? ['after_or_equal:from'] : [])]]);
         abort_unless(WorkspaceRead::table('suppliers')->where('id', $id)->exists(), 404, 'Supplier was not found.');
 
         $batches = WorkspaceRead::table('inventory_batches as b')

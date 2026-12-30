@@ -18,6 +18,8 @@ class PerformanceReportsTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
+        // These fixtures are dated in December 2026 and reports stop at the current date.
+        $this->travelTo(\Carbon\Carbon::parse('2026-12-31 12:00:00', 'Asia/Manila'));
         $this->manager = User::factory()->create(['role' => 'manager', 'name' => 'Mia Manager']);
         $this->cashier = User::factory()->create(['role' => 'cashier', 'name' => 'Cora Cashier']);
         $this->assignWorkspace($this->manager, $this->cashier);
@@ -62,7 +64,7 @@ class PerformanceReportsTest extends TestCase
         $this->assertSame(1, $row['voids']);
         $this->assertSame(0, $row['exchanges']);
         $this->assertSame(1, $row['shiftApprovals']);
-        $this->getJson('/reports/data?type=manager_performance&from=2027-01-01')->assertOk()->assertJsonPath('rows.0.voids', 0);
+        $this->getJson('/reports/data?type=manager_performance&from=2026-12-31')->assertOk()->assertJsonPath('rows.0.voids', 0);
         $this->get('/reports/data?type=manager_performance&format=csv')->assertOk();
         $this->get('/reports/data?type=cashier_performance&format=xlsx')->assertOk();
     }

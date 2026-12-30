@@ -217,4 +217,14 @@ class ReportsTest extends TestCase
             $this->assertStringContainsString('%%EOF', $response->getContent());
         }
     }
+    public function test_reports_refuse_future_dates_except_for_expiration(): void
+    {
+        $tomorrow = now()->addDay()->toDateString();
+        foreach (['sales', 'movements', 'receiving'] as $type) {
+            $this->getJson('/reports/data?type='.$type.'&to='.$tomorrow)->assertUnprocessable()->assertJsonValidationErrors('to');
+            $this->getJson('/reports/data?type='.$type.'&from='.$tomorrow)->assertUnprocessable()->assertJsonValidationErrors('from');
+            $this->getJson('/reports/data?type='.$type.'&to='.now()->toDateString())->assertOk();
+        }
+        $this->getJson('/reports/data?type=expiry&to='.$tomorrow)->assertOk();
+    }
 }

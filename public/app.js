@@ -1634,6 +1634,8 @@ this.setState({...view?.tabs,role,authStep:"in",screen:view?.screen||d,authentic
   };
   setRepDateMode=e=>this.setState({repDateMode:e.target.value});
   setRepField=field=>e=>this.setState({[field]:e.target.value});
+  // Records, history and reports only go up to the current date: later dates are greyed out in the calendar and refused when typed.
+  pastDate=props=>{const today=this.state.data?.BUSINESS_DATE;if(!today)return props;return {...props,max:props.max&&props.max<today?props.max:today,onChange:e=>{if(e.target.value>today){this.toast('Future dates are not allowed.','error');return;}props.onChange(e);}};};
   openItemPicker=()=>this.setState({productPickerOpen:false,productPickerIndex:0,purchaseItemDraft:{},purchaseItemError:"",itemPickerOpen:true,purchaseSupplyCategory:"",itemPickerSearch:"",itemPickerFilterCategory:"",itemPickerSubcategoryId:"",itemPickerFilterSupplier:this.state.newReqCart.length?this.state.newReqSupplier||"":"",itemPickerChecked:{},itemPickerRows:{},itemPickerLowStockOnly:false});
   closeItemPicker=()=>this.setState({itemPickerOpen:false});
   setItemPickerSearch=e=>this.setState({itemPickerSearch:e.target.value});
@@ -2025,7 +2027,7 @@ this.setState({...view?.tabs,role,authStep:"in",screen:view?.screen||d,authentic
       const listed=inRange.filter(t=>statusKey==='all'||shiftStatusGroup(t)===statusKey);
       const rows=listed.map(t=>tr([td(transactionNo(t)),td(t.date),td(t.paymentMode),td(badge(shiftStatus(t))),td(peso(t.total)),td(t.status==="Pending Payment"?h("a",{href:"/payment/cancelled?uuid="+encodeURIComponent(t.uuid),style:{color:COLORS.brand,fontWeight:700}},"Review payment"):null)],t.uuid));
       return h("div",{key:"txpanel"},[
-        withDates?h("div",{key:"datefilter",style:{display:"flex",flexWrap:"wrap",alignItems:"flex-end",gap:12,margin:"4px 0 12px"}},[["shiftFrom","From",from],["shiftTo","To",to]].map(([key,label,value])=>h("label",{key,style:{display:"flex",flexDirection:"column",gap:4,fontSize:12,fontWeight:700,color:COLORS.textSoft}},[label,h("input",{type:"date",value,max:key==="shiftFrom"?to||today:today,min:key==="shiftTo"?from||undefined:undefined,onChange:e=>this.setState({[key]:e.target.value})})])).concat([from||to?h("button",{key:"clear",type:"button",className:"kita-button kita-button--ghost",style:{height:38},onClick:()=>this.setState({shiftFrom:"",shiftTo:""})},"Clear"):null])):null,
+        withDates?h("div",{key:"datefilter",style:{display:"flex",flexWrap:"wrap",alignItems:"flex-end",gap:12,margin:"4px 0 12px"}},[["shiftFrom","From",from],["shiftTo","To",to]].map(([key,label,value])=>h("label",{key,style:{display:"flex",flexDirection:"column",gap:4,fontSize:12,fontWeight:700,color:COLORS.textSoft}},[label,h("input",this.pastDate({type:"date",value,max:key==="shiftFrom"?to||today:today,min:key==="shiftTo"?from||undefined:undefined,onChange:e=>this.setState({[key]:e.target.value})}))])).concat([from||to?h("button",{key:"clear",type:"button",className:"kita-button kita-button--ghost",style:{height:38},onClick:()=>this.setState({shiftFrom:"",shiftTo:""})},"Clear"):null])):null,
         h("div",{key:"statuses",style:{display:"flex",flexWrap:"wrap",gap:8,margin:"0 0 12px"}},statusChips.map(([k,label])=>h("button",{key:k,type:"button",className:"kita-button kita-button--"+(statusKey===k?"primary":"ghost"),"data-action-tone":statusKey===k?"blue":"outline","aria-pressed":statusKey===k,onClick:()=>this.setState({shiftStatusFilter:k})},label+" ("+countOf(k)+")"))),
         listed.length?this.recordTable(withDates?"shift-history":"shift",["Transaction No.","Date","Payment","Status","Amount","Actions"],rows,{toolbarActions:refresh}):card([h("p",{key:"none"},inRange.length?"No transactions match this status.":from||to?"No transactions found for these dates.":"No transactions recorded for you today."),refresh]),
       ]);
@@ -2083,7 +2085,7 @@ this.setState({...view?.tabs,role,authStep:"in",screen:view?.screen||d,authentic
       h("div",{key:"buttons",className:"dashboard-period-tabs",role:"group","aria-label":"Sales Period"},["daily","weekly","monthly","yearly"].map(value=>h("button",{key:value,type:"button","aria-pressed":this.state[pk]===value,onClick:()=>set({[pk]:value})},value[0].toUpperCase()+value.slice(1)))),
       h("label",{key:"period",className:"dashboard-period-select"},["Sales Period ",h("select",{value:this.state[pk],onChange:e=>set({[pk]:e.target.value})},
         ["daily","weekly","monthly","yearly"].map(value=>h("option",{key:value,value},value[0].toUpperCase()+value.slice(1))))]),
-      h("label",{key:"date"},["Date in Period ",h("input",{type:"date",value:this.state[dk]||this.state.data.BUSINESS_DATE||"",onChange:e=>set({[dk]:e.target.value})})]),
+      h("label",{key:"date"},["Date in Period ",h("input",this.pastDate({type:"date",value:this.state[dk]||this.state.data.BUSINESS_DATE||"",onChange:e=>set({[dk]:e.target.value})}))]),
       h("span",{key:"range",role:"status"},dashboardRangeLabel(sales.range)+(this.state[pk]==="weekly"?" (Monday–Sunday)":"")),
     ]);
   }
@@ -2239,8 +2241,8 @@ this.setState({...view?.tabs,role,authStep:"in",screen:view?.screen||d,authentic
     return h('div',{className:'purchase-filters'},[
       h('label',null,['Supplier',h('select',{value:this.state.purchaseSupplierFilter||'',onChange:e=>this.setState({purchaseSupplierFilter:e.target.value})},[h('option',{value:''},'All suppliers'),...(this.state.data?.SUPPLIERS||[]).map(s=>h('option',{key:s.id,value:s.id},s.name))])]),
       !receiving&&!hideStatus?h('label',null,['Status',h('select',{value:this.state.purchaseStatusFilter||'',onChange:e=>this.setState({purchaseStatusFilter:e.target.value})},['','Pending Approval','Approved / Waiting for Delivery','Declined','Completed','Partially Received','Fully Received','Received with Discrepancy','Draft','Closed'].map(s=>h('option',{key:s,value:s},s?statusLabel(s):'All Statuses')))]):null,
-      h('label',null,['PO Date From',h('input',{type:'date',value:this.state.purchaseFrom||'',onChange:e=>this.setState({purchaseFrom:e.target.value})})]),
-      h('label',null,['PO Date To',h('input',{type:'date',value:this.state.purchaseTo||'',onChange:e=>this.setState({purchaseTo:e.target.value})})]),
+      h('label',null,['PO Date From',h('input',this.pastDate({type:'date',value:this.state.purchaseFrom||'',onChange:e=>this.setState({purchaseFrom:e.target.value})}))]),
+      h('label',null,['PO Date To',h('input',this.pastDate({type:'date',value:this.state.purchaseTo||'',onChange:e=>this.setState({purchaseTo:e.target.value})}))]),
       receiving?this.buildReceivingAuditFilter():null,
       btn('Clear Filters',()=>this.setState({purchaseSupplierFilter:'',purchaseStatusFilter:'',purchaseFrom:'',purchaseTo:'',receivingAudit:''})),
       h('button',{className:'kita-button refresh-action',disabled:!!this.state.purchaseLoading,'aria-busy':!!this.state.purchaseLoading,onClick:()=>this.reloadPurchasing().catch(()=>{})},this.state.purchaseLoading?'Refreshing...':'Refresh')
@@ -2558,7 +2560,7 @@ this.setState({...view?.tabs,role,authStep:"in",screen:view?.screen||d,authentic
     const data=m.supplierId===supplierId?m.data:null,detail=data&&m.detail!=null?data.orders.find(o=>String(o.poId??'none')===String(m.detail)):null;
     const set=patch=>this.setState(s=>({supplierMove:{...s.supplierMove,supplierId,...patch}}));
     const chip=(label,on,fn)=>h('button',{key:label,type:'button',className:'kita-button kita-button--'+(on?'primary':'ghost'),'data-action-tone':on?'blue':'outline','aria-pressed':on,onClick:fn},label);
-    const range=(key,label)=>h('label',{key,style:{display:'flex',flexDirection:'column',gap:4,fontSize:12,fontWeight:700,color:COLORS.textSoft}},[label,h('input',{type:'date',value:m[key]||'',max:key==='from'?m.to||undefined:undefined,min:key==='to'?m.from||undefined:undefined,onChange:e=>{const v=e.target.value;this.setState(st=>({supplierMove:{...st.supplierMove,supplierId,[key]:v}}),()=>{const x=this.state.supplierMove;if(!x.from||!x.to||x.from<=x.to)this.loadSupplierMovement(supplierId);});},style:{height:38,width:170}})]);
+    const range=(key,label)=>h('label',{key,style:{display:'flex',flexDirection:'column',gap:4,fontSize:12,fontWeight:700,color:COLORS.textSoft}},[label,h('input',this.pastDate({type:'date',value:m[key]||'',max:key==='from'?m.to||undefined:undefined,min:key==='to'?m.from||undefined:undefined,onChange:e=>{const v=e.target.value;this.setState(st=>({supplierMove:{...st.supplierMove,supplierId,[key]:v}}),()=>{const x=this.state.supplierMove;if(!x.from||!x.to||x.from<=x.to)this.loadSupplierMovement(supplierId);});},style:{height:38,width:170}}))]);
     const filters=h('div',{style:{display:'flex',flexWrap:'wrap',alignItems:'flex-end',gap:12,marginBottom:12}},[range('from','From'),range('to','To'),
       (m.from||m.to)?h('button',{type:'button',className:'kita-button kita-button--ghost',style:{height:38},onClick:()=>{this.setState(st=>({supplierMove:{...st.supplierMove,from:'',to:''}}),()=>this.loadSupplierMovement(supplierId));}},'Clear'):null
     ]);
@@ -2945,7 +2947,7 @@ this.setState({...view?.tabs,role,authStep:"in",screen:view?.screen||d,authentic
       moduleTitle('Receiving History'),
       h('div',{className:'purchase-filters'},[
         h('label',null,['Transaction Type',h('select',{value:type,onChange:e=>this.setState({receiptHistoryType:e.target.value})},[['','All Types'],['receipt','Stock Receipt'],['replacement','Replacement / Substitution Receipt']].map(([value,label])=>h('option',{value,key:value},label)))]),
-        ...[['receiptHistoryFrom','Receipt Date From',from],['receiptHistoryTo','Receipt Date To',to]].map(([key,label,value])=>h('label',{key},[label,h('input',{type:'date',value,onChange:e=>this.setState({[key]:e.target.value})})])),
+        ...[['receiptHistoryFrom','Receipt Date From',from],['receiptHistoryTo','Receipt Date To',to]].map(([key,label,value])=>h('label',{key},[label,h('input',this.pastDate({type:'date',value,onChange:e=>this.setState({[key]:e.target.value})}))])),
         btn('Clear Filters',()=>this.setState({receiptHistorySearch:'',receiptHistoryType:'',receiptHistoryFrom:'',receiptHistoryTo:''})),
         btn('Refresh',()=>this.reloadPurchasing())
       ]),
@@ -3036,7 +3038,7 @@ this.setState({...view?.tabs,role,authStep:"in",screen:view?.screen||d,authentic
     const h=React.createElement,state=this.purchasingState();if(state)return state;
     const requests=this.state.purchaseData.requests||[],posted=this.state.purchaseData.orders;
     const orders=this.filterPurchases([...posted.map(o=>({...o,sourceRequest:requests.find(r=>r.id===o.id||r.poId===o.id),posted:true})),...requests.filter(r=>!posted.some(o=>o.id===(r.poId||r.id))).map(r=>({...r,created:r.dateRequested,sourceRequest:r,posted:false}))]);
-    const field=(key,label,options)=>h('label',null,[label,options?h('select',{value:this.state[key]||'',onChange:e=>this.setState({[key]:e.target.value})},options.map(([value,title])=>h('option',{key:value,value},title))):h('input',{type:'date',value:this.state[key]||'',onChange:e=>this.setState({[key]:e.target.value})})]);
+    const field=(key,label,options)=>h('label',null,[label,options?h('select',{value:this.state[key]||'',onChange:e=>this.setState({[key]:e.target.value})},options.map(([value,title])=>h('option',{key:value,value},title))):h('input',this.pastDate({type:'date',value:this.state[key]||'',onChange:e=>this.setState({[key]:e.target.value})}))]);
     return h('div',{className:'inventory-workspace purchase-order-workspace'},[moduleTitle('Purchase Orders'),
       h('div',{className:'po-filter-panel'},[h('div',{className:'po-filter-fields'},[
         field('purchaseSupplierFilter','Supplier',[['','All Suppliers'],...(this.state.data?.SUPPLIERS||[]).map(s=>[s.id,s.name])]),
@@ -3629,7 +3631,7 @@ this.setState({...view?.tabs,role,authStep:"in",screen:view?.screen||d,authentic
   buildInventoryHistory(embedded=false){
     const h=React.createElement,d=this.state.data,f=this.state.inventoryFilters||{},history=this.state.inventoryHistory,kind=this.state.inventoryView||'products';
     const titles={products:'Stock Balance',batches:'Batch Records',movements:'Inventory Ledger'};
-    const field=(key,label,options)=>h('label',{key},[label,options?h('select',{value:f[key]||'',onChange:e=>this.setInventoryHistoryFilter(key,e.target.value)},[h('option',{value:''},'All'),...options.map(([value,text])=>h('option',{key:value,value},text))]):h('input',{type:'date',value:f[key]||'',onChange:e=>this.setInventoryHistoryFilter(key,e.target.value)})]);
+    const field=(key,label,options)=>h('label',{key},[label,options?h('select',{value:f[key]||'',onChange:e=>this.setInventoryHistoryFilter(key,e.target.value)},[h('option',{value:''},'All'),...options.map(([value,text])=>h('option',{key:value,value},text))]):h('input',this.pastDate({type:'date',value:f[key]||'',onChange:e=>this.setInventoryHistoryFilter(key,e.target.value)}))]);
     const schema=this.inventorySchema(kind),rows=this.inventoryRows(kind),busy=this.state.inventoryHistoryLoading,blocked=!history||busy||!!this.state.inventoryHistoryError;
     const item=f.productId?d.PRODUCTS.find(p=>String(p.id)===String(f.productId)):null,grouped=kind==='batches';
     const filterFields=[field('category','Category',d.CATEGORIES.map(c=>[c.name,c.name])),this.buildSubcategorySelect(f.category,f.subcategoryId,e=>this.setInventoryHistoryFilter('subcategoryId',e.target.value),{includeInactive:true}),field('brandId','Brand',this.brandFilterOptions(f.category)),field('productId','Product Name',d.PRODUCTS.filter(p=>(!f.category||p.category===f.category)&&(!f.subcategoryId||String(p.subcategoryId)===String(f.subcategoryId))&&(!f.brandId||String(p.brandId)===String(f.brandId))&&(kind==='batches'||!f.supplierId||String(p.supplierId)===String(f.supplierId))).map(c=>[c.id,c.name+' #'+c.id])),field('supplierId',kind==='batches'?'Receipt supplier':'Default item supplier',d.SUPPLIERS.map(c=>[c.id,c.name])),...(kind==='products'?[field('lowStock','Stock Filter',[['1','At or below minimum stock']])]:[field('from',kind==='movements'?'Posted from':'Receipt date from'),field('to',kind==='movements'?'Posted to':'Receipt date to')]),kind==='movements'?field('movementType','Transaction Type',Object.entries(history?.movementTypes||{})):null];
@@ -4169,6 +4171,8 @@ this.setState({...view?.tabs,role,authStep:"in",screen:view?.screen||d,authentic
     const exportProps=format=>({'aria-disabled':exportBlocked,tabIndex:exportBlocked?-1:0,href:exportBlocked?undefined:url(format),onClick:e=>{if(exportBlocked){e.preventDefault();return;}if(format==='pdf'&&pdfRows>1500){e.preventDefault();this.toast('The selected tables have '+pdfRows.toLocaleString()+' rows, which is too many for a PDF. Select fewer tables, or download Excel or CSV.','error');}}});
     const url=format=>'/reports/data?'+new URLSearchParams({...Object.fromEntries(Object.entries(s.reportAppliedFilters||{}).filter(([,v])=>v)),...(resultType==='general'?{tables:(s.generalTables||[]).join(',')}:{}),format});
     const plain=(key,label,control)=>h('label',{key,className:'report-status-filter'},[label,control]);
+    // The expiry report filters by expiration date, so only it may look ahead.
+    const upTo=props=>f.type==='expiry'?props:this.pastDate(props);
     const filterButton=(key,label,active,disabled=false)=>h('button',{key,type:'button',className:'report-filter-button'+(active?' is-selected':''),'aria-expanded':open===key,'aria-controls':'report-filter-options',disabled,onClick:()=>this.setState({reportFilterOpen:open===key?null:key}),title:disabled?'Choose a category first':undefined},[label,h('span',{'aria-hidden':true},open===key?'\u25b4':'\u25be')]);
     return h('div',{className:'reports-page'+(supplierReport?' supplier-records-page supplier-report-'+resultType:'')},[moduleTitle('Reports'),this.reportReceiptDetails(),this.supplierRecordDetails(),
       h('section',{className:'report-filter-bar','aria-label':'Report filters'},[
@@ -4184,7 +4188,7 @@ this.setState({...view?.tabs,role,authStep:"in",screen:view?.screen||d,authentic
           ['receipts','batches','purchase_orders','purchases'].includes(f.type)?plain('batch','Batch Number',h('input',{'aria-label':'Batch number',value:f.batch||'',onChange:e=>this.setReportFilter('batch',e.target.value)})):null,
           ['orders','purchase_orders','outstanding_orders','purchases','supplier_book','payables'].includes(f.type)?plain('manager',f.type==='purchase_orders'?'Received By':'Requested / Recorded By',h('input',{'aria-label':'Recorded by',placeholder:'Full name',value:f.manager||'',onChange:e=>this.setReportFilter('manager',e.target.value)})):null,
           f.type==='inventory'?h('label',{key:'low',className:'report-status-filter report-low-stock'},[h('span',null,'Stock level'),h('span',{className:'report-low-stock-choice'},[h('input',{type:'checkbox',checked:!!f.lowStock,onChange:e=>this.setReportFilter('lowStock',e.target.checked?'1':'')}),'Low stock only'])]):null,
-          ...(f.type!=='inventory'?[plain('from','From',h('input',{type:'date',value:f.from||'',max:f.to||undefined,onChange:e=>this.setReportFilter('from',e.target.value)})),plain('to','To',h('input',{type:'date',value:f.to||'',min:f.from||undefined,onChange:e=>this.setReportFilter('to',e.target.value)}))]:[]),
+          ...(f.type!=='inventory'?[plain('from','From',h('input',upTo({type:'date',value:f.from||'',max:f.to||undefined,onChange:e=>this.setReportFilter('from',e.target.value)}))),plain('to','To',h('input',upTo({type:'date',value:f.to||'',min:f.from||undefined,onChange:e=>this.setReportFilter('to',e.target.value)})))]:[]),
           f.type==='sales'?null:h('label',{key:'search',className:'report-search'},[h('span',{className:'sr-only'},'Search Report Records'),h('input',{type:'search',placeholder:'Search transaction, product, category...',value:s.tableViews['generated-report']?.query||'',onChange:e=>this.setTableView('generated-report',{query:e.target.value,page:1})})]),
           activeCount?h('button',{key:'clear',type:'button',className:'report-clear',onClick:this.resetReportFilters},'Clear All'):null,
           h('button',{key:'refresh',type:'button',className:'kita-button kita-button--primary refresh-action',disabled:!!s.reportLoading,onClick:this.generateReport},s.reportLoading?'Refreshing...':'Refresh')
@@ -4447,7 +4451,7 @@ A password reset code will be emailed to ${account.email}.`))return;
     return h('div',null,[
       moduleTitle('Audit Log'),
       h('p',{key:'p',className:'inventory-help'},s.role==='admin'?'Activity of managers and cashiers. Latest 1,000 matching entries, shown in Asia/Manila time.':'Activity of cashiers. Latest 1,000 matching entries, shown in Asia/Manila time.'),
-      h('div',{key:'f',style:{display:'flex',gap:16,flexWrap:'wrap',margin:'12px 0'}},['from','to'].map(key=>h('label',{key},[key==='from'?'From':'To',h('input',{type:'date',value:range[key]||'',onChange:setRange(key)})]))),
+      h('div',{key:'f',style:{display:'flex',gap:16,flexWrap:'wrap',margin:'12px 0'}},['from','to'].map(key=>h('label',{key},[key==='from'?'From':'To',h('input',this.pastDate({type:'date',value:range[key]||'',onChange:setRange(key)}))]))),
       s.auditLogError?h('div',{key:'e',role:'alert',className:'alert'},s.auditLogError):null,
       this.recordTable('audit-log',['User','Timestamp','Activity'],events.map((e,i)=>tr([td(e.user),td(when(e.ts)),td(e.activity)],i)),{emptyMessage:s.auditLogLoading?'Loading…':'No activity found.'}),
     ]);
@@ -4464,7 +4468,7 @@ A password reset code will be emailed to ${account.email}.`))return;
         h('p',{key:'p',className:'audit-intro'},'Your administrative actions. Latest 100 matching events, shown in Asia/Manila time.'),
         h('div',{key:'r',className:'inventory-view-tabs','aria-label':'Result'},[['','All'],['success','Success'],['failure','Failed']].map(([value,label])=>h('button',{key:label,type:'button',className:'kita-button kita-button--'+((f.result||'')===value?'primary':'ghost'),'data-action-tone':(f.result||'')===value?'blue':'outline','aria-pressed':(f.result||'')===value,onClick:()=>apply({...f,result:value})},label))),
         h('div',{key:'d',className:'backup-settings'},[
-          ...['from','to'].map(key=>h('label',{key},[key==='from'?'From':'To',h('input',{type:'date',value:f[key]||'',onChange:e=>this.setState({auditFilters:{...f,[key]:e.target.value}})})])),
+          ...['from','to'].map(key=>h('label',{key},[key==='from'?'From':'To',h('input',this.pastDate({type:'date',value:f[key]||'',onChange:e=>this.setState({auditFilters:{...f,[key]:e.target.value}})}))])),
           h('button',{key:'apply',type:'button',className:'kita-button kita-button--primary',style:{background:COLORS.brand,color:'#fff',border:'none'},onClick:()=>this.loadSaRecords('audit')},'Apply dates'),
           btn('Clear',()=>apply({})),
         ]),

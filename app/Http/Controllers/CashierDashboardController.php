@@ -15,7 +15,7 @@ class CashierDashboardController extends Controller
 
     public function __invoke(Request $request)
     {
-        $data = $request->validate(['period' => 'nullable|in:daily,weekly,monthly,yearly', 'date' => 'nullable|date_format:Y-m-d']);
+        $data = $request->validate(['period' => 'nullable|in:daily,weekly,monthly,yearly', 'date' => 'nullable|date_format:Y-m-d|before_or_equal:today']);
         $user = $request->user();
         $period = $data['period'] ?? 'daily';
         $anchor = Carbon::parse($data['date'] ?? now()->toDateString())->startOfDay();

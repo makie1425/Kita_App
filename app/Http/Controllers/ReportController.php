@@ -17,11 +17,13 @@ class ReportController extends Controller
     public function __invoke(Request $request)
     {
         InventoryRules::authorize($request, ['manager', 'admin']);
+        // Reports stop at the current date. The expiry report is the exception: it filters by expiration date, which is normally ahead.
+        $upTo = $request->input('type') === 'expiry' ? [] : ['before_or_equal:today'];
         $filters = $request->validate([
             'type' => ['required', Rule::in(['general', 'inventory', 'sales', 'receipts', 'batches', 'movements', 'expiry', 'receiving', ...\App\Services\PurchasingReports::TYPES, ...\App\Services\PerformanceReports::TYPES, ...\App\Services\ActivityReports::TYPES])],
             'format' => ['nullable', Rule::in(['json', 'print', 'csv', 'pdf', 'xlsx'])],
-            'from' => ['nullable', 'date_format:Y-m-d'],
-            'to' => ['nullable', 'date_format:Y-m-d', ...($request->filled('from') ? ['after_or_equal:from'] : [])],
+            'from' => ['nullable', 'date_format:Y-m-d', ...$upTo],
+            'to' => ['nullable', 'date_format:Y-m-d', ...$upTo, ...($request->filled('from') ? ['after_or_equal:from'] : [])],
             'category' => ['nullable', 'string', 'max:100'],
             'brandId' => ['nullable', 'integer', Rule::exists('brands', 'id')->where(fn ($query) => \App\Services\WorkspaceWrite::scopeValidation($query))],
             'subcategoryId' => ['nullable', 'integer', Rule::exists('subcategories', 'id')->where(fn ($query) => \App\Services\WorkspaceWrite::scopeValidation($query))],

@@ -15,6 +15,8 @@ class SupplierMovementTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
+        // These fixtures are dated in December 2026 and reports stop at the current date.
+        $this->travelTo(\Carbon\Carbon::parse('2026-12-31 12:00:00', 'Asia/Manila'));
         $manager = User::factory()->create(['role' => 'manager']);
         $this->assignWorkspace($manager);
         $this->actingAs($manager);

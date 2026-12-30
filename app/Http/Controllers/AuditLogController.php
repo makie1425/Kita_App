@@ -15,7 +15,7 @@ class AuditLogController extends Controller
         $viewer = $request->user()->normalizedRole();
         $roles = $viewer === 'admin' ? ['manager', 'cashier'] : ['cashier'];
         abort_unless(in_array($viewer, ['manager', 'admin'], true), 403);
-        $data = $request->validate(['from' => ['nullable', 'date_format:Y-m-d'], 'to' => ['nullable', 'date_format:Y-m-d', 'after_or_equal:from']]);
+        $data = $request->validate(['from' => ['nullable', 'date_format:Y-m-d', 'before_or_equal:today'], 'to' => ['nullable', 'date_format:Y-m-d', 'before_or_equal:today', 'after_or_equal:from']]);
 
         // Audit rows store the actor's name, so match it to accounts of the roles this viewer may see.
         $names = WorkspaceRead::table('users')->whereIn('role', $roles)->pluck('name')->unique()->values()->all();

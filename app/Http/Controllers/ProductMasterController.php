@@ -114,7 +114,7 @@ class ProductMasterController extends Controller
     public function inventory(Request $request)
     {
         InventoryRules::authorize($request);
-        $request->validate(['from' => ['nullable', 'date_format:Y-m-d'], 'to' => ['nullable', 'date_format:Y-m-d', ...($request->filled('from') ? ['after_or_equal:from'] : [])], 'movementType'=>['nullable', Rule::in(array_keys(\App\Services\InventoryLedger::TYPES))], 'stockCondition'=>['nullable',Rule::in(['in','reorder','out','unavailable'])], 'activeOnly'=>['nullable','boolean']]);
+        $request->validate(['from' => ['nullable', 'date_format:Y-m-d', 'before_or_equal:today'], 'to' => ['nullable', 'date_format:Y-m-d', 'before_or_equal:today', ...($request->filled('from') ? ['after_or_equal:from'] : [])], 'movementType'=>['nullable', Rule::in(array_keys(\App\Services\InventoryLedger::TYPES))], 'stockCondition'=>['nullable',Rule::in(['in','reorder','out','unavailable'])], 'activeOnly'=>['nullable','boolean']]);
         $products = \App\Services\WorkspaceRead::table('products as p');
         $movements = \App\Services\WorkspaceRead::table('stock_movements as m')->joinSub(\App\Services\WorkspaceRead::table('products'), 'p', 'p.id', '=', 'm.productId');
         foreach (['category' => 'p.category', 'brandId' => 'p.brandId', 'subcategoryId' => 'p.subcategoryId', 'productId' => 'p.id'] as $key => $column) {

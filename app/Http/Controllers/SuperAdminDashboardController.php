@@ -6,7 +6,7 @@ use Illuminate\Support\Facades\DB;
 class SuperAdminDashboardController extends Controller {
  public function audit(Request $request) {
   abort_unless($request->user()?->normalizedRole()==='super_admin',403);
-  $data=$request->validate(['from'=>'nullable|date','to'=>'nullable|date'.($request->filled('from')?'|after_or_equal:from':''),'action'=>'nullable|string|max:100','result'=>'nullable|in:success,failure']);
+  $data=$request->validate(['from'=>'nullable|date|before_or_equal:today','to'=>'nullable|date|before_or_equal:today'.($request->filled('from')?'|after_or_equal:from':''),'action'=>'nullable|string|max:100','result'=>'nullable|in:success,failure']);
   $query=DB::table('administrative_audit')->where('actor_id',$request->user()->id)->where('actor_role','super_admin');
   if(!empty($data['from']))$query->where('occurred_at','>=',\Carbon\Carbon::parse($data['from'],'Asia/Manila')->startOfDay()->utc());
   if(!empty($data['to']))$query->where('occurred_at','<',\Carbon\Carbon::parse($data['to'],'Asia/Manila')->startOfDay()->addDay()->utc());
